@@ -1,0 +1,475 @@
+/* ── 实时地图页(无工具栏:地图占满整页) ── */
+/* 地图页占满 .content 剩余高度:纯 flex 逐层撑满(不用百分比高度,避免 flex 项高度对百分比
+   子元素不算「确定高度」导致塌陷)。仅地图页把 .app/.content 变确定高度(:has 作用域,不影响他页)。 */
+.app:has(.map-page) { height: 100%; }
+.content:has(.map-page) { display: flex; flex-direction: column; height: 100%; }
+.map-page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* 地图占满整个区域;左侧面板改为浮层抽屉(absolute overlay),不再占 grid 列。 */
+.map-layout { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; position: relative; }
+/* 左侧面板:浮层抽屉,覆盖在地图上方,可独立滑动。贴合顶部。
+   z-index 需高于 .filters-backdrop(39),否则移动端遮罩盖在面板上导致按钮点不了 */
+.map-filters {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 50;
+  width: 280px; max-width: 88vw;
+  background: #1f1f1f;
+  border-right: 1px solid rgba(255, 255, 255, .1);
+  transform: translateX(-100%); transition: transform .25s ease;
+  overflow-y: auto;
+  padding: 0 12px 10px; gap: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #424242 #1f1f1f;
+  touch-action: pan-y;   /* 移动端允许垂直滚动,避免被地图手势吞掉 */
+}
+/* 地图页的遮罩:z-index 比面板低,只挡地图不挡面板 */
+.map-layout .filters-backdrop {
+  z-index: 40;
+}
+.map-filters::-webkit-scrollbar { width: 6px; }
+.map-filters::-webkit-scrollbar-track { background: #1f1f1f; }
+.map-filters::-webkit-scrollbar-thumb { background: #424242; border-radius: 3px; }
+.map-filters::-webkit-scrollbar-thumb:hover { background: #555; }
+.map-filters:not(.collapsed) { transform: translateX(0); }
+/* 地图面板显示标题栏 + 关闭按钮 */
+.map-filters .filters-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 1;
+  background: #1f1f1f;
+  padding: 10px 0 8px; margin-bottom: 0; border-bottom: 1px solid rgba(255, 255, 255, .1);
+}
+.map-filters .filters-title { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .85); }
+.map-filters .icon-btn { background: #141414; border: 1px solid #424242; border-radius: 4px; }
+.map-filters .filters-foot { display: none; }
+/* 地图面板:filter-group 之间用细线分隔,内部紧凑 */
+.map-filters .filter-group { gap: 0; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.map-filters .filter-group:last-child { border-bottom: none; }
+.map-filters .filter-group > label { font-size: 14px; color: rgba(255, 255, 255, .85); margin-bottom: 4px; display: block; }
+/* 所有按钮行:无背景、无边框、紧凑高度,与参考图一致 */
+.map-filters .map-layer-row { padding: 0; gap: 8px; }
+.map-filters .map-layer-btn {
+  padding: 0 4px; font-size: 14px; line-height: 30px;
+  background: transparent; border: none; border-radius: 0;
+  color: rgba(255, 255, 255, .85);
+}
+.map-filters .map-layer-btn img { height: 22px; }
+.map-filters .map-layer-btn:hover { background: rgba(255, 255, 255, .06); }
+.map-filters .map-layer-btn.on { color: rgba(255, 255, 255, .85); border: none; }
+.map-filters .map-layer-btn:not(.on) { color: rgba(255, 255, 255, .45); }
+.map-filters .map-layer-btn:not(.on) img { filter: grayscale(1); opacity: .45; }
+.map-filters .map-collect-btn {
+  width: 26px; height: 26px; font-size: 13px;
+  background: #141414; border: 1px solid #424242; border-radius: 4px;
+  color: rgba(255, 255, 255, .85);
+}
+.map-filters .map-collect-btn.on { color: #58a6ff; border-color: #58a6ff; }
+/* 奖牌行 */
+.map-filters .medal-check-btn { padding: 0 4px; font-size: 14px; line-height: 30px; border: none; background: transparent; color: rgba(255, 255, 255, .85); }
+.map-filters .medal-check-btn:hover { background: rgba(255, 255, 255, .06); }
+.map-filters .medal-check-box { width: 16px; height: 16px; border-radius: 3px; background: #141414; border: 1px solid #424242; }
+.map-filters .medal-row.on .medal-check-box { border-color: var(--medal-color); }
+.map-filters .medal-check-count { font-size: 14px; color: rgba(255, 255, 255, .45); }
+.map-filters .medal-row.on .medal-check-count { color: rgba(255, 255, 255, .85); }
+.map-filters .medal-val { font-size: 13px; }
+/* toggle 按钮(ALL/AND/OR) */
+.map-filters .toggle-btn {
+  padding: 0 8px; height: 28px; font-size: 14px; line-height: 26px;
+  background: #141414; border: 0.75px solid #424242; border-radius: 4px;
+  color: rgba(255, 255, 255, .85);
+}
+.map-filters .toggle-btn.on { background: #141414; color: #58a6ff; border-color: #58a6ff; }
+/* 其他控件 */
+.map-filters .chips { gap: 4px; }
+.map-filters .radio, .map-filters .check { font-size: 14px; gap: 4px; color: rgba(255, 255, 255, .85); }
+.map-filters .range input { width: 60px; }
+.map-filters .filter-reset-btn { padding: 0 8px; height: 28px; font-size: 14px; line-height: 26px; background: #141414; border: 0.75px solid #424242; border-radius: 4px; color: rgba(255, 255, 255, .85); }
+.map-filters .type-trigger { padding: 0 8px; height: 28px; font-size: 14px; background: #141414; border: 0.75px solid #424242; border-radius: 4px; color: rgba(255, 255, 255, .85); }
+/* 野生宠颜色圆点和花种圆点保持 */
+.map-filters .map-wild-swatch { width: 12px; height: 12px; }
+.map-filters .map-paint-swatch { width: 12px; height: 12px; }
+/* 稀有提醒按钮 */
+.map-filters .map-notify-btn { padding: 0 4px; font-size: 14px; line-height: 30px; }
+.map-filters .map-notify-btn.on { color: rgba(255, 255, 255, .85); border: none; background: transparent; }
+.map-filters .map-notify-btn:not(.on) { color: rgba(255, 255, 255, .45); }
+/* 视口包装:让 .map-vp 与控制按钮作为同级子元素,按钮不再受 .map-vp 的 pointer 手势捕获影响。 */
+.map-vp-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+/* 视口:OpenSeadragon viewer 容器;flex:1 填满包装容器。 */
+.map-vp {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: var(--bg);
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+/* OpenSeadragon 内部 canvas 元素 */
+.map-vp .openseadragon-canvas { cursor: grab; }
+.map-vp .openseadragon-canvas:active { cursor: grabbing; }
+/* 洞穴/地下层切片:由 OpenSeadragon overlay 定位(Rect overlay) */
+.map-layer { user-select: none; -webkit-user-drag: none; pointer-events: none; }
+/* 涂地(已扫过的区域):淡填充 + 细描边两层,都铺满底图、CSS 拉到底图尺寸,压在标记之下,
+   不吃指针事件(点它要能拖地图)。
+   底图是彩虹似的彩绘图(沙、草、水、紫蘑菇林、金枫林),任何单一色的半透明填充总会在某个
+   地区糊掉,故靠**轮廓**认边界——轮廓与底色无关。
+   填充用 canvas 位图(一格 8m,浓度见 usePaint 的 FILL_RGBA):放大后被插值柔化,正好把方格
+   化开,反正是淡淡一层,糊不糊看不出来。 */
+.map-paint {
+  position: absolute; left: 0; top: 0;
+  pointer-events: none;
+}
+/* 描边用 SVG:位图描边一放大就成毛边,矢量则由浏览器按当前缩放重新栅格化,放到最大都是干净的
+   细线;non-scaling-stroke 让线宽恒为屏幕上的 1.2px,不随地图缩放变粗变细。 */
+.map-paint-edge {
+  position: absolute; left: 0; top: 0;
+  pointer-events: none; overflow: visible;
+}
+.map-paint-edge path {
+  fill: none;
+  stroke: rgba(237, 233, 254, .95);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+/* 图层栏里涂地那行的色块:照着地图上的样子来——淡紫底 + 一圈亮边(野生宠物那几行是描边圆点)。 */
+.map-paint-swatch {
+  flex: none; width: 14px; height: 14px; border-radius: 3px;
+  background: rgba(168, 85, 247, .36); border: 2px solid rgba(237, 233, 254, .9);
+  box-sizing: border-box;
+}
+.map-layer-btn.on .map-paint-swatch { opacity: 1; }
+/* 方向箭头:OpenSeadragon overlay 定位,内层 SVG 随朝向旋转。
+   外层由 OSD 放置(Placement.CENTER),内层 transform 做旋转,不冲突。 */
+.map-arrow { pointer-events: none; z-index: 50; position: relative; }
+.map-arrow svg { display: block; }
+.map-arrow-inner { display: block; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+/* 缩放/回中控件 */
+.map-ctrl { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 100; pointer-events: auto; padding: 3px; border-radius: 8px; background: rgba(11, 14, 19, .55); backdrop-filter: blur(6px); }
+.map-btn {
+  width: 36px; height: 26px; border-radius: 6px;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--fg);
+  font-size: 14px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: auto;            /* 确保按钮始终可点,不受父级 touch-action 影响 */
+}
+.map-btn:hover { border-color: var(--accent); }
+.map-btn.on { color: var(--accent); border-color: var(--accent); }
+/* 图层抽屉入口:始终可见,浮在地图左上角。必须写在 .map-btn 之后,否则被其
+   display:flex 盖掉。 */
+.map-layers-btn { display: flex; left: 8px; top: 8px; right: auto; }
+
+/* POI 标记:由 OpenSeadragon overlay(Placement.CENTER)定位,不需要 translate(-50%,-50%)。
+   解包图标不是方的(魔力之源 54×66、庇护所 62×58…),故只定高、宽度按原始比例自适应。 */
+.map-poi {
+  width: auto; height: calc(26px * var(--ms, 1));
+  user-select: none; -webkit-user-drag: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
+}
+/* 收集模式下「已确认还在」的可收集点(星星/零件):描一圈金色,与尚未走到过的候选点区分开。 */
+.map-poi.sure { filter: drop-shadow(0 0 3px #ffd54a) drop-shadow(0 0 6px #ffd54a); }
+/* 野生宠物标记:OpenSeadragon overlay(Placement.CENTER)定位。
+   描边色由 JS 按命中图层算(见 useWildPets 的 wildRing)。 */
+.map-wild-wrap {
+  position: relative;
+  will-change: transform;
+  cursor: help;
+}
+.map-wild-wrap:hover { z-index: 10; }
+.map-wild {
+  width: calc(30px * var(--ms, 1)); height: calc(30px * var(--ms, 1));
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; overflow: hidden; background: var(--bg-1);
+  border: 2px solid var(--line); font-size: calc(16px * var(--ms, 1)); line-height: 1;
+  user-select: none; -webkit-user-drag: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6));
+  animation: wild-in 0.25s ease-out;
+}
+@keyframes wild-in {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+.map-wild:hover {
+  transform: scale(1.15);
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, .5));
+}
+.map-wild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.map-wild.stale { opacity: .4; filter: grayscale(.6); }
+/* 异色/炫彩文字徽章:显示在标记下方,一眼就能识别特殊宠物。
+   现挂在 wrap 上(在 wild 之外,不被 overflow:hidden 裁切)。 */
+.map-wild-badge {
+  position: absolute;
+  bottom: calc(-16px * var(--ms, 1));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: calc(1px * var(--ms, 1)) calc(6px * var(--ms, 1));
+  border-radius: 999px;
+  font-size: calc(11px * var(--ms, 1));
+  line-height: 1.6;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+}
+.map-wild-badge.shiny { color: #7ad3ff; border-color: #7ad3ff; }
+.map-wild-badge.colorful { color: var(--gold); border-color: var(--gold); }
+.map-wild-badge.pollution { color: #c792ea; border-color: #c792ea; }
+
+/* 花种稀兽植物标记:OpenSeadragon overlay 定位。 */
+.map-flower {
+  width: calc(30px * var(--ms, 1)); height: calc(30px * var(--ms, 1));
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--bg-1);
+  border: 2px solid var(--line); font-size: calc(17px * var(--ms, 1)); line-height: 1;
+  user-select: none; -webkit-user-drag: none; cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6));
+}
+.map-flower:hover { transform: scale(1.15); filter: drop-shadow(0 0 4px rgba(255, 255, 255, .5)); }
+.map-flower.glass { border-color: var(--gold); } /* 炫彩:金光描边 */
+
+/* 图层侧栏里花种那一行:用一个同色小圆点代表标记描边色(与野生宠同款)。 */
+.map-flower-swatch {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--gold); background: var(--bg-1);
+}
+.map-flower-btn:not(.on) .map-flower-swatch { opacity: .45; }
+
+/* 花种详情弹窗:点地图 🌸 弹出,展示炫彩状态(见 FlowerDetail)。 */
+.map-pop-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, .45);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.map-flower-pop {
+  position: relative; width: min(320px, 92vw);
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px;
+  padding: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+}
+.map-flower-pop .icon-btn { position: absolute; top: 8px; right: 8px; }
+.map-flower-pop-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.map-flower-pop-icon { font-size: 32px; line-height: 1; }
+.map-flower-pop-name { font-size: 16px; font-weight: 600; }
+.map-flower-pop-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.map-flower-pop-tags .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; line-height: 1.6; }
+.map-flower-pop-tags .tag.colorful { background: rgba(255, 199, 64, .18); color: var(--gold); }
+.map-flower-pop-coords { font-family: ui-monospace, monospace; font-size: 13px; color: var(--fg); }
+
+/* 图层侧栏里野生宠物那几行:没有图标,用一个同色小圆点代表标记描边色(色值同样来自 JS)。 */
+.map-wild-swatch {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--bg-1);
+}
+.map-wild-btn:not(.on) .map-wild-swatch { opacity: .45; }
+
+/* 陨星图层(白月/紫月):整行圆角描边表示选中,左侧用游戏「月陨星」星形图标
+   (img/static/meteor_white|meteor_purple.webp,见 useMeteors.METEOR_LAYERS)。 */
+.map-meteor-btn {
+  border: 1px solid transparent; border-radius: 8px;
+}
+.map-meteor-btn.on { border-color: #4a7dff; background: rgba(74, 125, 255, .10); }
+.map-meteor-ico { flex: none; width: 20px; height: 22px; object-fit: contain; }
+.map-meteor-btn:not(.on) .map-meteor-ico { filter: grayscale(1); opacity: .45; }
+
+/* 地图上的陨星标记:游戏「月陨星」星形图标(59×64,按 ~0.92 长宽比);已触碰置暗(同野生宠灰点)。 */
+.map-meteor {
+  width: calc(24px * var(--ms, 1)); height: calc(26px * var(--ms, 1));
+  object-fit: contain; cursor: help;
+  filter: drop-shadow(0 0 calc(5px * var(--ms, 1)) var(--meteor-color, rgba(255, 255, 255, .8)));
+  user-select: none; -webkit-user-drag: none;
+  animation: wild-in 0.25s ease-out;
+}
+.map-meteor:hover { transform: scale(1.15); }
+/* 已触碰:图标置暗;已离开视野的最后所见再淡一档。 */
+.map-meteor.acted { opacity: .4; filter: grayscale(1); }
+.map-meteor.stale { opacity: .45; filter: grayscale(.6); }
+.map-meteor.acted.stale { opacity: .28; }
+
+/* 图层开关(左侧栏内):整行一个,图标 + 名称 + 点数;可收集图层的行右侧再挂一个收集模式小开关。
+   图标同样只定高不定宽(见上)。 */
+.map-layer-row { display: flex; align-items: stretch; gap: 6px; }
+.map-layer-row .map-layer-btn { flex: 1; min-width: 0; }
+.map-layer-btn {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--fg-dim); font-size: 13px; line-height: 1; cursor: pointer; text-align: left;
+}
+/* 收集模式小开关:开 = 隐藏该图层已收集的点(无文字,悬停给 title 提示);图层关闭时禁用。 */
+.map-collect-btn {
+  flex: none; width: 32px; display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--fg-dim); font-size: 14px; cursor: pointer;
+}
+.map-collect-btn:hover:not(:disabled) { border-color: var(--accent); }
+.map-collect-btn:not(.on) { opacity: .45; }
+.map-collect-btn.on { color: var(--accent); border-color: var(--accent); opacity: 1; }
+.map-collect-btn:disabled { opacity: .2; cursor: default; }
+.map-layer-btn img { width: auto; height: 22px; display: block; flex: none; }
+.map-layer-name { flex: 1; }
+.map-layer-btn:hover { border-color: var(--accent); }
+.map-layer-btn.on { color: var(--fg); border-color: var(--accent); }
+.map-layer-btn:not(.on) img { filter: grayscale(1); opacity: .45; } /* 关闭态:图标灰掉 */
+
+/* ---- 稀有宠物提醒开关(铃铛图标)---- */
+/* 与 .map-layer-btn 同形态,但用 SVG 图标,深色下让它"亮起来"才显眼。 */
+.map-notify-btn { color: var(--fg-dim); }
+.map-notify-btn.on { color: var(--fg); border-color: var(--accent); background: rgba(255, 213, 79, .08); }
+.map-notify-btn.on svg { stroke: #ffd54a; fill: rgba(255, 213, 79, .18); stroke-width: 2; }
+.map-notify-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+.map-nomap {
+  max-width: 760px; margin: 0 auto; padding: 40px 20px; text-align: center;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 10px;
+}
+.map-nomap-overlay {
+  position: absolute; inset: 0; z-index: 5;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(13, 17, 23, 0.92);
+  pointer-events: none;
+}
+.map-nomap-name { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+.map-coords { margin-top: 14px; font-family: ui-monospace, monospace; font-size: 15px; color: var(--fg); }
+
+/* ---- 家园小窝图层(见 useHomeNests.js)---- */
+/* OpenSeadragon overlay(Placement.CENTER)定位。 */
+.map-nest {
+  width: calc(34px * var(--ms, 1)); height: calc(34px * var(--ms, 1));
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--bg-1);
+  border: 2px solid var(--gold); overflow: visible;
+  user-select: none; -webkit-user-drag: none; cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6));
+}
+.map-nest:hover { transform: scale(1.15); filter: drop-shadow(0 0 4px rgba(255, 255, 255, .5)); }
+.map-nest img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.map-nest.empty {
+  width: calc(26px * var(--ms, 1)); height: calc(26px * var(--ms, 1));
+  border-style: dashed; border-color: var(--fg-dim);
+  background: rgba(11, 14, 19, .35);
+  cursor: default; filter: none;
+}
+.map-nest.empty:hover { transform: scale(1.15); filter: none; }
+.map-nest-empty { font-size: calc(11px * var(--ms, 1)); color: var(--fg-dim); }
+/* 窝上还没收的蛋:挂在右上角,略微出框 */
+.map-nest-egg {
+  position: absolute; right: calc(-8px * var(--ms, 1)); top: calc(-8px * var(--ms, 1));
+  width: calc(20px * var(--ms, 1)) !important; height: calc(20px * var(--ms, 1)) !important; border-radius: 0 !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8));
+}
+
+/* ---- 小窗模式(Document Picture-in-Picture,Chrome 116+)---- */
+/* 地图视口被移到 PiP 窗口时,原位显示一个占位框 */
+.map-pip-placeholder {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  border: 2px dashed var(--line); border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--fg-dim); font-size: 14px; background: var(--bg-1);
+}
+/* PiP 窗口内的地图视口:撑满整个窗口,去掉边框圆角 */
+.map-vp.pip-mode {
+  position: fixed !important; top: 0; left: 0;
+  width: 100% !important; height: 100% !important;
+  border: none !important; border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ---- 奖牌筛选组头部:标题 + AND/OR 切换 ---- */
+.medal-group-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 2px;
+}
+.medal-group-head > label { margin-bottom: 0; }
+.medal-mode-btn {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.medal-mode-btn:hover { border-color: var(--accent); color: var(--fg); }
+.medal-mode-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* ---- 奖牌筛选行(复选框 + 滑块) ---- */
+.medal-row {
+  display: flex; flex-direction: column;
+  gap: 2px;
+  opacity: .6;
+  transition: opacity .15s;
+}
+.medal-row.on { opacity: 1; }
+
+/* 奖牌复选框行:圆角方形复选框 + 色点 + 名称 + 计数 */
+.medal-check-btn {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 4px;
+  background: transparent; border: 0; border-radius: 6px;
+  color: var(--fg-dim); font-size: 13px; line-height: 1; cursor: pointer; text-align: left;
+  width: 100%;
+  transition: background .12s, color .12s;
+}
+.medal-check-btn:hover { background: var(--bg-3); color: var(--fg); }
+.medal-row.on .medal-check-btn { color: var(--fg); }
+
+.medal-check-box {
+  flex: none; width: 18px; height: 18px;
+  border-radius: 5px;
+  background: var(--bg-3);
+  border: 1.5px solid var(--line);
+  color: transparent;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s ease;
+}
+.medal-row.on .medal-check-box {
+  background: var(--medal-color);
+  border-color: var(--medal-color);
+  color: #fff;
+}
+.medal-check-swatch {
+  flex: none; width: 10px; height: 10px; border-radius: 50%;
+  opacity: .7;
+}
+.medal-row:not(.on) .medal-check-swatch { opacity: .35; }
+.medal-check-name { flex: 1; }
+.medal-check-count {
+  flex: none; font-size: 13px; color: var(--fg-dim);
+  min-width: 20px; text-align: right;
+}
+.medal-row.on .medal-check-count { color: var(--fg); }
+
+/* 奖牌滑块 */
+.medal-slider {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 2px 2px 20px;
+}
+.medal-slider input[type="range"] {
+  flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
+  background: #1a1f2a; border-radius: 2px; outline: none; cursor: pointer;
+}
+.medal-slider input[type="range"]:disabled { opacity: .35; cursor: not-allowed; }
+.medal-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--medal-color); border: 2px solid #0d1117;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer;
+}
+.medal-slider input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--medal-color); border: 2px solid #0d1117;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer;
+}
+.medal-val {
+  font-size: 12px; font-weight: 600;
+  color: var(--medal-color); min-width: 28px; text-align: center;
+}
+.medal-row:not(.on) .medal-val { color: var(--fg-dim); }

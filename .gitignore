@@ -1,0 +1,62 @@
+# Python (scripts venv)
+/.venv/
+
+# 抓包产物
+/pcap/
+*.pcap
+*.pcap[0-9]*
+
+# 运行时数据
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+
+# 自签 TLS 证书(-tls 时自动生成)
+rocom-cert.pem
+rocom-key.pem
+
+# 编译产物(二进制)
+/rocom
+/rocom-capture
+/dist/
+# 可执行文件与动态库一律不入库
+*.exe
+*.dll
+*.syso
+/dist-windows/
+/tools/
+
+# 外部工具与解包产物(体积过大,不入库)
+/parsed/
+/RocoTools/
+/CUE4Parse_src/
+/NrcUnpack/
+/test_export/
+
+# 备份文件
+*.bak
+*.bak-*
+
+# 前端依赖(构建产物 internal/server/web 需提交以便 go build 开箱即用)
+/web/node_modules/
+
+# 编辑器 / 系统
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+mdldbg
+
+# C# 解包工具(scripts/unpack)构建产物
+/scripts/unpack/bin/
+/scripts/unpack/obj/
+/scripts/*/bin/
+/scripts/*/obj/
+# .NET 构建产物(任意层级)
+bin/
+obj/

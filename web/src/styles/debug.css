@@ -1,0 +1,50 @@
+/* 调试页:游戏事件流表格 + 协议扫描统计。 */
+
+.debug-table { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 12px; }
+.debug-table td { padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.dir-c2s { color: var(--accent); } .dir-s2c { color: var(--gold); }
+.debug-table td:last-child { width: 1%; text-align: right; padding-right: 6px; }
+.btn-ignore { background: none; border: 0; cursor: pointer; padding: 0 4px; opacity: 0.35; font-size: 12px; }
+.btn-ignore:hover { opacity: 1; }
+
+/* 已忽略 opcode 的可点击胶囊(点击取消) */
+.ignore-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; }
+.ignore-bar .chip { font-family: ui-monospace, monospace; }
+
+/* Tab 切换 */
+.tab-toggle { display: inline-flex; gap: 0; }
+.tab-toggle button {
+  background: none; border: 1px solid var(--line); border-right: 0;
+  padding: 4px 14px; cursor: pointer; font-size: 13px; color: var(--muted);
+}
+.tab-toggle button:first-child { border-radius: 6px 0 0 6px; }
+.tab-toggle button:last-child { border-radius: 0 6px 6px 0; border-right: 1px solid var(--line); }
+.tab-toggle button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* 扫描统计 */
+.scan-panel { margin-top: 4px; }
+.scan-summary { display: flex; align-items: center; gap: 18px; margin-bottom: 8px; font-size: 13px; }
+.scan-summary strong { font-size: 15px; }
+.scan-ok { color: #4caf50; }
+.scan-warn { color: #ff5252; }
+.scan-sort { margin-left: auto; width: auto; font-size: 12px; }
+
+.scan-table th {
+  text-align: left; padding: 4px 10px; border-bottom: 2px solid var(--line);
+  font-size: 11px; color: var(--muted); font-weight: normal; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.scan-table th:nth-child(3), .scan-table th:nth-child(4) { text-align: center; }
+.scan-table td:nth-child(3), .scan-table td:nth-child(4) { text-align: center; }
+.scan-unhandled td { background: rgba(255, 82, 82, 0.06); }
+.dbg-hex { font-size: 10px; color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  /* 移动端精简为「时间/方向/名称」:隐藏说明文字、账号列与冗长的 opcode 列,
+     名称长词换行,避免横向溢出 */
+  .toolbar-hint { display: none; }
+  .debug-table .dbg-acct, .debug-table .dbg-op { display: none; }
+  .debug-table td { padding: 5px 8px; }
+  .debug-table .dbg-name { word-break: break-all; }
+  .scan-table th:nth-child(5), .scan-table td:nth-child(5) { display: none; }
+  .scan-table th:nth-child(6), .scan-table td:nth-child(6) { display: none; }
+}

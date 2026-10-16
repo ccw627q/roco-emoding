@@ -1,0 +1,1196 @@
+package pipeline
+
+// PVP 对战的实时识别与双方精灵数据展示。
+// 数据源(描述符树经 cmd/descdump 核对):
+//   - 0x1316 ENTER  : init_info.player_team / enemy_team(BattleRoleInfo)各含
+//                    base(role_uin/name/side)与 pets(BattlePetInfo)列表。
+//   - 0x131a ROUND  : state_type=1 为回合首(state_info 空壳,只带 perform_cmd 回放);
+//                    state_type=0 为回合末,perform_cmd.perform_info.data_update.pets
+//                    下发敌方宠增量(battle_inside_pet_info 带 skill_round_data 出战技能、
+//                    battle_attr 血量/速度,battle_common_pet_info 带名字/等级/血统)。
+//                    参战方据此补敌方技能(跨回合并集累积);观战方(无 0x1316 ENTER)
+//                    据此直接建敌方队伍。
+//   - 0x1324 PERFORM: sync_data.pet_sync_info(BattlePetSyncInfo)按 pet_id 同步血量
+//                    (hp_change/hp_result);perform_cmd.perform_info.battle_skill_cast
+//                    记录施法(caster_id=pet_id + skill_id),仅用于标记当前出战宠。
+//   - 0x132c FINISH : 战斗结束。
+// 敌我判据:enemy_team.base.role_uin>0 且不等于己方 role_uin(PVE 野生/陨星的敌方
+// 是怪物/NPC,role_uin=0);陨星战由 detectEnemyBattleIn 排除,交 meteor 管线处理。
+// pets 子树里 battle_inside_pet_info 提供 pet_id 与出战位 pos(>=0 出战、-1 替补)、
+// 四维 battle_attr(下标 1 生命/2 物攻/3 魔攻/6 速度)、当前 4 技能 skill_round_data
+// (type==1);battle_common_pet_info(PetData)提供 gid/name/level/mutation_type/blood_id,
+// 两者按同株聚合。展示时每侧输出当前出战宠 + 其余精灵(含各自技能)。
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/whoisnian/rocom-capture/internal/capture"
+	"github.com/whoisnian/rocom-capture/internal/pet"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// pvpPet 是战场上一只精灵的快照(pet_id 用于与血量/技能同步关联)。
+// Pos/Hp/Patk/Matk/Spd/Skills 来自 battle_inside_pet_info,须 protoreflect 直读
+// (collectLeaves 展平会丢 repeated 下标,且 pos 与 skill_round_data.pos 同名易混)。
+type pvpPet struct {
+	PetID  int32
+	Gid    int32
+	Name   string
+	Base   int32
+	Mut    int32
+	Blood  int32
+	Lv     int32
+	Pos    int32     // 出战站位:>=0 出战位,-1 替补席
+	HasPos bool      // 是否已收到 pos 字段
+	Hp     int32     // battle_attr[1] 生命上限
+	Patk   int32     // battle_attr[2] 物攻
+	Matk   int32     // battle_attr[3] 魔攻
+	Pdef   int32     // battle_attr[4] 物防(伤害预估用)
+	Mdef   int32     // battle_attr[5] 魔防(伤害预估用)
+	Spd    int32     // battle_attr[6] 速度
+	Skills []int32   // 当前 4 个技能 id(skill_round_data type==1)
+	Buffs  []pvpBuff // 当前身上 buff(battle_inside_pet_info.buffs,伤害预估用)
+}
+
+// pvpBuff 是一层战场 buff:buff_id 即 BUFF_CONF id,stack 为层数。
+type pvpBuff struct {
+	ID    int32
+	Stack int32
+}
+
+// pvpTeam 是一侧玩家及其上阵精灵。
+type pvpTeam struct {
+	Uin  int32
+	Name string
+	Pets []pvpPet
+}
+
+// pvpState 是单条连接的 PVP 观测态(换对局即重置,换视角只对调两侧面板)。
+type pvpState struct {
+	inBattle   bool
+	spectating bool  // 观战模式:中途进观战收不到 0x1316 ENTER,靠回合末 data_update 建敌方队
+	battleID   int32 // 当前对局标识(0x1316 init_info.battle_id / 0x131a state_info.battle_id)
+	round      int32
+	mode       int32 // battle_mode 原值(探针日志用,判据未依赖)
+	me         pvpTeam
+	foe        pvpTeam
+	meActive   int32           // 我方当前出战宠 pet_id
+	foeActive  int32           // 敌方当前出战宠 pet_id
+	hp         map[int32]int32 // pet_id → 最新血量(pet_sync_info.hp_result)
+	meDown     bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
+	foeDown    bool            // 敌方同上
+}
+
+// reset 清空观测态并按对局标识重置(battleID=0 表示对局未知或已退出)。
+func (st *pvpState) reset(battleID int32) {
+	st.inBattle, st.spectating = false, false
+	st.battleID = battleID
+	st.round, st.mode = 0, 0
+	st.me, st.foe = pvpTeam{}, pvpTeam{}
+	st.meActive, st.foeActive = 0, 0
+	st.hp = map[int32]int32{}
+	st.meDown, st.foeDown = false, false
+}
+
+// swapSides 把「我方/敌方」两个面板整体对调(同一场对局内换了被观战方时用):
+// 已积累的双方精灵数据随之互换,pet_id 键的血量表不变(同一场对局通用)。
+func (st *pvpState) swapSides() {
+	st.me, st.foe = st.foe, st.me
+	st.meActive, st.foeActive = st.foeActive, st.meActive
+	st.meDown, st.foeDown = st.foeDown, st.meDown
+}
+
+// pvpSwitchView 判断同一场对局内是否换了「我方」观测对象:player_team 的玩家 uin 与
+// 当前面板我方 uin 不同即被观战方换了人(观战 a→b 时 player_team 由 a 变 b),此时应把
+// 两侧面板整体对调。player_team uin 未知(0)时无法判定,返回 false(保留数据,前端可手动对调)。
+func pvpSwitchView(st *pvpState, me pvpTeam, bid int32) bool {
+	if me.Uin == 0 || st.me.Uin == 0 || me.Uin == st.me.Uin {
+		return false
+	}
+	meteorLogLine("PVP RESWITCH bid=%d player_team %d→%d(两侧面板对调)", bid, st.me.Uin, me.Uin)
+	return true
+}
+
+// onPvp 解析 PVP 战斗相关消息,并广播双方精灵数据(见 connState.pvp)。
+func (p *Pipeline) onPvp(m capture.Message, acc string) {
+	switch m.Opcode {
+	case pet.OpBattleEnterNotify, pet.OpBattleRoundStartNotify,
+		pet.OpBattlePerformStartNotify, pet.OpBattlePvpPerformNotify,
+		pet.OpBattleFinishNotify, pet.OpBattlePrePlayNotify:
+	default:
+		return
+	}
+	cs := p.conn(m.Session)
+	if cs.pvp == nil {
+		cs.pvp = &pvpState{hp: map[int32]int32{}}
+	}
+	st := cs.pvp
+	if st.hp == nil {
+		st.hp = map[int32]int32{}
+	}
+	switch m.Opcode {
+	case pet.OpBattleEnterNotify:
+		p.pvpEnter(st, m, acc)
+	case pet.OpBattleRoundStartNotify:
+		p.pvpRound(st, m, acc)
+	case pet.OpBattlePerformStartNotify, pet.OpBattlePvpPerformNotify:
+		p.pvpPerform(st, m, acc)
+	case pet.OpBattlePrePlayNotify:
+		p.pvpPrePlay(st, m, acc)
+	case pet.OpBattleFinishNotify:
+		p.pvpFinish(st, m, acc)
+	}
+}
+
+// pvpEnter 0x1316:解双方队伍并判 PVP(敌方 role_uin 非零且非己方)。
+// 同一场对局(battle_id 未变)内再次收到 ENTER —— 观战 a→b、观战切视角、重连同一场
+// —— 不重置已积累的双方精灵数据(技能/血量),只按 player_team 换人把两侧面板对调。
+func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
+	pd := p.parseBattle(m.Opcode, m.AppBody)
+	if pd == nil {
+		return
+	}
+	if detectEnemyBattleIn(pd) { // 陨星战归 meteor 管线
+		st.reset(0)
+		return
+	}
+	bid := firstInt(pd, "battle_id")
+	// 同一场对局换视角:保留已积累数据,只对调/合并(换人不重置)。
+	if bid != 0 && bid == st.battleID && (len(st.me.Pets) > 0 || len(st.foe.Pets) > 0) {
+		me, okMe := collectPvpTeam(pd, "player_team")
+		foe, okFoe := collectPvpTeam(pd, "enemy_team")
+		if pvpSwitchView(st, me, bid) {
+			st.swapSides()
+		}
+		if okMe {
+			mergePvpTeam(&st.me, me)
+		}
+		if okFoe {
+			mergePvpTeam(&st.foe, foe)
+		}
+		st.inBattle, st.spectating = true, false
+		st.mode = firstInt(pd, "battle_mode")
+		st.round = firstInt(pd, "round")
+		p.pushPvp(st, m.Time, acc, "inbattle")
+		return
+	}
+	// 新对局(或首次进场):清空后按 PVP 判据建队。
+	st.reset(bid)
+	if !p.pvpDetect(st, pd, acc) {
+		return
+	}
+	st.mode = firstInt(pd, "battle_mode")
+	st.round = firstInt(pd, "round")
+	p.pushPvp(st, m.Time, acc, "inbattle")
+}
+
+// pvpRound 0x131a:state_type=1 回合首(空壳+行动回放),state_type=0 回合末
+// (data_update.pets 带敌方宠增量:技能/血量/名字)。参战方与双方队伍合并;
+// 观战方(无 ENTER)首个回合末用 data_update 建敌方队进入 spectating 模式。
+// 若 ENTER 漏判(整树没解到)在此兜底补判。
+func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
+	pd := p.parseBattle(m.Opcode, m.AppBody)
+	if pd == nil {
+		return
+	}
+	typ := firstInt(pd, "state_type")
+	meteor := detectEnemyBattleIn(pd)
+	if meteor {
+		return
+	}
+	bid := firstInt(pd, "battle_id")
+	// 同一连接上 battle_id 变化即新的一场对局:旧数据(技能/血量)全部丢弃。
+	if bid != 0 && st.battleID != 0 && bid != st.battleID &&
+		(len(st.me.Pets) > 0 || len(st.foe.Pets) > 0) {
+		meteorLogLine("PVP NEWBATTLE bid=%d→%d(换对局,重置)", st.battleID, bid)
+		st.reset(bid)
+	}
+	if st.battleID == 0 {
+		st.battleID = bid
+	}
+	switch {
+	case st.inBattle:
+		// 进场时敌方可能只带出战宠,其余队员随回合逐步下发,按 pet_id/gid 合并。
+		me, okMe := collectPvpTeam(pd, "player_team")
+		foe, okFoe := collectPvpTeam(pd, "enemy_team")
+		// 同一场对局里 player_team 换了人(观战 a→b):两侧面板整体对调,保留各自数据。
+		if pvpSwitchView(st, me, bid) {
+			st.swapSides()
+		}
+		if okMe {
+			mergePvpTeam(&st.me, me)
+		}
+		if okFoe {
+			mergePvpTeam(&st.foe, foe)
+		}
+	case st.spectating:
+		// 观战模式已在 pvpRound/pvpPerform 中建好敌方队,此处只继续累积。
+	default:
+		if p.pvpDetect(st, pd, acc) {
+			p.pushPvp(st, m.Time, acc, "inbattle")
+		} else if typ == 0 && p.pvpSpectateDU(st, pd) {
+			p.pushPvp(st, m.Time, acc, "inbattle")
+		} else {
+			return
+		}
+	}
+	// 0x131a 重发双方全部战场单位:battle_pet_info 里可能带敌方完整技能,
+	// 给已入册宠补名字/四维/技能(未入册的不归队)。
+	pvpMergePetInfos(st, pd, true)
+	if typ == 0 {
+		pvpMergeDUData(st, pd) // 回合末 data_update.pets:敌方宠增量(含 4 技能)
+		// 探针(临时):每回合末打印双方每只宠归集到的技能数(验证其余精灵有无技能数据)。
+		meteorLogLine("PVP SKILLS me=%s foe=%s", pvpTeamSkillSig(st.me), pvpTeamSkillSig(st.foe))
+	}
+	st.round = firstInt(pd, "round")
+	// ROUND 也带 perform_cmd(上回合行动回放):只据施法记录标记行动方为出战宠,
+	// 技能数据一律以服务器下发的 skill_round_data 为准。
+	for _, c := range collectPvpSkillCasts(pd) {
+		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+	}
+	p.pushPvp(st, m.Time, acc, "battle")
+}
+
+// pvpMergeDUData 回合末(state_type=0)的 data_update.pets 是服务器下发的敌方侧
+// 宠物增量(skill_round_data 出战技能、battle_attr 血量/速度、common 名字/等级)。
+// 已入册宠按 pet_id 合并补技能(增量下发,跨回合并集累积);观战模式下未入册的
+// 直接归敌方(data_update 即服务器视角的"other",归属权威)。
+func pvpMergeDUData(st *pvpState, pd protoreflect.Message) {
+	walkMessage(pd, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+		u := pvpPetFromLeaves(collectLeaves(pm, 0))
+		enrichPvpPet(&u, pm)
+		if u.PetID == 0 {
+			return true
+		}
+		switch {
+		case pvpTeamHas(st.me, u.PetID):
+			mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{u}})
+		case pvpTeamHas(st.foe, u.PetID):
+			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{u}})
+		case st.spectating:
+			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{u}})
+		}
+		return true
+	}, "pets")
+}
+
+// pvpSpectateDU 中途进观战收不到 0x1316 ENTER:首个回合末的 data_update.pets
+// (服务器按被观战方视角即"other"=敌方)直接建敌方队伍,进入 spectating 模式。
+func (p *Pipeline) pvpSpectateDU(st *pvpState, pd protoreflect.Message) bool {
+	ok := false
+	walkMessage(pd, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+		u := pvpPetFromLeaves(collectLeaves(pm, 0))
+		enrichPvpPet(&u, pm)
+		if u.PetID == 0 || (u.Name == "" && u.Gid == 0) {
+			return true
+		}
+		mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{u}})
+		if u.HasPos && u.Pos >= 0 {
+			st.foeActive = u.PetID
+		}
+		ok = true
+		return true
+	}, "pets")
+	if ok {
+		st.spectating = true
+		meteorLogLine("PVP SPECTATE foe=%d只 active=%d", len(st.foe.Pets), st.foeActive)
+	}
+	return ok
+}
+
+// pvpPrePlay 0x13f3:战斗预播放(入场/换宠动画数据)。换宠时新宠的身份信息
+// (pet_id/gid/名字/四维/技能)常只在此消息里下发(实测:部分换宠不发 change_pet,
+// 新宠先以 caster 出现、无名字 → 显示"未知精灵"),扫 battle_pet_info 并入队伍。
+func (p *Pipeline) pvpPrePlay(st *pvpState, m capture.Message, acc string) {
+	if !st.inBattle {
+		return
+	}
+	pd := p.parseBattle(m.Opcode, m.AppBody)
+	if pd == nil {
+		meteorLogLine("PVP PREPLAY parse-nil len=%d", len(m.AppBody))
+		return
+	}
+	if pvpMergePetInfos(st, pd, false) {
+		p.pushPvp(st, m.Time, acc, "battle")
+	}
+}
+
+// pvpMergePetInfos 全树扫描消息里的 battle_pet_info 节点:已入册宠补四维/技能;
+// 未入册的 pet_id 不猜号段(实测双方号段每局互换),仅当恰有一侧阵亡时
+// (死亡换宠常不发 change_pet)把新宠归入该侧并设为出战。返回是否有变化。
+// fullTeam=true 用于 0x131a 回合重发(含双方全部队员):只给已入册宠补数据,
+// 未入册的不归队(否则整队替补会被误归到阵亡侧)。
+func pvpMergePetInfos(st *pvpState, pd protoreflect.Message, fullTeam bool) bool {
+	changed := false
+	walkMessage(pd, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+		u := pvpPetFromLeaves(collectLeaves(pm, 0))
+		enrichPvpPet(&u, pm)
+		if u.PetID == 0 {
+			return true
+		}
+		// 敌我归属只认已入册的 pet_id;未入册的不猜号段(实测双方 pet_id
+		// 号段每局互换),由 change_pet(player_id)/死亡标记/施法目标归队。
+		switch {
+		case pvpTeamHas(st.me, u.PetID):
+			mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{u}})
+			changed = true
+		case pvpTeamHas(st.foe, u.PetID):
+			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{u}})
+			changed = true
+		case fullTeam:
+			// 回合重发里的未入册宠(可能是对方还没上场的队员):只记日志,不归队。
+			meteorLogLine("PVP PET? id=%d(%q) pos=%d sk=%v(回合重发,未入册)", u.PetID, u.Name, u.Pos, u.Skills)
+		case st.foeDown && !st.meDown:
+			meteorLogLine("PVP FOEPET dead-swap id=%d(%q)(敌方阵亡换宠归队)", u.PetID, u.Name)
+			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{u}})
+			st.foeActive = u.PetID
+			st.foeDown = false
+			changed = true
+		case st.meDown && !st.foeDown:
+			meteorLogLine("PVP MEPET dead-swap id=%d(%q)(我方阵亡换宠归队)", u.PetID, u.Name)
+			mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{u}})
+			st.meActive = u.PetID
+			st.meDown = false
+			changed = true
+		default:
+			meteorLogLine("PVP PET? id=%d(%q) pos=%d attr=%d/%d/%d/%d sk=%v(未入册,待归队)",
+				u.PetID, u.Name, u.Pos, u.Hp, u.Patk, u.Matk, u.Spd, u.Skills)
+		}
+		return true
+	}, "battle_pet_info")
+	return changed
+}
+
+// pvpPerform 0x1324:pet_sync_info 按 pet_id 同步血量;battle_skill_cast 标记行动方
+// 为出战宠;change_pet 换上新入场的宠并入对应队伍。
+func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
+	if !st.inBattle && !st.spectating {
+		return
+	}
+	pd := p.parseBattle(m.Opcode, m.AppBody)
+	if pd == nil {
+		return
+	}
+	if r := firstInt(pd, "round"); r != 0 {
+		st.round = r // PVP 回合数随 0x13fc 行动结算下发
+	}
+	changed := false
+	for _, s := range collectPvpHpSync(pd) {
+		if st.hp[s.petID] != s.result {
+			st.hp[s.petID] = s.result
+			changed = true
+		}
+		if s.result == 0 {
+			pvpMarkDead(st, s.petID) // 血量同步到 0 即阵亡
+		}
+	}
+	for _, d := range collectPvpDeaths(pd) {
+		pvpMarkDead(st, d.target)
+	}
+	if pvpMergePetInfos(st, pd, false) {
+		changed = true
+	}
+	// CHANGE 先于 CAST:换宠消息带 owner+名字是权威归属,须先把新宠入到正确一侧;
+	// 否则同消息里新宠的入场被动(caster=新宠)会按残留阵亡标记被误归到对面(串队)。
+	for _, c := range collectPvpChangePets(pd) {
+		meteorLogLine("PVP CHANGE owner=%d me=%d foe=%d pet=%d(%q) pos=%d sk=%v",
+			c.Owner, st.me.Uin, st.foe.Uin, c.Pet.PetID, c.Pet.Name, c.Pet.Pos, c.Pet.Skills)
+		if c.Owner == st.me.Uin {
+			mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{c.Pet}})
+			if c.Pet.PetID != 0 {
+				st.meActive = c.Pet.PetID // 换上新宠即当前出战
+			}
+			st.meDown = false
+		} else if c.Owner == st.foe.Uin || c.Owner == 0 {
+			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{c.Pet}})
+			if c.Pet.PetID != 0 {
+				st.foeActive = c.Pet.PetID
+			}
+			st.foeDown = false
+		} else {
+			continue
+		}
+		changed = true
+	}
+	for _, c := range collectPvpSkillCasts(pd) {
+		meteorLogLine("PVP CAST caster=%d uin=%d target=%d skill=%d", c.caster, c.uin, c.target, c.skillID)
+		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+	}
+	if changed {
+		p.pushPvp(st, m.Time, acc, "battle")
+	}
+}
+
+// pvpFinish 0x132c:战斗结束,广播结算态。
+func (p *Pipeline) pvpFinish(st *pvpState, m capture.Message, acc string) {
+	if !st.inBattle && !st.spectating {
+		return
+	}
+	st.inBattle, st.spectating = false, false
+	p.pushPvp(st, m.Time, acc, "done")
+}
+
+// pvpDetect 解双方队伍并判 PVP:敌方有真实玩家 uin(非零且非己方)即成立,
+// 同时把队伍数据写进 st。命中时打一行探针日志(battle_mode/uin/昵称/单位数)。
+func (p *Pipeline) pvpDetect(st *pvpState, pd protoreflect.Message, acc string) bool {
+	me, okMe := collectPvpTeam(pd, "player_team")
+	foe, okFoe := collectPvpTeam(pd, "enemy_team")
+	if !okMe || !okFoe {
+		return false
+	}
+	if foe.Uin == 0 || foe.Uin == me.Uin {
+		return false // PVE:敌方是怪物/NPC(role_uin=0)
+	}
+	if uid, ok := uidFromAcc(acc); ok && int32(uid) == foe.Uin {
+		return false // 观战/异常:敌方竟是自己
+	}
+	st.me, st.foe, st.inBattle = me, foe, true
+	meteorLogLine("PVP ENTER mode=%d me=%d(%q,%d只) foe=%d(%q,%d只)",
+		st.mode, me.Uin, me.Name, len(me.Pets), foe.Uin, foe.Name, len(foe.Pets))
+	return true
+}
+
+// collectPvpTeam 在战斗消息树里找 want(player_team/enemy_team)子树并聚合队伍数据。
+func collectPvpTeam(pd protoreflect.Message, want string) (pvpTeam, bool) {
+	var team pvpTeam
+	found := false
+	walkMessage(pd, 0, true, func(_ protoreflect.Name, role protoreflect.Message) bool {
+		leaves := collectLeaves(role, 0)
+		var t pvpTeam
+		for _, l := range leaves {
+			switch l.name {
+			case "role_uin":
+				if t.Uin == 0 {
+					t.Uin = l.ival
+				}
+			case "name":
+				if t.Name == "" && l.text != "" {
+					t.Name = l.text // base.name 在直属字段序最先,即玩家昵称
+				}
+			}
+		}
+		// 上阵精灵:pets(BattlePetInfo)同株聚合 inside.pet_id 与 common(PetData)属性,
+		// 再直读 battle_inside_pet_info 补出战位/四维/4 技能。
+		walkMessage(role, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+			u := pvpPetFromLeaves(collectLeaves(pm, 0))
+			enrichPvpPet(&u, pm)
+			if u.Name != "" || u.Gid != 0 {
+				t.Pets = append(t.Pets, u)
+			}
+			return true
+		}, "pets")
+		team, found = t, true
+		return false // 每侧只有一个 team 节点,取到即停
+	}, want)
+	return team, found
+}
+
+// pvpPetFromLeaves 从 BattlePetInfo 展平的叶字段聚出一只精灵快照
+// (pet_id 来自 battle_inside_pet_info,其余来自 battle_common_pet_info;同名叶首个非零值优先)。
+func pvpPetFromLeaves(ls []leaf) pvpPet {
+	var u pvpPet
+	for _, l := range ls {
+		switch l.name {
+		case "pet_id":
+			if u.PetID == 0 {
+				u.PetID = l.ival
+			}
+		case "gid":
+			if u.Gid == 0 {
+				u.Gid = l.ival
+			}
+		case "name":
+			if u.Name == "" && l.text != "" {
+				u.Name = l.text
+			}
+		case "base_conf_id":
+			if u.Base == 0 {
+				u.Base = l.ival
+			}
+		case "mutation_type":
+			if u.Mut == 0 {
+				u.Mut = l.ival
+			}
+		case "blood_id":
+			if u.Blood == 0 {
+				u.Blood = l.ival
+			}
+		case "level":
+			if u.Lv == 0 {
+				u.Lv = l.ival
+			}
+		}
+	}
+	return u
+}
+
+// enrichPvpPet 直读 BattlePetInfo.battle_inside_pet_info 的出战位(pos)、
+// 四维(battle_attr 按属性下标:1 生命 2 物攻 3 魔攻 6 速度)与当前 4 技能
+// (skill_round_data 中 type==1 者;id=技能id*100,优先取 skill_id 字段)。
+func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
+	fd := pm.Descriptor().Fields().ByName("battle_inside_pet_info")
+	if fd == nil || !pm.Has(fd) {
+		return
+	}
+	bi := pm.Get(fd).Message()
+	if pf := bi.Descriptor().Fields().ByName("pos"); pf != nil && bi.Has(pf) {
+		u.Pos, u.HasPos = int32(bi.Get(pf).Int()), true
+	}
+	if af := bi.Descriptor().Fields().ByName("battle_attr"); af != nil {
+		al := bi.Get(af).List()
+		at := func(i int) int32 {
+			if i < al.Len() {
+				return int32(al.Get(i).Int())
+			}
+			return 0
+		}
+		u.Hp, u.Patk, u.Matk, u.Spd = at(1), at(2), at(3), at(6)
+		u.Pdef, u.Mdef = at(4), at(5)
+	}
+	if sf := bi.Descriptor().Fields().ByName("skill_round_data"); sf != nil {
+		sl := bi.Get(sf).List()
+		var skills []int32
+		for i := 0; i < sl.Len(); i++ {
+			sm := sl.Get(i).Message()
+			tf := sm.Descriptor().Fields().ByName("type")
+			if tf == nil || int32(sm.Get(tf).Uint()) != 1 {
+				continue // 1=出战技能位;2/4/7 为愿力/聚能/普攻,不收
+			}
+			var id int32
+			if idf := sm.Descriptor().Fields().ByName("skill_id"); idf != nil {
+				id = int32(sm.Get(idf).Uint())
+			}
+			if id == 0 {
+				if idf := sm.Descriptor().Fields().ByName("id"); idf != nil {
+					id = int32(sm.Get(idf).Uint()) / 100
+				}
+			}
+			if id == 0 {
+				continue
+			}
+			seen := false
+			for _, s := range skills {
+				if s == id {
+					seen = true
+					break
+				}
+			}
+			if !seen { // 同一技能可能占多条 skill_round_data,去重防重复图标
+				skills = append(skills, id)
+			}
+		}
+		if len(skills) > 0 {
+			u.Skills = skills
+		}
+	}
+	// buffs:每层 BattleBuffInfo 带 buff_id(即 BUFF_CONF id)与 stack(层数),
+	// 伤害预估的攻防等级/技能威力/减伤乘区据此结算。
+	if bf := bi.Descriptor().Fields().ByName("buffs"); bf != nil {
+		bl := bi.Get(bf).List()
+		var bs []pvpBuff
+		for i := 0; i < bl.Len(); i++ {
+			bm := bl.Get(i).Message()
+			var id, stack int32
+			if f := bm.Descriptor().Fields().ByName("buff_id"); f != nil {
+				id = int32(bm.Get(f).Uint())
+			}
+			if f := bm.Descriptor().Fields().ByName("stack"); f != nil {
+				stack = int32(bm.Get(f).Uint())
+			}
+			if id != 0 {
+				bs = append(bs, pvpBuff{ID: id, Stack: stack})
+			}
+		}
+		if len(bs) > 0 {
+			u.Buffs = bs
+		}
+	}
+}
+
+// mergePvpTeam 把 src 并入 dst:同宠(pet_id 或 gid 相同)逐字段补空,新宠追加
+// (换上新入场的宠、回合里补发的队友都走这里)。pos/四维/技能以最新非空值覆盖。
+func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
+	if dst.Uin == 0 {
+		dst.Uin = src.Uin
+	}
+	if dst.Name == "" {
+		dst.Name = src.Name
+	}
+	for _, u := range src.Pets {
+		found := false
+		for i := range dst.Pets {
+			d := &dst.Pets[i]
+			if (u.PetID != 0 && d.PetID == u.PetID) || (u.Gid != 0 && d.Gid == u.Gid) {
+				if d.PetID == 0 {
+					d.PetID = u.PetID
+				}
+				if d.Gid == 0 {
+					d.Gid = u.Gid
+				}
+				if d.Name == "" {
+					d.Name = u.Name
+				}
+				if d.Base == 0 {
+					d.Base = u.Base
+				}
+				if d.Mut == 0 {
+					d.Mut = u.Mut
+				}
+				if d.Blood == 0 {
+					d.Blood = u.Blood
+				}
+				if d.Lv == 0 {
+					d.Lv = u.Lv
+				}
+				if u.HasPos {
+					d.Pos, d.HasPos = u.Pos, true
+				}
+				if u.Hp != 0 {
+					d.Hp = u.Hp
+				}
+				if u.Patk != 0 {
+					d.Patk = u.Patk
+				}
+				if u.Matk != 0 {
+					d.Matk = u.Matk
+				}
+				if u.Spd != 0 {
+					d.Spd = u.Spd
+				}
+				if len(u.Skills) > 0 {
+					d.Skills = mergePvpSkills(d.Skills, u.Skills) // 增量下发,并集累积
+				}
+				if len(u.Buffs) > 0 {
+					d.Buffs = u.Buffs // 每回合重发,以最新一层为准(整体覆盖)
+				}
+				found = true
+				break
+			}
+		}
+		if !found {
+			dst.Pets = append(dst.Pets, u)
+		}
+	}
+}
+
+// mergePvpSkills 技能并集合并(去重、上限 4):回合末 data_update 是增量下发,
+// 同一宠的技能分多回合陆续到达,须累积而非覆盖。
+func mergePvpSkills(old, add []int32) []int32 {
+	if len(add) == 0 {
+		return old
+	}
+	if len(old) == 0 {
+		return add
+	}
+	out := append([]int32{}, old...)
+	for _, s := range add {
+		if len(out) >= 4 {
+			break
+		}
+		seen := false
+		for _, o := range out {
+			if o == s {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+type pvpChangePet struct {
+	Owner int32 // change_pet.player_id(归属玩家 uin)
+	Pet   pvpPet
+}
+
+// collectPvpChangePets 提取 sync_data.change_pet 换上新入场的宠(BattleChangePet)。
+func collectPvpChangePets(m protoreflect.Message) []pvpChangePet {
+	var out []pvpChangePet
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		var owner int32
+		ls := collectLeaves(msg, 0)
+		for _, l := range ls {
+			if l.name == "player_id" && owner == 0 {
+				owner = l.ival
+			}
+		}
+		pet := pvpPetFromLeaves(ls)
+		if bf := msg.Descriptor().Fields().ByName("battle_pet_info"); bf != nil && msg.Has(bf) {
+			enrichPvpPet(&pet, msg.Get(bf).Message()) // 换宠也带 inside 信息:补出战位/四维/技能
+		}
+		if pet.Name != "" || pet.Gid != 0 {
+			out = append(out, pvpChangePet{Owner: owner, Pet: pet})
+		}
+		return true
+	}, "change_pet")
+	return out
+}
+
+type pvpHpSync struct {
+	petID  int32
+	result int32
+}
+
+type pvpSkillCast struct {
+	caster  int32 // battle_skill_cast.caster_id,即上阵宠 pet_id
+	uin     int32 // battle_skill_cast.caster_uin,施法者归属玩家 uin(实测服务器恒发 0,不可靠)
+	target  int32 // battle_skill_cast.target_id,被攻击宠 pet_id(未知 caster 归队的反推依据)
+	skillID int32
+}
+
+// collectPvpSkillCasts 提取 perform_cmd.perform_info.skill_cast 的施法记录。
+func collectPvpSkillCasts(m protoreflect.Message) []pvpSkillCast {
+	var out []pvpSkillCast
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		var caster, uin, target, skill int32
+		for _, l := range collectLeaves(msg, 0) {
+			switch l.name {
+			case "caster_id":
+				caster = l.ival
+			case "caster_uin":
+				uin = l.ival
+			case "target_id":
+				target = l.ival
+			case "skill_id":
+				if skill == 0 {
+					skill = l.ival
+				}
+			}
+		}
+		if caster != 0 && skill != 0 {
+			out = append(out, pvpSkillCast{caster: caster, uin: uin, target: target, skillID: skill})
+		}
+		return true
+	}, "skill_cast")
+	return out
+}
+
+type pvpDeath struct {
+	target int32 // battle_dead_info.target_id,阵亡宠 pet_id
+}
+
+// collectPvpDeaths 提取 perform_info.dead_info 阵亡记录。
+func collectPvpDeaths(m protoreflect.Message) []pvpDeath {
+	var out []pvpDeath
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		var target int32
+		for _, l := range collectLeaves(msg, 0) {
+			if l.name == "target_id" && target == 0 {
+				target = l.ival
+			}
+		}
+		if target != 0 {
+			out = append(out, pvpDeath{target: target})
+		}
+		return true
+	}, "dead_info")
+	return out
+}
+
+// pvpMarkDead 标记阵亡宠所属侧为"等待换新宠"。死亡换宠常不发 change_pet,
+// 新宠只以未知 pet_id 出现在 caster/battle_pet_info 里,靠此标记归队;
+// 双方同时阵亡时无法唯一归队,需靠攻击目标反推。
+func pvpMarkDead(st *pvpState, petID int32) {
+	if petID == 0 {
+		return
+	}
+	if pvpTeamHas(st.me, petID) {
+		if !st.meDown {
+			meteorLogLine("PVP DEAD me pet=%d", petID)
+			st.meDown = true
+		}
+	} else if pvpTeamHas(st.foe, petID) {
+		if !st.foeDown {
+			meteorLogLine("PVP DEAD foe pet=%d", petID)
+			st.foeDown = true
+		}
+	}
+}
+
+// collectPvpHpSync 提取 pet_sync_info 里逐宠血量同步(pet_id + hp_result)。
+func collectPvpHpSync(m protoreflect.Message) []pvpHpSync {
+	var out []pvpHpSync
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		var petID, result int32
+		hasHp := false
+		for _, l := range collectLeaves(msg, 0) {
+			switch l.name {
+			case "pet_id":
+				petID = l.ival
+			case "hp_result":
+				hasHp = true
+				result = l.ival
+			}
+		}
+		if hasHp && petID != 0 {
+			out = append(out, pvpHpSync{petID: petID, result: result})
+		}
+		return true
+	}, "pet_sync_info")
+	return out
+}
+
+// pushPvp 广播一条 PVP 实时状态(每侧仅输出当前出战宠)。
+// 我方技能附带对敌方当前出战宠的预估伤害(公式见 gamedata/dmgcalc.go 头注)。
+func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
+	st.meActive = pickPvpActive(st.me, st.meActive)
+	st.foeActive = pickPvpActive(st.foe, st.foeActive)
+	var tgt *pvpDmgTarget
+	if u := findPvpPet(st.foe, st.foeActive); u != nil {
+		tgt = p.pvpDmgTarget(u, st.hp[u.PetID])
+	}
+	p.srv.Hub().Broadcast("pvp", acc, map[string]any{
+		"ts":    t.Unix(),
+		"state": state, // inbattle | battle | done
+		"in":    st.inBattle,
+		"round": st.round,
+		"mode":  st.mode,
+		"bid":   st.battleID, // 对局标识:前端据此判断是否新的一场
+		"me":    p.pvpTeamPayload(st.me, st.hp, st.meActive, tgt),
+		"foe":   p.pvpTeamPayload(st.foe, st.hp, st.foeActive, nil),
+	})
+}
+
+// pvpDmgTarget 是伤害预估的防守方输入(含 buff 折算出的攻防等级与减伤乘区)。
+type pvpDmgTarget struct {
+	types []int32 // 防守方系别(可双系)
+	pdef  int32   // 物防(battle_attr 优先;敌方不下发时按种族值估)
+	mdef  int32   // 魔防
+	curHp int32   // 当前血量(判斩杀)
+	// 防守方 buff 折算(万分比,攻防等级分子/分母与最终乘区):
+	pdefUp int32 // 物防提升(分母)
+	mdefUp int32 // 魔防提升(分母)
+	pdefDn int32 // 物防降低(分子)
+	mdefDn int32 // 魔防降低(分子)
+	reduce int32 // 受到伤害降低(最终乘区)
+}
+
+// pvpBuffStages 把一只宠的 buff 列表折算成伤害公式各乘区的贡献(万分比)。
+// 属性等级/技能威力百分比按层数叠加(stack);固定加威力不叠加;减伤同类取最大。
+type pvpBuffStages struct {
+	atkU, matkU            int32 // 攻击方物攻/魔攻提升
+	pdefU, mdefU           int32 // 防守方物防/魔防提升
+	pdefDn, mdefDn         int32 // 防守方物防/魔防降低
+	powPct, powAdd, reduce int32
+}
+
+func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
+	var s pvpBuffStages
+	for _, b := range buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok {
+			continue
+		}
+		n := b.Stack
+		if n < 1 {
+			n = 1
+		}
+		s.atkU += e.AtkU * n
+		s.matkU += e.MatkU * n
+		s.pdefU += e.PdefU * n
+		s.mdefU += e.MdefU * n
+		s.pdefDn += e.PdefD * n
+		s.mdefDn += e.MdefD * n
+		s.powPct += e.PowPct * n
+		s.powAdd += e.PowAdd
+		if e.Reduce > s.reduce {
+			s.reduce = e.Reduce
+		}
+	}
+	return s
+}
+
+// pvpDmgTarget 从防守宠构建预估输入。防御为 0 时用种族值公式兜底
+// (面板防 = round(1.1x(种族+3x个体))+10+50,按个体 10、无性格修正估)。
+func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
+	ds := p.pvpBuffStages(u.Buffs)
+	t := &pvpDmgTarget{
+		pdef: u.Pdef, mdef: u.Mdef, curHp: curHp,
+		pdefUp: ds.pdefU, mdefUp: ds.mdefU,
+		pdefDn: ds.pdefDn, mdefDn: ds.mdefDn, reduce: ds.reduce,
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	if ok {
+		t.types = pc.Types
+		if t.pdef == 0 && pc.Pd != 0 {
+			t.pdef = racePanel(pc.Pd)
+		}
+		if t.mdef == 0 && pc.Sd != 0 {
+			t.mdef = racePanel(pc.Sd)
+		}
+	}
+	return t
+}
+
+// racePanel 种族值→实战面板(个体 10、中性性格):round(1.1x(种族+30))+10+50。
+func racePanel(race int32) int32 {
+	return int32(math.Round(1.1*float64(race+30))) + 60
+}
+
+// pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
+// id 打 tgt 的伤害:
+//
+//	有效威力 = (基础威力 + 固定加威力) x (1 + 本次技能威力%合计)
+//	显示威力 = round(有效威力 x 本系1.25 x 克制 x 攻防等级)
+//	预计伤害 = floor(round(攻击 x 显示威力 x 等级系数) / 防御) x 最终乘区
+//	等级系数 = (等级x45/100+10)/41;攻防等级 = (1+攻↑+防↓)/(1+防↑)
+//
+// 各乘区贡献来自双方出战宠身上的 buff(见 pvpBuffStages);
+// 属性技能(非物攻/魔攻)、缺威力或攻防面板时返回 0(不显示)。
+func (p *Pipeline) pvpEstDamage(u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, bool) {
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok || (sb.DamType != 2 && sb.DamType != 3) || sb.Power <= 0 {
+		return 0, false
+	}
+	phys := sb.DamType == 2
+	atk, def := u.Patk, tgt.pdef
+	if !phys {
+		atk, def = u.Matk, tgt.mdef
+	}
+	if atk <= 0 || def <= 0 || u.Lv <= 0 {
+		return 0, false
+	}
+	as := p.pvpBuffStages(u.Buffs)
+	eff := float64(sb.Power+as.powAdd) * (1 + float64(as.powPct)/10000)
+	stab := 1.0
+	if pc, ok := p.db.PetCombatOf(u.Base); ok {
+		for _, t := range pc.Types {
+			if t == sb.Elem {
+				stab = 1.25 // 本系加成
+				break
+			}
+		}
+	}
+	restr := 1.0
+	for _, t := range tgt.types { // 双系守方取最不利(最大倍率)近似
+		if r := p.db.Restrain(sb.Elem, t); r > restr {
+			restr = r
+		}
+	}
+	var atkUp, defUp, defDn int32
+	if phys {
+		atkUp, defUp, defDn = as.atkU, tgt.pdefUp, tgt.pdefDn
+	} else {
+		atkUp, defUp, defDn = as.matkU, tgt.mdefUp, tgt.mdefDn
+	}
+	stage := (1 + float64(atkUp+defDn)/10000) / (1 + float64(defUp)/10000)
+	if stage < 0 {
+		stage = 0
+	}
+	disp := math.Round(eff * stab * restr * stage)
+	lf := (float64(u.Lv)*45/100 + 10) / 41
+	dmg := math.Floor(math.Round(float64(atk)*disp*lf) / float64(def))
+	mul := 1 - float64(tgt.reduce)/10000
+	if mul < 0.1 { // 减伤兜底,最多打到 10%
+		mul = 0.1
+	}
+	out := int32(math.Floor(dmg * mul))
+	return out, tgt.curHp > 0 && out >= tgt.curHp
+}
+
+// findPvpPet 按 pet_id 在队伍里找宠。
+func findPvpPet(team pvpTeam, petID int32) *pvpPet {
+	if petID == 0 {
+		return nil
+	}
+	for i := range team.Pets {
+		if team.Pets[i].PetID == petID {
+			return &team.Pets[i]
+		}
+	}
+	return nil
+}
+
+// pvpMarkActor 把施法者标记为其所在侧的出战宠。归属判据:
+// caster_uin(实测服务器恒发 0,常不可用)> 已入册 pet_id > 攻击目标反推 > 唯一阵亡侧。
+// pet_id 号段不固定(实测有局我方 401-406、敌方 1-6,与另一局正好相反),不能按号段猜。
+// 施法者尚未入册时(死亡换宠常不发 change_pet,新宠只出现在 caster_id 里)按后两级归队。
+func (p *Pipeline) pvpMarkActor(st *pvpState, caster, uin, target int32) {
+	if caster == 0 {
+		return
+	}
+	if uin != 0 { // 观战模式下 me/foe 的 Uin 均为 0,uin=0 不能当归属判据
+		switch uin {
+		case st.me.Uin:
+			if !pvpTeamHas(st.me, caster) {
+				mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+			}
+			st.meActive = caster
+			st.meDown = false
+			return
+		case st.foe.Uin:
+			if !pvpTeamHas(st.foe, caster) {
+				meteorLogLine("PVP FOEPET cast-unknown caster=%d uin=%d(占位入册)", caster, uin)
+				mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+			}
+			st.foeActive = caster
+			st.foeDown = false
+			return
+		}
+	}
+	// caster_uin 缺失:pet_id 已在某侧则直接更新出战位,并清该侧阵亡标记
+	// (该侧已有新宠在场上施法,残留的 down 会把对面换上的新宠误归到本侧)。
+	if pvpTeamHas(st.me, caster) {
+		st.meActive = caster
+		st.meDown = false
+		return
+	}
+	if pvpTeamHas(st.foe, caster) {
+		st.foeActive = caster
+		st.foeDown = false
+		return
+	}
+	// 未知 caster(疑似死亡换宠的新宠):攻击我方宠→敌方;攻击敌方宠→我方;
+	// 无目标线索时归入唯一阵亡的一侧。
+	switch {
+	case target != 0 && target != caster && pvpTeamHas(st.me, target):
+		meteorLogLine("PVP FOEPET dead-swap caster=%d target=%d(攻击我方→敌方新宠)", caster, target)
+		mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+		st.foeActive = caster
+		st.foeDown = false
+	case target != 0 && target != caster && pvpTeamHas(st.foe, target):
+		meteorLogLine("PVP MEPET dead-swap caster=%d target=%d(攻击敌方→我方新宠)", caster, target)
+		mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+		st.meActive = caster
+		st.meDown = false
+	case st.foeDown && !st.meDown:
+		meteorLogLine("PVP FOEPET dead-swap caster=%d(仅敌方阵亡)", caster)
+		mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+		st.foeActive = caster
+		st.foeDown = false
+	case st.meDown && !st.foeDown:
+		meteorLogLine("PVP MEPET dead-swap caster=%d(仅我方阵亡)", caster)
+		mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{{PetID: caster}}})
+		st.meActive = caster
+		st.meDown = false
+	}
+}
+
+// pvpTeamSkillSig 探针用:把一侧每只宠的 pet_id/名字/已归集技能数列成一行。
+func pvpTeamSkillSig(team pvpTeam) string {
+	var sb strings.Builder
+	for i := range team.Pets {
+		if i > 0 {
+			sb.WriteByte(' ')
+		}
+		fmt.Fprintf(&sb, "%d(%s):%v", team.Pets[i].PetID, team.Pets[i].Name, team.Pets[i].Skills)
+	}
+	return sb.String()
+}
+
+// pvpTeamHas 队伍里是否有该 pet_id 的宠。
+func pvpTeamHas(team pvpTeam, petID int32) bool {
+	for _, u := range team.Pets {
+		if u.PetID == petID {
+			return true
+		}
+	}
+	return false
+}
+
+// pickPvpActive 选出战宠:优先 cur(change_pet/skill_cast 维护的当前出战位;
+// pos 可能只在 ENTER 下发、换宠后不刷新,不能反过来覆盖 cur),cur 无效时才用
+// pos>=0 兜底,再兜底第一只。
+func pickPvpActive(team pvpTeam, cur int32) int32 {
+	if cur != 0 && pvpTeamHas(team, cur) {
+		return cur
+	}
+	for _, u := range team.Pets {
+		if u.HasPos && u.Pos >= 0 && u.PetID != 0 {
+			return u.PetID
+		}
+	}
+	if len(team.Pets) > 0 {
+		return team.Pets[0].PetID
+	}
+	return 0
+}
+
+// pvpTeamPayload 输出该侧玩家、当前出战宠与其余精灵的完整快照(无宠时仅玩家信息)。
+// 技能一律取服务器下发的 skill_round_data(双方回合末均带)。
+// tgt 非空时(我方出战卡)为每个直接伤害技能预估对敌方出战宠的伤害。
+func (p *Pipeline) pvpTeamPayload(team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
+	out := map[string]any{"uin": team.Uin, "name": team.Name}
+	var u *pvpPet
+	for i := range team.Pets {
+		if active != 0 && team.Pets[i].PetID == active {
+			u = &team.Pets[i]
+			break
+		}
+	}
+	if u == nil && len(team.Pets) > 0 {
+		u = &team.Pets[0]
+	}
+	if u == nil {
+		return out
+	}
+	skills := p.pvpPetSkills(u)
+	if tgt != nil {
+		for _, s := range skills {
+			if dmg, kill := p.pvpEstDamage(u, s["id"].(int32), tgt); dmg > 0 {
+				s["dmg"] = dmg
+				s["kill"] = kill
+			}
+		}
+	}
+	pet := p.pvpPetBrief(u, hp)
+	pet["skills"] = skills
+	out["pet"] = pet
+	// 其余精灵(双方都输出):出战宠除外,仅占位未补到名字的未知宠跳过。
+	others := make([]map[string]any, 0, len(team.Pets))
+	for i := range team.Pets {
+		o := &team.Pets[i]
+		if o.PetID == u.PetID || (o.Name == "" && o.Gid == 0) {
+			continue
+		}
+		b := p.pvpPetBrief(o, hp)
+		b["skills"] = p.pvpPetSkills(o)
+		others = append(others, b)
+	}
+	if len(others) > 0 {
+		out["others"] = others
+	}
+	return out
+}
+
+// pvpPetSkills 输出一只宠的技能条目(服务器下发的 skill_round_data 4 技能),
+// 前端据此拼图标 + 中文名悬浮提示。
+func (p *Pipeline) pvpPetSkills(u *pvpPet) []map[string]any {
+	out := make([]map[string]any, 0, len(u.Skills))
+	for _, id := range u.Skills {
+		out = append(out, map[string]any{
+			"id":   id,
+			"name": p.db.SkillName(id),
+			"icon": p.db.SkillIcon(id),
+		})
+	}
+	return out
+}
+
+// pvpPetBrief 一只精灵的基础信息(名字/等级/类型/当前与上限血量/四维),不含技能。
+// 类型标签:PVP 不显示异色(mutation_type),只显示血脉/首领(blood_id)。
+func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
+	typeName := p.db.BloodName(uint32(u.Blood))
+	if typeName == "" && u.Blood == 0 {
+		typeName = "普通"
+	}
+	return map[string]any{
+		"petId":    u.PetID,
+		"gid":      u.Gid,
+		"name":     u.Name,
+		"base":     u.Base,
+		"lv":       u.Lv,
+		"typeName": typeName,
+		"hp":       hp[u.PetID], // 当前血量(pet_sync_info)
+		"maxHp":    u.Hp,        // 生命上限(battle_attr)
+		"spd":      u.Spd,
+		"patk":     u.Patk,
+		"matk":     u.Matk,
+	}
+}

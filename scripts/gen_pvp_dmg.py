@@ -1,0 +1,121 @@
+# 导出 PVP 伤害预估所需三张表(源:解包 BinDataCompressed):
+#   skill_battle.json   技能id -> {p:基础威力(dam_para[0]), d:伤害类型(2物攻/3魔攻), t:系别(skill_dam_type)}
+#   type_data.json      {names: 系别id->短名, restraint: {攻系: {守系: 倍率}}}
+#                       TYPE_DICTIONARY 行=攻击系别,type_restraintX: 1→×2, -1→×0.5, 缺省×1
+#   petbase_battle.json petbase_id -> {u:系别列表, hp/pa/sa/pd/sd/sp:种族值}
+#   buff_battle.json     buff_id(BUFF_CONF id,战场上战斗消息下发的 buff_id 同此)→ 各乘区贡献:
+#     a/m:攻击方物攻/魔攻提升万分比  pu/mu:防守方物防/魔防提升万分比(攻防等级分母)
+#     pd/md:防守方物防/魔防降低万分比(攻防等级分子)  pp:本次技能威力万分比(有效威力层)
+#     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)
+# 语义来自 BUFFBASE_CONF.buffbase_order:
+#   1 属性等级提升(param[0] 属性码 29物攻/30魔攻/31物防/32魔防/35物防降/36魔防降,param[2] 万分比)
+#   21 本次技能威力%(param[3])  23 威力(param[4]=1 百分比 > 万分比,=2 固定值 > param[5])
+#   11 减伤(param[4] 负数取正)  (连击/条件伤害/异常等按页面说明暂不并入)
+# 用法: E:\python\python.exe scripts/gen_pvp_dmg.py
+import json, os
+
+SRC = r"E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin\BinDataCompressed"
+OUT = r"E:\rocom-capture\internal\gamedata\data"
+
+
+def rows(name):
+    with open(os.path.join(SRC, name), encoding="utf-8") as f:
+        return json.load(f)["RocoDataRows"]
+
+
+def main():
+    # 1) 技能战斗参数
+    skills = {}
+    for e in rows("SKILL_CONF.json").values():
+        sid = e.get("id")
+        dp = e.get("dam_para") or []
+        if not sid:
+            continue
+        skills[str(sid)] = {
+            "p": dp[0] if dp else 0,
+            "d": e.get("damage_type", 0),
+            "t": e.get("skill_dam_type", 0),
+        }
+    dump("skill_battle.json", skills)
+
+    # 2) 系别名与克制表
+    names, restraint = {}, {}
+    for r in rows("TYPE_DICTIONARY.json").values():
+        atk = r.get("id")
+        if not atk or atk > 90:
+            continue
+        names[str(atk)] = r.get("short_name") or r.get("type_name") or ""
+        rel = {}
+        for k, v in r.items():
+            if k.startswith("type_restraint"):
+                d = int(k[len("type_restraint"):])
+                if v == 1:
+                    rel[str(d)] = 2
+                elif v == -1:
+                    rel[str(d)] = 0.5
+        if rel:
+            restraint[str(atk)] = rel
+    dump("type_data.json", {"names": names, "restraint": restraint})
+
+    # 3) 种族值与系别(防御兜底估算用)
+    pb = {}
+    for r in rows("PETBASE_CONF.json").values():
+        pid = r.get("id")
+        if not pid:
+            continue
+        pb[str(pid)] = {
+            "u": r.get("unit_type") or [],
+            "hp": r.get("hp_max_race", 0), "pa": r.get("phy_attack_race", 0),
+            "sa": r.get("spe_attack_race", 0), "pd": r.get("phy_defence_race", 0),
+            "sd": r.get("spe_defence_race", 0), "sp": r.get("speed_race", 0),
+        }
+    dump("petbase_battle.json", pb)
+
+    # 4) buff 效果表:BUFF_CONF id -> 各乘区贡献(战场上战斗消息下发的 buff_id 即 BUFF_CONF id)
+    bbmap = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
+    buffs = {}
+    for e in rows("BUFF_CONF.json").values():
+        bid = e.get("id")
+        if not bid:
+            continue
+        eff = {}
+        for base in (e.get("buff_base_ids") or []):
+            b = bbmap.get(str(base))
+            if not b:
+                continue
+            order = b.get("buffbase_order")
+            ps = [(p.get("params") or []) for p in (b.get("buffbase_param") or [])]
+
+            def val(i):
+                return ps[i][0] if i < len(ps) and ps[i] else 0
+
+            if order == 1:  # 属性等级提升
+                key = {29: "a", 30: "m", 31: "pu", 32: "mu", 35: "pd", 36: "md"}.get(val(0))
+                if key:
+                    eff[key] = eff.get(key, 0) + val(2)
+            elif order == 21:  # 本次技能威力%
+                eff["pp"] = eff.get("pp", 0) + val(3)
+            elif order == 23:  # 威力:mode1 百分比 / mode2 固定值
+                mode, v = val(4), val(5)
+                if mode == 1:
+                    eff["pp"] = eff.get("pp", 0) + v
+                elif mode == 2:
+                    eff["pf"] = eff.get("pf", 0) + v
+            elif order == 11:  # 受到的伤害降低
+                v = val(4)
+                if v < 0:
+                    eff["dr"] = max(eff.get("dr", 0), -v)
+        if eff:
+            buffs[str(bid)] = eff
+    dump("buff_battle.json", buffs)
+
+
+def dump(name, obj):
+    p = os.path.join(OUT, name)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    print(name, len(obj), "entries")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,44 @@
+# 修改记录
+
+## 2026-10-16 PVP 对战/观战 与 陨星识别
+
+### PVP 对战界面（internal/pipeline/pvp.go + web/src/pages/pvp/Pvp.jsx + web/src/styles/pvp.css）
+
+- 双方仅展示当前出战精灵：名字、类型、等级、血量，以及速度/物攻/魔攻/物防/魔防属性。
+- 技能改为 4 个技能图标展示（图标来自解包 skills.json + FeatureIcon 资源），悬浮显示中文技能名。
+- 界面两侧显示对战玩家 UIN（我方绿色、敌方粉色，ID 长度不固定自适应）。
+- 双方均显示完整 6 只队伍精灵：出战宠自动移到主卡位，其余替补列于下方，出战位变更时轮换；替补宠带 26px 小技能图标行。
+- 精灵卡标签改为血脉/特殊标签（首领、巨兽、黑魔法、异核、污染、奇异），不再显示特性/异色。
+
+### PVP 数据解析修复
+
+- 敌方换宠没有专用 `change_pet` 事件：改为从技能施法消息的 `caster_id` 反推敌方出战宠，未知 caster 自动入册为敌方出战位。
+- 宠物归属只按玩家 UIN 判定（pet_id 号段每回合会对调，按号段判定会串队）。
+- CHANGE 消息必须先于 CAST 消息处理，否则敌方宠会串到我方显示。
+- 每回合扫描 0x1324 与 0x131a（回合开始/结束）消息中全部 `battle_pet_info` 节点，自动补齐缺失的宠物名字、属性与 4 技能列表。
+- 敌方 4 个技能在回合结束时由服务器 `skill_round_data` 一次性下发（观战与参战均可），已移除旧的"按施法记录增量收集敌方技能"兜底逻辑（不再自动记录敌方施法技能）。
+- 技能图标去重，避免同一技能重复显示。
+
+### 同一场对局换观战视角（battle_id 判据）
+
+- 以 0x1316 `init_info.battle_id` / 0x131a `state_info.battle_id` 作为"同一场对局"判据。
+- 同一局内先观战 A 再切观战 B：不重置已积累的双方精灵数据（技能/血量），按 `player_team` 换人自动把两侧面板整体对调；换真正的新对局才重置。
+- 前端头部新增 ⇄ 按钮：手动对调我方/敌方面板（只换位置不动数据），换对局时自动复位。
+
+### PVP 伤害预估（scripts/gen_pvp_dmg.py + internal/gamedata/dmgcalc.go）
+
+- 按 rocopvp.tzrain.wiki 官方七阶段伤害公式实现预估，经官方样例（岚鸟 vs 奇丽花 = 332）验证。
+- 数据源为本地解包配置：技能威力/物魔分类（SKILL_CONF）、属性克制表（TYPE_DICTIONARY）、种族值（PETBASE_CONF）、buff 效果（BUFF_CONF/BUFFBASE_CONF）。
+- 优先使用双方实测攻防值，敌方防御缺失时按种族值公式兜底；解析 `battle_inside_pet_info.buffs` 折算威力加成、攻防等级与减伤乘区。
+- 我方每个直接伤害技能下方显示近似伤害；预估伤害 ≥ 敌方当前血量时显示红色"斩杀"；增益/属性类技能不显示数字。
+- 未计入：条件威力加成、连击、伤害波动、变威力技能（按官方页面说明为近似值）。
+
+### 陨星识别
+
+- 权重字段后追加百分位显示：按 PetBase 权重区间计算并钳位 0-100，与宠物列表/野生精灵同一算法（internal/pipeline/meteor.go + web/src/pages/meteor/Meteor.jsx），全屏与画中画均生效。
+
+## 工程约定
+
+- Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。
+- 前端 `npm run build` 产物输出到 `internal/server/web`（go:embed 目录），必须先重建前端再编译 exe。
+- 二进制（*.exe/*.dll）、抓包产物、解包大目录（parsed/RocoTools 等）不入库，见 .gitignore。

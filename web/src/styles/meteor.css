@@ -1,0 +1,131 @@
+/* 陨石识别页(S4)  —— 功能页 + 画中画小窗共用卡片 */
+
+.meteor-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.meteor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.meteor-head h2 { margin: 0; font-size: 20px; }
+.meteor-head-side { display: flex; align-items: center; gap: 10px; }
+
+.meteor-count { color: var(--fg-dim); font-size: 14px; }
+.meteor-count b { color: var(--fg); font-size: 18px; margin-left: 2px; }
+
+/* 实时监听按钮(带小圆点) */
+.meteor-listen {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--fg-dim); cursor: pointer;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  user-select: none;
+}
+.meteor-listen.on { color: var(--green); border-color: var(--green); }
+.meteor-listen-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--fg-dim);
+}
+.meteor-listen.on .meteor-listen-dot {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(63,185,80,.2);
+  animation: meteor-pulse 1.6s ease-in-out infinite;
+}
+@keyframes meteor-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(63,185,80,.2); }
+  50% { box-shadow: 0 0 0 6px rgba(63,185,80,0); }
+}
+.btn.btn-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* —— 状态卡 —— */
+.meteor-card {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+.meteor-card-on { border-color: var(--accent); }
+
+.meteor-card-top {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 6px;
+}
+.meteor-card-label { color: var(--fg-dim); font-size: 13px; }
+.meteor-card-box { color: var(--accent); font-size: 28px; font-weight: 700; }
+
+/* 异色概率(按血量判定,百分比) */
+.meteor-card-prob {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px;
+}
+.meteor-prob-label { color: var(--accent); font-size: 13px; }
+.meteor-prob {
+  font-size: 30px; font-weight: 800; color: #ec4899;
+}
+
+/* 击破特征 */
+.meteor-feat-title { color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+.meteor-feat-grid {
+  display: grid; grid-template-columns: 1fr; gap: 4px;
+}
+.meteor-feat {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 7px 10px; background: var(--bg-2); border-radius: 8px; font-size: 13px;
+}
+.meteor-feat span { color: var(--fg-dim); }
+.meteor-feat b { color: var(--fg); font-weight: 600; }
+.meteor-weight-pct { font-style: normal; margin-left: 6px; color: var(--accent); font-size: 11px; font-weight: 500; }
+
+.meteor-card-status {
+  margin-top: 14px; font-size: 13px; color: var(--fg-dim);
+  display: flex; align-items: center; gap: 6px;
+}
+.meteor-card-status.on { color: var(--green); }
+.meteor-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+  animation: meteor-blink 1s ease-in-out infinite;
+}
+@keyframes meteor-blink { 50% { opacity: .2; } }
+
+/* —— 等待态 —— */
+.meteor-wait {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 90px 0; text-align: center; gap: 12px;
+}
+.meteor-spinner {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 3px solid rgba(76,141,255,.2); border-top-color: var(--accent);
+  animation: meteor-spin 1s linear infinite;
+}
+@keyframes meteor-spin { to { transform: rotate(360deg); } }
+.meteor-wait-text { font-size: 16px; color: var(--fg); }
+.meteor-wait-sub { font-size: 13px; max-width: 420px; }
+
+/* —— 击破记录 —— */
+.meteor-history { margin-top: 24px; }
+.meteor-history-title { color: var(--fg-dim); font-size: 13px; margin-bottom: 8px; }
+.meteor-history-list { display: flex; flex-direction: column; gap: 6px; }
+.meteor-history-item {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 12px; font-size: 13px;
+}
+.meteor-history-box { color: var(--accent); font-weight: 700; width: 40px; }
+.meteor-history-star { color: var(--fg); }
+.meteor-history-enemy { color: var(--fg); font-weight: 600; flex: 1; }
+.meteor-history-mut { font-size: 12px; min-width: 32px; }
+.meteor-history-prob { color: #ec4899; font-weight: 700; min-width: 60px; text-align: right; }
+.meteor-history-time { font-size: 12px; min-width: 54px; text-align: right; }
+
+/* —— PiP 小窗 —— */
+.meteor-card-pip { padding: 14px; border-radius: 10px; }
+.meteor-card-pip .meteor-card-box { font-size: 22px; }
+.meteor-card-pip .meteor-prob { font-size: 24px; }
+.meteor-card-pip .meteor-feat-grid { gap: 3px; }
+.meteor-card-pip .meteor-feat { padding: 5px 8px; font-size: 12px; }
