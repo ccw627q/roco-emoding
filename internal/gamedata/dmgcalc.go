@@ -19,6 +19,9 @@ type SkillBattle struct {
 	Power   int32 `json:"p"` // 基础威力(dam_para[0])
 	DamType int32 `json:"d"` // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
 	Elem    int32 `json:"t"` // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N
+	GAdd    int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
+	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
 }
 
 // PetCombat 是物种的战斗静态信息(系别与六维种族值)。
@@ -57,6 +60,9 @@ var petbaseBattleJSON []byte
 
 //go:embed data/buff_battle.json
 var buffBattleJSON []byte
+
+//go:embed data/skill_desc.json
+var skillDescJSON []byte
 
 // loadDmgCalc 解析三张伤害预估表进 DB。
 func (db *DB) loadDmgCalc() error {
@@ -123,8 +129,23 @@ func (db *DB) loadDmgCalc() error {
 		}
 	}
 	db.buffEffects = be
+
+	var sdRaw map[string]string
+	if err := json.Unmarshal(skillDescJSON, &sdRaw); err != nil {
+		return err
+	}
+	sd := make(map[int32]string, len(sdRaw))
+	for k, v := range sdRaw {
+		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
+			sd[int32(id)] = v
+		}
+	}
+	db.skillDesc = sd
 	return nil
 }
+
+// SkillDesc 查技能描述文案(SKILL_CONF.desc,PVP 悬浮提示用),未收录返回 ""。
+func (db *DB) SkillDesc(id int32) string { return db.skillDesc[id] }
 
 // SkillBattleOf 查技能伤害参数(SKILL_CONF id,即技能 id 本体)。
 func (db *DB) SkillBattleOf(id int32) (SkillBattle, bool) {

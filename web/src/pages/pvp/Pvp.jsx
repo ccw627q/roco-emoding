@@ -6,9 +6,10 @@ import { imgURL } from '../../components/icons'
 // 数据源:后端 SSE type:"pvp"(见 internal/pipeline/pvp.go)。
 //   data = { ts, state, in, round, mode, bid,
 //            me:{uin,name,pet:{petId,gid,name,lv,typeName,hp,maxHp,spd,patk,matk,
-//                  skills:[{id,name,icon,dmg?,kill?}]}} ,
+//                  skills:[{id,name,icon,desc,dmg?,kill?}]}} ,
 //            foe:{...} }
-// pet 为该侧当前出战宠;skills 为其当前 4 个技能(icon 为相对路径,前端拼 /img/)。
+// pet 为该侧当前出战宠;skills 为其当前 4 个技能(icon 为相对路径,前端拼 /img/;
+// desc 为技能描述,鼠标停留弹提示卡显示 名称+描述)。
 // 我方技能带 dmg(对敌方出战宠的公式预估伤害,见后端 pvpEstDamage)与 kill(可斩杀)。
 // 双方另有 others:该侧其余精灵的信息(含各自技能),出战位变更时轮换。
 // bid 为对局标识:同一场对局内(观战 a→b 换视角)数据不重置,只对调两侧面板。
@@ -26,8 +27,20 @@ function typeColor(t) {
   return '#8b949e'
 }
 
+// SkillTip 技能悬浮提示卡:fixed 定位,显示 技能名 + 描述(desc)。
+function SkillTip({ tip }) {
+  if (!tip) return null
+  return (
+    <div className={'pvp-skill-tip' + (tip.below ? ' below' : '')} style={{ left: tip.x, top: tip.y }}>
+      <div className="pvp-skill-tip-name">{tip.name}</div>
+      {tip.desc ? <div className="pvp-skill-tip-desc">{tip.desc}</div>
+        : <div className="pvp-skill-tip-desc muted">暂无技能描述</div>}
+    </div>
+  )
+}
+
 // PetCard 当前出战精灵:头部(名字/类型/等级)+ 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
-function PetCard({ pet }) {
+function PetCard({ pet, onTip, onTipHide }) {
   const skills = pet?.skills || []
   return (
     <div className="pvp-pet">
@@ -47,8 +60,10 @@ function PetCard({ pet }) {
         {skills.length ? skills.map((s) => (
           <div key={s.id} className="pvp-skill">
             {s.icon
-              ? <img className="pvp-skill-icon" src={imgURL(s.icon)} alt={s.name} title={s.name} />
-              : <div className="pvp-skill-icon pvp-skill-none" title={s.name}>{(s.name || '?').slice(0, 2)}</div>}
+              ? <img className="pvp-skill-icon" src={imgURL(s.icon)} alt={s.name}
+                  onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+              : <div className="pvp-skill-icon pvp-skill-none"
+                  onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
             {s.dmg > 0 && (
               <span className={'pvp-skill-dmg' + (s.kill ? ' kill' : '')}
                 title={s.kill ? '预估伤害可达对方当前血量,能直接斩杀' : '按官方战斗公式预估的单次伤害'}>
@@ -64,7 +79,7 @@ function PetCard({ pet }) {
 }
 
 // PetBrief 替补精灵一行:名字/类型/等级 + 生命与四维 + 技能图标(出战位变更时自动轮换)。
-function PetBrief({ pet }) {
+function PetBrief({ pet, onTip, onTipHide }) {
   const skills = pet?.skills || []
   return (
     <div className="pvp-bench-row">
@@ -82,8 +97,10 @@ function PetBrief({ pet }) {
       {skills.length > 0 && (
         <div className="pvp-bench-skills">
           {skills.map((s) => (s.icon
-            ? <img key={s.id} className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name} title={s.name} />
-            : <div key={s.id} className="pvp-skill-icon pvp-skill-sm pvp-skill-none" title={s.name}>{(s.name || '?').slice(0, 2)}</div>))}
+            ? <img key={s.id} className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name}
+                onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+            : <div key={s.id} className="pvp-skill-icon pvp-skill-sm pvp-skill-none"
+                onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>))}
         </div>
       )}
     </div>
@@ -91,7 +108,7 @@ function PetBrief({ pet }) {
 }
 
 // TeamPanel 一侧:玩家名 + 当前出战精灵卡片 + 其余精灵(双方都显示,含各自技能)。
-function TeamPanel({ label, team, side }) {
+function TeamPanel({ label, team, side, onTip, onTipHide }) {
   const others = team?.others || []
   return (
     <div className={'pvp-team' + (side === 'me' ? ' pvp-team-me' : ' pvp-team-foe')}>
@@ -101,12 +118,12 @@ function TeamPanel({ label, team, side }) {
         {team?.uin ? <span className="pvp-team-uid" title="玩家 ID">ID {team.uin}</span> : null}
       </div>
       {team?.pet
-        ? <PetCard pet={team.pet} />
+        ? <PetCard pet={team.pet} onTip={onTip} onTipHide={onTipHide} />
         : <div className="pvp-team-empty muted">暂无出战精灵</div>}
       {others.length > 0 && (
         <div className="pvp-bench">
           <div className="pvp-bench-title">其余精灵 <b>{others.length}</b></div>
-          {others.map((o) => <PetBrief key={o.petId} pet={o} />)}
+          {others.map((o) => <PetBrief key={o.petId} pet={o} onTip={onTip} onTipHide={onTipHide} />)}
         </div>
       )}
     </div>
@@ -116,7 +133,17 @@ function TeamPanel({ label, team, side }) {
 export default function Pvp() {
   const [live, setLive] = useState(null) // 最近一条 pvp 状态
   const [swapped, setSwapped] = useState(false) // 手动对调两侧面板(仅换位置,不动数据)
+  const [tip, setTip] = useState(null) // 技能悬浮提示卡 {name, desc, x, y, below}
   const bidRef = useRef(null) // 上一场的对局标识:变化即视为换了对局
+
+  // showTip 在图标上方弹提示卡;靠近视口顶部时翻到下方,并钳住水平位置。
+  const showTip = (e, s) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const below = r.top < 180
+    const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
+    setTip({ name: s.name, desc: s.desc, x, y: below ? r.bottom + 8 : r.top - 8, below })
+  }
+  const hideTip = () => setTip(null)
 
   useEffect(() => {
     const unsub = subscribe((m) => {
@@ -149,9 +176,9 @@ export default function Pvp() {
 
       {live?.me || live?.foe ? (
         <div className="pvp-arena">
-          <TeamPanel label="我方" team={me} side="me" />
+          <TeamPanel label="我方" team={me} side="me" onTip={showTip} onTipHide={hideTip} />
           <div className="pvp-vs">VS</div>
-          <TeamPanel label="敌方" team={foe} side="foe" />
+          <TeamPanel label="敌方" team={foe} side="foe" onTip={showTip} onTipHide={hideTip} />
         </div>
       ) : (
         <div className="meteor-wait">
@@ -163,6 +190,7 @@ export default function Pvp() {
           </div>
         </div>
       )}
+      <SkillTip tip={tip} />
     </div>
   )
 }

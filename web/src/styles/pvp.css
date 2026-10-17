@@ -152,6 +152,34 @@
   font-weight: 700;
 }
 
+/* 技能悬浮提示卡:fixed 定位,图标上方弹出,近顶时翻到下方 */
+.pvp-skill-tip {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, -100%);
+  width: 230px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(17, 21, 28, 0.97);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  text-align: left;
+}
+.pvp-skill-tip.below { transform: translate(-50%, 0); }
+.pvp-skill-tip-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg);
+  margin-bottom: 4px;
+}
+.pvp-skill-tip-desc {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--fg-dim);
+  white-space: pre-line;
+}
+
 /* 窄屏:两栏堆叠,VS 居中 */
 @media (max-width: 760px) {
   .pvp-arena { grid-template-columns: 1fr; }

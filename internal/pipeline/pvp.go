@@ -80,6 +80,12 @@ type pvpState struct {
 	meActive   int32           // 我方当前出战宠 pet_id
 	foeActive  int32           // 敌方当前出战宠 pet_id
 	hp         map[int32]int32 // pet_id → 最新血量(pet_sync_info.hp_result)
+	entries    map[int32]int32 // 我方 pet_id → 入场次数(威力增长类技能预估)
+	casts      map[int32]int32 // 我方 skill_id → 已使用次数(威力增长类技能预估)
+	elemCasts  map[int32]int32 // 我方 系别id → 该系技能已使用次数(其他系触发类)
+	kills      int32           // 我方击败敌方宠次数(翻倍类预估)
+	lastFoeDn  bool            // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
+	lastMeAct  int32           // 上一次我方出战宠:变化即视为新入场一次
 	meDown     bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
 	foeDown    bool            // 敌方同上
 }
@@ -92,6 +98,10 @@ func (st *pvpState) reset(battleID int32) {
 	st.me, st.foe = pvpTeam{}, pvpTeam{}
 	st.meActive, st.foeActive = 0, 0
 	st.hp = map[int32]int32{}
+	st.entries = map[int32]int32{}
+	st.casts = map[int32]int32{}
+	st.elemCasts = map[int32]int32{}
+	st.kills, st.lastFoeDn, st.lastMeAct = 0, false, 0
 	st.meDown, st.foeDown = false, false
 }
 
@@ -101,6 +111,7 @@ func (st *pvpState) swapSides() {
 	st.me, st.foe = st.foe, st.me
 	st.meActive, st.foeActive = st.foeActive, st.meActive
 	st.meDown, st.foeDown = st.foeDown, st.meDown
+	st.lastMeAct = st.meActive // 对调不算入场,避免入场数虚增
 }
 
 // pvpSwitchView 判断同一场对局内是否换了「我方」观测对象:player_team 的玩家 uin 与
@@ -418,6 +429,13 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 	for _, c := range collectPvpSkillCasts(pd) {
 		meteorLogLine("PVP CAST caster=%d uin=%d target=%d skill=%d", c.caster, c.uin, c.target, c.skillID)
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		// 我方施法计数(「每次使用后威力+N」类预估用;0x131a 的回放不重复计)。
+		if c.skillID != 0 && c.caster == st.meActive {
+			st.casts[c.skillID]++
+			if sb, ok := p.db.SkillBattleOf(c.skillID); ok && sb.Elem != 0 {
+				st.elemCasts[sb.Elem]++ // 分系计数(山火/光能聚集类「其他X系技能」触发)
+			}
+		}
 	}
 	if changed {
 		p.pushPvp(st, m.Time, acc, "battle")
@@ -841,6 +859,16 @@ func collectPvpHpSync(m protoreflect.Message) []pvpHpSync {
 func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 	st.meActive = pickPvpActive(st.me, st.meActive)
 	st.foeActive = pickPvpActive(st.foe, st.foeActive)
+	// 我方出战宠变化即记一次入场(落雷类「每次入场威力+N」预估用;首次出战计第 1 次)。
+	if st.meActive != 0 && st.meActive != st.lastMeAct {
+		st.entries[st.meActive]++
+		st.lastMeAct = st.meActive
+	}
+	// 敌方出战宠由存活转为阵亡即记一次击败(阳火增辉类「每次击败翻倍」预估用)。
+	if st.foeDown && !st.lastFoeDn {
+		st.kills++
+	}
+	st.lastFoeDn = st.foeDown
 	var tgt *pvpDmgTarget
 	if u := findPvpPet(st.foe, st.foeActive); u != nil {
 		tgt = p.pvpDmgTarget(u, st.hp[u.PetID])
@@ -852,8 +880,8 @@ func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 		"round": st.round,
 		"mode":  st.mode,
 		"bid":   st.battleID, // 对局标识:前端据此判断是否新的一场
-		"me":    p.pvpTeamPayload(st.me, st.hp, st.meActive, tgt),
-		"foe":   p.pvpTeamPayload(st.foe, st.hp, st.foeActive, nil),
+		"me":    p.pvpTeamPayload(st, st.me, st.hp, st.meActive, tgt),
+		"foe":   p.pvpTeamPayload(st, st.foe, st.hp, st.foeActive, nil),
 	})
 }
 
@@ -943,10 +971,43 @@ func racePanel(race int32) int32 {
 //
 // 各乘区贡献来自双方出战宠身上的 buff(见 pvpBuffStages);
 // 属性技能(非物攻/魔攻)、缺威力或攻防面板时返回 0(不显示)。
-func (p *Pipeline) pvpEstDamage(u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, bool) {
+func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, bool) {
 	sb, ok := p.db.SkillBattleOf(id)
 	if !ok || (sb.DamType != 2 && sb.DamType != 3) || sb.Power <= 0 {
 		return 0, false
+	}
+	// 威力永久增长类技能(落雷/迫近攻击/山火/光能聚集等):按本局可数的触发次数折算当前威力。
+	power := sb.Power
+	switch sb.GMode {
+	case 1: // 每次入场 +N(首次入场按基础威力)
+		if n := st.entries[u.PetID]; n > 1 {
+			power += (n - 1) * sb.GAdd
+		}
+	case 2: // 每次使用后 +N(已用次数即累计增长)
+		power += st.casts[id] * sb.GAdd
+	case 3: // 每回合结束 +N(第 R 回合按 R-1 次增长)
+		if r := st.round; r > 1 {
+			power += (r - 1) * sb.GAdd
+		}
+	case 4, 6: // 每用 1 次其他 GElem 系技能:4=翻倍 6=+N(计数扣除本技能自身使用)
+		n := st.elemCasts[sb.GElem] - st.casts[id]
+		if n < 0 {
+			n = 0
+		}
+		if sb.GMode == 4 {
+			if n > 12 { // 翻倍上限,防溢出也避免离谱估值
+				n = 12
+			}
+			power <<= uint(n)
+		} else {
+			power += n * sb.GAdd
+		}
+	case 5: // 每击败敌方 1 次翻倍
+		n := st.kills
+		if n > 12 {
+			n = 12
+		}
+		power <<= uint(n)
 	}
 	phys := sb.DamType == 2
 	atk, def := u.Patk, tgt.pdef
@@ -957,7 +1018,7 @@ func (p *Pipeline) pvpEstDamage(u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, 
 		return 0, false
 	}
 	as := p.pvpBuffStages(u.Buffs)
-	eff := float64(sb.Power+as.powAdd) * (1 + float64(as.powPct)/10000)
+	eff := float64(power+as.powAdd) * (1 + float64(as.powPct)/10000)
 	stab := 1.0
 	if pc, ok := p.db.PetCombatOf(u.Base); ok {
 		for _, t := range pc.Types {
@@ -1115,7 +1176,7 @@ func pickPvpActive(team pvpTeam, cur int32) int32 {
 // pvpTeamPayload 输出该侧玩家、当前出战宠与其余精灵的完整快照(无宠时仅玩家信息)。
 // 技能一律取服务器下发的 skill_round_data(双方回合末均带)。
 // tgt 非空时(我方出战卡)为每个直接伤害技能预估对敌方出战宠的伤害。
-func (p *Pipeline) pvpTeamPayload(team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
+func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
 	out := map[string]any{"uin": team.Uin, "name": team.Name}
 	var u *pvpPet
 	for i := range team.Pets {
@@ -1133,7 +1194,7 @@ func (p *Pipeline) pvpTeamPayload(team pvpTeam, hp map[int32]int32, active int32
 	skills := p.pvpPetSkills(u)
 	if tgt != nil {
 		for _, s := range skills {
-			if dmg, kill := p.pvpEstDamage(u, s["id"].(int32), tgt); dmg > 0 {
+			if dmg, kill := p.pvpEstDamage(st, u, s["id"].(int32), tgt); dmg > 0 {
 				s["dmg"] = dmg
 				s["kill"] = kill
 			}
@@ -1168,6 +1229,7 @@ func (p *Pipeline) pvpPetSkills(u *pvpPet) []map[string]any {
 			"id":   id,
 			"name": p.db.SkillName(id),
 			"icon": p.db.SkillIcon(id),
+			"desc": p.db.SkillDesc(id),
 		})
 	}
 	return out

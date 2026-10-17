@@ -25,18 +25,57 @@ def rows(name):
 
 def main():
     # 1) 技能战斗参数
+    # gm 增长模式:1=每次入场+N 2=每次使用后+N 3=每回合结束+N
+    #             4=每用1次其他ge系技能威力翻倍 5=每击败敌方1次翻倍 6=每用1次其他ge系技能+N
+    # ga=增长值 ge=触发系别id(TYPE_DICTIONARY)
+    import re
+    gpat = re.compile(r"威力永久\+(\d+)")
+    other_pat = re.compile(r"每(?:使用1次|次使用)其他(.+?)系技能")
+    tnames = {}  # 系别名 -> id
+    for r in rows("TYPE_DICTIONARY.json").values():
+        atk = r.get("id")
+        if atk and atk <= 90:
+            nm = r.get("short_name") or r.get("type_name") or ""
+            if nm:
+                tnames.setdefault(nm, atk)
     skills = {}
     for e in rows("SKILL_CONF.json").values():
         sid = e.get("id")
         dp = e.get("dam_para") or []
         if not sid:
             continue
-        skills[str(sid)] = {
+        rec = {
             "p": dp[0] if dp else 0,
             "d": e.get("damage_type", 0),
             "t": e.get("skill_dam_type", 0),
         }
+        desc = re.sub(r"<[^>]+>", "", e.get("desc") or "")
+        m = gpat.search(desc)
+        mo = other_pat.search(desc)
+        if rec["p"] > 0:  # 只给直接伤害技能建模(其余条件类不建模,宁缺毋滥)
+            if mo and tnames.get(mo.group(1)) is not None:
+                if m:
+                    rec["gm"], rec["ga"], rec["ge"] = 6, int(m.group(1)), tnames[mo.group(1)]
+                elif "翻倍" in desc:
+                    rec["gm"], rec["ge"] = 4, tnames[mo.group(1)]
+            elif m and "每次入场" in desc:
+                rec["gm"], rec["ga"] = 1, int(m.group(1))
+            elif m and "每次使用后" in desc:
+                rec["gm"], rec["ga"] = 2, int(m.group(1))
+            elif m and "回合结束时" in desc:
+                rec["gm"], rec["ga"] = 3, int(m.group(1))
+            elif "翻倍" in desc and "击败" in desc:
+                rec["gm"] = 5
+        skills[str(sid)] = rec
     dump("skill_battle.json", skills)
+
+    # 1b) 技能描述(SKILL_CONF.desc,PVP 悬浮提示用)
+    descs = {}
+    for e in rows("SKILL_CONF.json").values():
+        sid, d = e.get("id"), (e.get("desc") or "").strip()
+        if sid and d:
+            descs[str(sid)] = d
+    dump("skill_desc.json", descs)
 
     # 2) 系别名与克制表
     names, restraint = {}, {}

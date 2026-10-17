@@ -37,6 +37,21 @@
 
 - 权重字段后追加百分位显示：按 PetBase 权重区间计算并钳位 0-100，与宠物列表/野生精灵同一算法（internal/pipeline/meteor.go + web/src/pages/meteor/Meteor.jsx），全屏与画中画均生效。
 
+## 2026-10-17 PVP 技能描述悬浮 与 威力增长/翻倍预估
+
+### 技能悬浮描述（scripts/gen_pvp_dmg.py + internal/gamedata/dmgcalc.go + web/src/pages/pvp/Pvp.jsx）
+
+- 导出 SKILL_CONF.desc 为 skill_desc.json（约 1982 条）并 embed，技能 payload 增加 desc 字段。
+- 前端悬浮提示卡 SkillTip：鼠标停留技能图标显示名称+描述（fixed 定位，图标上方弹出、近顶时翻到下方），无描述显示"暂无技能描述"；出战宠与替补宠图标均生效。
+
+### 威力增长预估（可计数触发类，pvp.go + dmgcalc.go + gen_pvp_dmg.py）
+
+- skill_battle.json 新增增长参数 gm/ga/ge：从技能 desc 解析「威力永久+N」与触发语句，共 6 种模式：
+  1. 每次入场+N（如落雷） 2. 每次使用后+N 3. 每回合结束+N 4. 每用1次其他ge系技能翻倍（如山火） 5. 每击败敌方翻倍（如阳火增辉） 6. 每用1次其他ge系技能+N（如光能聚集）。
+- 计数来源：入场=我方出战宠变更边沿；施法=0x1324 实测（0x131a 回放不重复计）；分系施法按技能系别累加；击败=敌方出战宠阵亡 false→true 边沿。
+- 预估时按模式折算当前威力（翻倍上限 12 次），再进入官方七阶段公式。
+- 近似说明：落雷首次入场按基础威力计；击败按我方整体计；暖阳"使用后重置"未建模；条件类 buff 其余技能未计入。
+
 ## 工程约定
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。
