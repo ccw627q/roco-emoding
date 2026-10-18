@@ -6,7 +6,7 @@
 #   buff_battle.json     buff_id(BUFF_CONF id,战场上战斗消息下发的 buff_id 同此)→ 各乘区贡献:
 #     a/m:攻击方物攻/魔攻提升万分比  pu/mu:防守方物防/魔防提升万分比(攻防等级分母)
 #     pd/md:防守方物防/魔防降低万分比(攻防等级分子)  pp:本次技能威力万分比(有效威力层)
-#     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)
+#     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)  n:buff 中文名
 # 语义来自 BUFFBASE_CONF.buffbase_order:
 #   1 属性等级提升(param[0] 属性码 29物攻/30魔攻/31物防/32魔防/35物防降/36魔防降,param[2] 万分比)
 #   21 本次技能威力%(param[3])  23 威力(param[4]=1 百分比 > 万分比,=2 固定值 > param[5])
@@ -69,10 +69,12 @@ def main():
         skills[str(sid)] = rec
     dump("skill_battle.json", skills)
 
-    # 1b) 技能描述(SKILL_CONF.desc,PVP 悬浮提示用)
+    # 1b) 技能描述(SKILL_CONF.desc,PVP 悬浮提示用)。
+    # 去掉 <desc_id=..>/<span ..>/</> 等富文本占位标签,只留可读文案。
     descs = {}
     for e in rows("SKILL_CONF.json").values():
-        sid, d = e.get("id"), (e.get("desc") or "").strip()
+        sid = e.get("id")
+        d = re.sub(r"<[^>]+>", "", e.get("desc") or "").strip()
         if sid and d:
             descs[str(sid)] = d
     dump("skill_desc.json", descs)
@@ -145,8 +147,20 @@ def main():
                 if v < 0:
                     eff["dr"] = max(eff.get("dr", 0), -v)
         if eff:
+            nm = (e.get("name") or "").strip()
+            if nm:
+                eff["n"] = nm  # buff 中文名(PVP 界面力增/魔增徽章用)
             buffs[str(bid)] = eff
     dump("buff_battle.json", buffs)
+
+    # 5) 道具 id -> 中文名(PVP 玩家携带道具展示用;通用道具表优先,战斗道具表补充)
+    items = {}
+    for tbl in ("BAG_ITEM_CONF", "BATTLE_ITEM_CONF"):
+        for e in rows(tbl + ".json").values():
+            iid, nm = e.get("id"), (e.get("name") or "").strip()
+            if iid and nm:
+                items.setdefault(str(iid), nm)
+    dump("item_names.json", items)
 
 
 def dump(name, obj):

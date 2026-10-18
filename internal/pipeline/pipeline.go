@@ -6,6 +6,7 @@ package pipeline
 import (
 	"fmt"
 	"log"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -143,8 +144,20 @@ func (p *Pipeline) acct(acc string) *acctState {
 // Run 消费 eng.Out 直到通道关闭(离线回放结束时)。
 func (p *Pipeline) Run(eng *capture.Engine) {
 	for m := range eng.Out {
-		p.handle(m)
+		p.handleSafe(m)
 	}
+}
+
+// handleSafe 逐条消息 recover:某条消息处理 panic(如断网重连后异常字段)时
+// 只丢弃该条并把栈写入日志,避免整个进程崩溃退出(GUI 无控制台,崩了直接消失)。
+func (p *Pipeline) handleSafe(m capture.Message) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("消息处理 panic(已丢弃): opcode=0x%04x dir=%v session=%s err=%v\n%s",
+				m.Opcode, m.Direction, m.Session, r, debug.Stack())
+		}
+	}()
+	p.handle(m)
 }
 
 func (p *Pipeline) handle(m capture.Message) {

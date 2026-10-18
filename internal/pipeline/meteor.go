@@ -1,4 +1,4 @@
-﻿package pipeline
+package pipeline
 
 // 陨星(S4 赛季 白月/紫月陨星 → 打碎后出精灵)的实时战斗识别。
 // 数据源(消息结构见 cmd/pcapdump 转储,已离线核对):

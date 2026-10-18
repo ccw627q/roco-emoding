@@ -58,6 +58,21 @@
 .pvp-team-me .pvp-team-uid { color: var(--green); }
 .pvp-team-foe .pvp-team-uid { color: #f8519a; }
 
+/* 玩家携带道具徽章(进化之力/光合治愈/愿力强化,显示在 ID 旁) */
+.pvp-team-item {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 20px;
+  white-space: nowrap;
+  color: #e3b341;
+  background: rgba(227, 179, 65, 0.12);
+  border: 1px solid rgba(227, 179, 65, 0.45);
+  opacity: 0.55;
+}
+.pvp-team-item.eq { opacity: 1; }
+
 .pvp-team-empty { padding: 18px 0; text-align: center; font-size: 13px; }
 
 /* 其余精灵(双方都有):出战位变更时随 pet 重新计算,轮换自动生效。 */
@@ -73,6 +88,19 @@
 .pvp-bench-attrs { margin-top: 2px; font-size: 11px; color: var(--fg-dim); }
 .pvp-bench-attrs b { color: var(--fg); font-variant-numeric: tabular-nums; }
 .pvp-bench-skills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+
+/* 力增/魔增 buff 徽章(出战卡头部下方;替补行内嵌) */
+.pvp-buffs { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 8px; }
+.pvp-bench-line .pvp-buffs { margin: 0; flex: none; }
+.pvp-buff {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.pvp-buff.up { color: #7ee787; background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }
+.pvp-buff.dn { color: #f8a4a0; background: rgba(248, 81, 73, 0.12); border: 1px solid rgba(248, 81, 73, 0.45); }
 
 /* 当前出战精灵卡 */
 .pvp-pet {

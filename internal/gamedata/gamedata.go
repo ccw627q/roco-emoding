@@ -88,6 +88,7 @@ type DB struct {
 	petCombat   map[int32]PetCombat         // petbase_id -> 系别/种族值
 	buffEffects map[int32]BuffEffect        // buff_id(BUFF_CONF id) -> 伤害公式各乘区贡献
 	skillDesc   map[int32]string            // 技能id -> 描述文案(SKILL_CONF.desc,PVP 悬浮提示)
+	itemNames   map[int32]string            // 道具conf_id -> 中文名(BAG/BATTLE_ITEM_CONF,PVP 携带道具展示)
 }
 
 // Load 加载 embed 的名称表。

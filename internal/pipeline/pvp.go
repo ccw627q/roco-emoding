@@ -61,11 +61,38 @@ type pvpBuff struct {
 	Stack int32
 }
 
+// pvpInt32 按字段实际类型读取数值为 int32:无符号(uint32/uint64/fixed*)与枚举走
+// .UInt()/.Enum(),有符号走 .Int()——对 uint32 字段调 .Int() 会 panic(type mismatch)。
+func pvpInt32(pm protoreflect.Message, name string) (int32, bool) {
+	fd := pm.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil || !pm.Has(fd) {
+		return 0, false
+	}
+	v := pm.Get(fd)
+	switch fd.Kind() {
+	case protoreflect.Uint32Kind, protoreflect.Uint64Kind,
+		protoreflect.Fixed32Kind, protoreflect.Fixed64Kind:
+		return int32(v.Uint()), true
+	case protoreflect.EnumKind:
+		return int32(v.Enum()), true
+	default:
+		return int32(v.Int()), true
+	}
+}
+
 // pvpTeam 是一侧玩家及其上阵精灵。
 type pvpTeam struct {
-	Uin  int32
-	Name string
-	Pets []pvpPet
+	Uin   int32
+	Name  string
+	Pets  []pvpPet
+	Items []pvpItem // 玩家携带的战斗道具(BattleRoleInfo.items,进化之力/光合治愈/愿力强化等)
+}
+
+// pvpItem 是玩家携带的一条战斗道具(BattleItemInfo)。
+type pvpItem struct {
+	ConfID int32 // item_conf_id(BAG_ITEM_CONF id,查中文名用)
+	Num    int32 // num 持有数量
+	Eq     bool  // is_equipped 是否已装备(战斗中可用)
 }
 
 // pvpState 是单条连接的 PVP 观测态(换对局即重置,换视角只对调两侧面板)。
@@ -500,6 +527,31 @@ func collectPvpTeam(pd protoreflect.Message, want string) (pvpTeam, bool) {
 			}
 			return true
 		}, "pets")
+		// 携带道具:items(BattleItemInfo)直读 item_conf_id/num/is_equipped。
+		walkMessage(role, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+			conf, ok := pvpInt32(pm, "item_conf_id")
+			if !ok {
+				return true
+			}
+			it := pvpItem{ConfID: conf}
+			if n, ok := pvpInt32(pm, "num"); ok {
+				it.Num = n
+			}
+			if f := pm.Descriptor().Fields().ByName("is_equipped"); f != nil && pm.Has(f) {
+				it.Eq = pm.Get(f).Bool()
+			}
+			seen := false
+			for _, o := range t.Items {
+				if o.ConfID == it.ConfID {
+					seen = true
+					break
+				}
+			}
+			if !seen {
+				t.Items = append(t.Items, it)
+			}
+			return true
+		}, "items")
 		team, found = t, true
 		return false // 每侧只有一个 team 节点,取到即停
 	}, want)
@@ -637,6 +689,20 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 	if dst.Name == "" {
 		dst.Name = src.Name
 	}
+	// 道具按 conf_id 合并:已有者以最新 num/装备态覆盖,新道具追加。
+	for _, it := range src.Items {
+		replaced := false
+		for i := range dst.Items {
+			if dst.Items[i].ConfID == it.ConfID {
+				dst.Items[i] = it
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			dst.Items = append(dst.Items, it)
+		}
+	}
 	for _, u := range src.Pets {
 		found := false
 		for i := range dst.Pets {
@@ -681,9 +747,10 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 				if len(u.Skills) > 0 {
 					d.Skills = mergePvpSkills(d.Skills, u.Skills) // 增量下发,并集累积
 				}
-				if len(u.Buffs) > 0 {
-					d.Buffs = u.Buffs // 每回合重发,以最新一层为准(整体覆盖)
-				}
+				// buffs 每回合随 battle_pet_info 全量重发:未下发即当前无 buff(换宠清空)。
+				// 不能只在非空时覆盖,否则回场宠会残留换宠前已失效的力增/魔增。
+				// 击鼓传花/天鹅洁癖继承场景服务器会为新宠下发 buffs,自然保留。
+				d.Buffs = u.Buffs
 				found = true
 				break
 			}
@@ -1178,6 +1245,17 @@ func pickPvpActive(team pvpTeam, cur int32) int32 {
 // tgt 非空时(我方出战卡)为每个直接伤害技能预估对敌方出战宠的伤害。
 func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
 	out := map[string]any{"uin": team.Uin, "name": team.Name}
+	if len(team.Items) > 0 { // 携带道具(进化之力/光合治愈/愿力强化等),前端显示在玩家 ID 旁
+		items := make([]map[string]any, 0, len(team.Items))
+		for _, it := range team.Items {
+			nm := p.db.ItemName(it.ConfID)
+			if nm == "" {
+				nm = fmt.Sprintf("道具%d", it.ConfID)
+			}
+			items = append(items, map[string]any{"id": it.ConfID, "name": nm, "num": it.Num, "eq": it.Eq})
+		}
+		out["items"] = items
+	}
 	var u *pvpPet
 	for i := range team.Pets {
 		if active != 0 && team.Pets[i].PetID == active {
@@ -1242,7 +1320,7 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	if typeName == "" && u.Blood == 0 {
 		typeName = "普通"
 	}
-	return map[string]any{
+	out := map[string]any{
 		"petId":    u.PetID,
 		"gid":      u.Gid,
 		"name":     u.Name,
@@ -1255,4 +1333,34 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		"patk":     u.Patk,
 		"matk":     u.Matk,
 	}
+	// 力增/魔增检测:身上 buff 中影响物攻/魔攻者(a/m 万分比,正=增 负=减)。
+	var bf []map[string]any
+	for _, b := range u.Buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok {
+			continue
+		}
+		stack := b.Stack
+		if stack < 1 {
+			stack = 1
+		}
+		if e.AtkU != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("p", e.AtkU), "s": stack})
+		}
+		if e.MatkU != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("m", e.MatkU), "s": stack})
+		}
+	}
+	if len(bf) > 0 {
+		out["buffs"] = bf
+	}
+	return out
+}
+
+// badgeKind 攻击类 buff 的展示标记:p/m 通道 + 增减方向(+/-)。
+func badgeKind(ch string, v int32) string {
+	if v < 0 {
+		return ch + "-"
+	}
+	return ch + "+"
 }

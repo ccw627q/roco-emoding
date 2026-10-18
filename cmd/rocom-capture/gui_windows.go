@@ -55,7 +55,12 @@ var (
 
 	pCreateFontW   = gdi32.NewProc("CreateFontW")
 	pDeleteObject  = gdi32.NewProc("DeleteObject")
+
+	pSetStdHandle = kernel32.NewProc("SetStdHandle")
 )
+
+// stdErrorHandle 是 Windows 标准错误句柄的固定索引(-12)。
+const stdErrorHandle = ^uintptr(11)
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -353,6 +358,13 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 	gs.logPath = filepath.Join(exeDir, "rocom-capture.log")
 	if f, err := os.Create(gs.logPath); err == nil {
 		log.SetOutput(f)
+	}
+	// GUI 无控制台:把 stderr 重定向到崩溃日志,否则未 recover 的 goroutine
+	// panic 时栈信息直接丢失,进程"无声退出"无法排查。
+	if cf, err := os.OpenFile(filepath.Join(exeDir, "rocom-capture-crash.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+		pSetStdHandle.Call(stdErrorHandle, cf.Fd())
+		syscall.Stderr = syscall.Handle(cf.Fd())
 	}
 
 	guiInst, _, _ = pGetModuleHandleW.Call(0)

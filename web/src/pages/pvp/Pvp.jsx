@@ -39,7 +39,23 @@ function SkillTip({ tip }) {
   )
 }
 
-// PetCard 当前出战精灵:头部(名字/类型/等级)+ 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
+// 力增/魔增徽章:后端 buffs=[{n:buff名,k:p+/p-/m+/m-(物/魔攻 增/减),s:层数}]。
+const BUFF_LABEL = { 'p+': '力增', 'p-': '力减', 'm+': '魔增', 'm-': '魔减' }
+function BuffBadges({ buffs }) {
+  if (!buffs || !buffs.length) return null
+  return (
+    <div className="pvp-buffs">
+      {buffs.map((b, i) => (
+        <span key={i} className={'pvp-buff ' + (b.k.endsWith('+') ? 'up' : 'dn')}
+          title={b.n + (b.s > 1 ? ` ×${b.s}` : '')}>
+          {BUFF_LABEL[b.k] || b.n}{b.s > 1 ? `×${b.s}` : ''}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// PetCard 当前出战精灵:头部(名字/类型/等级)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
 function PetCard({ pet, onTip, onTipHide }) {
   const skills = pet?.skills || []
   return (
@@ -49,6 +65,7 @@ function PetCard({ pet, onTip, onTipHide }) {
         <span className="pvp-pet-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-pet-lv">Lv.{pet?.lv || '?'}</span>
       </div>
+      <BuffBadges buffs={pet?.buffs} />
       <div className="pvp-pet-grid">
         <div className="pvp-pet-cell"><span>生命</span>
           <b>{pet?.hp > 0 ? pet.hp : '—'}{pet?.maxHp > 0 ? ` / ${pet.maxHp}` : ''}</b></div>
@@ -85,6 +102,7 @@ function PetBrief({ pet, onTip, onTipHide }) {
     <div className="pvp-bench-row">
       <div className="pvp-bench-line">
         <b className="pvp-bench-name">{pet?.name || '未知'}</b>
+        <BuffBadges buffs={pet?.buffs} />
         <span className="pvp-bench-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-bench-lv">Lv.{pet?.lv || '?'}</span>
       </div>
@@ -116,6 +134,12 @@ function TeamPanel({ label, team, side, onTip, onTipHide }) {
         <span className="pvp-team-label">{label}</span>
         <span className="pvp-team-player">{team?.name || '—'}</span>
         {team?.uin ? <span className="pvp-team-uid" title="玩家 ID">ID {team.uin}</span> : null}
+        {(team?.items || []).map((it) => (
+          <span key={it.id} className={'pvp-team-item' + (it.eq ? ' eq' : '')}
+            title={it.name + (it.eq ? '（已装备）' : '（未装备）') + (it.num > 1 ? ` ×${it.num}` : '')}>
+            {it.name}{it.num > 1 ? `×${it.num}` : ''}
+          </span>
+        ))}
       </div>
       {team?.pet
         ? <PetCard pet={team.pet} onTip={onTip} onTipHide={onTipHide} />

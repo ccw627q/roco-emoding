@@ -52,6 +52,14 @@
 - 预估时按模式折算当前威力（翻倍上限 12 次），再进入官方七阶段公式。
 - 近似说明：落雷首次入场按基础威力计；击败按我方整体计；暖阳"使用后重置"未建模；条件类 buff 其余技能未计入。
 
+### 技能描述净化 与 力增/魔增、携带道具展示（2026-10-18）
+
+- skill_desc.json 导出去掉 `<desc_id=..>`/`<span ..>` 等富文本占位标签，悬浮描述不再显示代码 id。
+- 力增/魔增检测：出战宠与替补宠 payload 输出身上影响物攻/魔攻的 buff（正=增 负=减，带层数与 BUFF_CONF 中文名），前端徽章显示 力增/力减/魔增/魔减（绿增红减，悬浮提示 buff 全名）。
+- 携带道具展示：解析 BattleRoleInfo.items（BattleItemInfo: item_conf_id/num/is_equipped），道具名查 BAG_ITEM_CONF（如 进化之力/光合治愈/愿力强化），显示在玩家 ID 旁的金色徽章（已装备高亮、未装备半透明、多份显示 ×N）。
+- 修复断网重连进程退出：items 解析对 uint32 字段误用 .Int() panic 导致 0x1316 整条丢弃（我方阵容空白），新增 pvpInt32 按字段类型读取；pipeline.Run 逐条消息 recover（panic 只丢该条并记栈）；GUI 无控制台，stderr 重定向到 rocom-capture-crash.log 兜底。
+- 力增/魔增换宠残留修复：battle_pet_info.buffs 每回合全量重发，合并改为无条件覆盖（未下发即清空），击鼓传花/天鹅洁癖继承由服务器为新宠下发 buffs 自然保留。
+
 ## 工程约定
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。
