@@ -60,6 +60,12 @@
 - 修复断网重连进程退出：items 解析对 uint32 字段误用 .Int() panic 导致 0x1316 整条丢弃（我方阵容空白），新增 pvpInt32 按字段类型读取；pipeline.Run 逐条消息 recover（panic 只丢该条并记栈）；GUI 无控制台，stderr 重定向到 rocom-capture-crash.log 兜底。
 - 力增/魔增换宠残留修复：battle_pet_info.buffs 每回合全量重发，合并改为无条件覆盖（未下发即清空），击鼓传花/天鹅洁癖继承由服务器为新宠下发 buffs 自然保留。
 
+### 连击类技能伤害预估（2026-10-19）
+
+- 技能连击段数：EFFECT_CONF effect_order=32 导出为 skill_battle.json 的 h 字段（乱打=5、音波弹=1），预估伤害 = 单段伤害 x 段数，斩杀判定按总伤害。
+- 连击 buff（BUFFBASE order=45/92，攻击方身上生效）：加值（连击/落井下石+1、按层）、百分比（暴风眼+100%、28930012 无差别过滤-50%）、固定（无差别过滤=2/深陷泥沼=3/强制过滤=1，固定值优先）；段数上限 20 防溢出。
+- 超导（2045004）配置文本写"连击-1"，实际为技能能耗-2（用户确认），已从连击建模排除。
+
 ## 工程约定
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。

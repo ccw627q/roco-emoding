@@ -16,9 +16,10 @@ import (
 
 // SkillBattle 是技能的伤害相关参数。
 type SkillBattle struct {
-	Power   int32 `json:"p"`            // 基础威力(dam_para[0])
-	DamType int32 `json:"d"`            // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
-	Elem    int32 `json:"t"`            // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	Power   int32 `json:"p"` // 基础威力(dam_para[0])
+	DamType int32 `json:"d"` // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
+	Elem    int32 `json:"t"` // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	Hits    int32 `json:"h,omitempty"` // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
 	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N
 	GAdd    int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
 	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
@@ -45,9 +46,13 @@ type BuffEffect struct {
 	MdefU  int32  `json:"mu,omitempty"` // 防守方魔防提升%
 	PdefD  int32  `json:"pd,omitempty"` // 防守方物防降低%(攻防等级分子)
 	MdefD  int32  `json:"md,omitempty"` // 防守方魔防降低%
-	PowPct int32  `json:"pp,omitempty"` // 本次技能威力%(有效威力层)
-	PowAdd int32  `json:"pf,omitempty"` // 固定加威力(有效威力层)
-	Reduce int32  `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
+	PowPct int32 `json:"pp,omitempty"` // 本次技能威力%(有效威力层)
+	PowAdd int32 `json:"pf,omitempty"` // 固定加威力(有效威力层)
+	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
+	// 连击段数修正(BUFFBASE order45,攻击方身上生效):
+	ComboAdd int32 `json:"ca,omitempty"` // 连击数+每层(连击/落井下石/超导为负)
+	ComboPct int32 `json:"cp,omitempty"` // 连击数+百分比(暴风眼+100、无差别过滤-50)
+	ComboFix int32 `json:"cf,omitempty"` // 连击数固定为 N(过滤类)
 }
 
 //go:embed data/skill_battle.json

@@ -38,6 +38,15 @@ def main():
             nm = r.get("short_name") or r.get("type_name") or ""
             if nm:
                 tnames.setdefault(nm, atk)
+    # 连击段数:EFFECT_CONF effect_order=32 的 effect_param[0][0] 即连击数,
+    # 技能的 skill_result[].effect_id 指向它(乱打 1032005=5连、音波弹 1032001=1连)。
+    eff_hits = {}
+    for e in rows("EFFECT_CONF.json").values():
+        if e.get("effect_order") == 32:
+            ep = (e.get("effect_param") or [{}])[0]
+            p0 = ep.get("params") or []
+            if e.get("id") and p0:
+                eff_hits[e.get("id")] = p0[0]
     skills = {}
     for e in rows("SKILL_CONF.json").values():
         sid = e.get("id")
@@ -49,6 +58,12 @@ def main():
             "d": e.get("damage_type", 0),
             "t": e.get("skill_dam_type", 0),
         }
+        if rec["p"] > 0:
+            for sr in (e.get("skill_result") or []):
+                h = eff_hits.get(sr.get("effect_id"))
+                if h and h > 1:
+                    rec["h"] = h
+                    break
         desc = re.sub(r"<[^>]+>", "", e.get("desc") or "")
         m = gpat.search(desc)
         mo = other_pat.search(desc)
@@ -146,6 +161,19 @@ def main():
                 v = val(4)
                 if v < 0:
                     eff["dr"] = max(eff.get("dr", 0), -v)
+            elif order == 45 and base != 2045004:  # 连击数:params[2]=1 百分比(暴风眼+100/无差别过滤-50) params[3]=1 固定(过滤类) 否则加值(连击+1)。
+                # 超导(2045004) 配置文本写"连击-1",实际是技能能耗-2(用户确认),不建模。
+                v = val(0)
+                if val(2) == 1:
+                    eff["cp"] = eff.get("cp", 0) + v
+                elif val(3) == 1:
+                    eff["cf"] = max(eff.get("cf", 0), v)
+                else:
+                    eff["ca"] = eff.get("ca", 0) + v
+            elif order == 92:  # 在场时所有精灵连击数固定为 N(无差别过滤=2/深陷泥沼=3/强制过滤=1),固定值取 desc 文本
+                mm = re.search(r"连击数固定为(\d+)", re.sub(r"<[^>]+>", "", e.get("desc") or ""))
+                if mm:
+                    eff["cf"] = max(eff.get("cf", 0), int(mm.group(1)))
         if eff:
             nm = (e.get("name") or "").strip()
             if nm:

@@ -973,6 +973,9 @@ type pvpBuffStages struct {
 	pdefU, mdefU           int32 // 防守方物防/魔防提升
 	pdefDn, mdefDn         int32 // 防守方物防/魔防降低
 	powPct, powAdd, reduce int32
+	comboAdd               int32 // 攻击方连击数+每层合计
+	comboPct               int32 // 攻击方连击数百分比合计(100=+100%)
+	comboFix               int32 // 攻击方连击数固定值(>0 时优先生效)
 }
 
 func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
@@ -996,6 +999,11 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
 		s.powAdd += e.PowAdd
 		if e.Reduce > s.reduce {
 			s.reduce = e.Reduce
+		}
+		s.comboAdd += e.ComboAdd * n
+		s.comboPct += e.ComboPct * n
+		if e.ComboFix > s.comboFix {
+			s.comboFix = e.ComboFix
 		}
 	}
 	return s
@@ -1118,7 +1126,28 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if mul < 0.1 { // 减伤兜底,最多打到 10%
 		mul = 0.1
 	}
-	out := int32(math.Floor(dmg * mul))
+	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
+	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
+	per := math.Floor(dmg * mul)
+	hits := sb.Hits
+	if hits < 1 {
+		hits = 1
+	}
+	if as.comboFix > 0 {
+		hits = as.comboFix
+	} else {
+		hits += as.comboAdd
+		if as.comboPct != 0 {
+			hits = int32(math.Round(float64(hits) * (1 + float64(as.comboPct)/100)))
+		}
+	}
+	if hits < 1 {
+		hits = 1
+	}
+	if hits > 20 { // 异常叠层兜底
+		hits = 20
+	}
+	out := int32(math.Floor(per * float64(hits)))
 	return out, tgt.curHp > 0 && out >= tgt.curHp
 }
 
