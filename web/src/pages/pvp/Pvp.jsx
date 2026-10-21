@@ -39,8 +39,14 @@ function SkillTip({ tip }) {
   )
 }
 
-// 力增/魔增徽章:后端 buffs=[{n:buff名,k:p+/p-/m+/m-(物/魔攻 增/减),s:层数}]。
-const BUFF_LABEL = { 'p+': '力增', 'p-': '力减', 'm+': '魔增', 'm-': '魔减' }
+// 属性 buff 徽章:后端 buffs=[{n:buff名,k:通道+方向(p物攻/m魔攻/d物防/f魔防/s速度,+增/-减),s:层数}]。
+const BUFF_LABEL = {
+  'p+': '力增', 'p-': '力减',
+  'm+': '魔增', 'm-': '魔减',
+  'd+': '物防增', 'd-': '物防减',
+  'f+': '魔防增', 'f-': '魔防减',
+  's+': '速度增', 's-': '速度减',
+}
 function BuffBadges({ buffs }) {
   if (!buffs || !buffs.length) return null
   return (

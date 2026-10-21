@@ -88,6 +88,11 @@ type pvpTeam struct {
 	Items []pvpItem // 玩家携带的战斗道具(BattleRoleInfo.items,进化之力/光合治愈/愿力强化等)
 }
 
+// pvpBattleItem 是 PVP 战斗道具白名单(BAG_ITEM_CONF id):光合治愈/愿力强化/进化之力。
+// items 字段混发背包普通道具(100xxx)与捕捉球(105xxx),但每侧只能携带一件战斗道具,
+// 实测只有携带的那一件会出现在 items 里,白名单过滤即可。
+var pvpBattleItem = map[int32]bool{104001: true, 104002: true, 104007: true}
+
 // pvpItem 是玩家携带的一条战斗道具(BattleItemInfo)。
 type pvpItem struct {
 	ConfID int32 // item_conf_id(BAG_ITEM_CONF id,查中文名用)
@@ -148,8 +153,75 @@ func pvpSwitchView(st *pvpState, me pvpTeam, bid int32) bool {
 	if me.Uin == 0 || st.me.Uin == 0 || me.Uin == st.me.Uin {
 		return false
 	}
-	meteorLogLine("PVP RESWITCH bid=%d player_team %d→%d(两侧面板对调)", bid, st.me.Uin, me.Uin)
+	meteorLogLine("PVP RESWITCH bid=%d player_team %d→%d(两侧面板对调)", bid, st.me.Uin, st.me.Uin)
 	return true
+}
+
+// pvpLogItems 进场探针:记录双方 items 原始条目(conf_id×num(eq=装备态)),
+// 用于确认 is_equipped 是否可靠标识「每侧携带的那一件」战斗道具。验证完可删。
+func pvpLogItems(st *pvpState) {
+	join := func(t pvpTeam) string {
+		parts := make([]string, 0, len(t.Items))
+		for _, it := range t.Items {
+			parts = append(parts, fmt.Sprintf("%d×%d(eq=%v)", it.ConfID, it.Num, it.Eq))
+		}
+		return strings.Join(parts, ",")
+	}
+	meteorLogLine("PVP ITEMS me_uin=%d [%s] | foe_uin=%d [%s]", st.me.Uin, join(st.me), st.foe.Uin, join(st.foe))
+}
+
+// pvpProbePets 大师局调查探针:递归遍历 ENTER 消息树,打印所有直接带 pet_id/base_conf_id
+// 的节点完整字段路径与摘要。collectPvpTeam 只认 enemy_team 下的 pets,实测大师局加载界面
+// 可见敌方 6 只但 ENTER 只解出 1 只——用本探针定位那 6 只到底挂在哪个字段。验证完可删。
+func pvpProbePets(pd protoreflect.Message) {
+	var walk func(m protoreflect.Message, path string, depth int)
+	walk = func(m protoreflect.Message, path string, depth int) {
+		if depth > 8 {
+			return
+		}
+		fields := m.Descriptor().Fields()
+		for i := 0; i < fields.Len(); i++ {
+			fd := fields.Get(i)
+			if !m.Has(fd) || fd.Kind() != protoreflect.MessageKind {
+				continue
+			}
+			v := m.Get(fd)
+			p := path + "." + string(fd.Name())
+			if fd.IsList() {
+				l := v.List()
+				for j := 0; j < l.Len(); j++ {
+					em := l.Get(j).Message()
+					pp := fmt.Sprintf("%s[%d]", p, j)
+					if s := pvpPetNodeBrief(em); s != "" {
+						meteorLogLine("PVP PROBE %s %s", pp, s)
+					}
+					walk(em, pp, depth+1)
+				}
+				continue
+			}
+			em := v.Message()
+			if s := pvpPetNodeBrief(em); s != "" {
+				meteorLogLine("PVP PROBE %s %s", p, s)
+			}
+			walk(em, p, depth+1)
+		}
+	}
+	walk(pd, "", 0)
+}
+
+// pvpPetNodeBrief 对直接带 pet_id 或 base_conf_id 的节点输出摘要,非宠节点返回 ""。
+func pvpPetNodeBrief(m protoreflect.Message) string {
+	base, hasBase := pvpInt32(m, "base_conf_id")
+	pid, hasPid := pvpInt32(m, "pet_id")
+	if !hasBase && !hasPid {
+		return ""
+	}
+	gid, _ := pvpInt32(m, "gid")
+	nm := ""
+	if fd := m.Descriptor().Fields().ByName("name"); fd != nil && m.Has(fd) && fd.Kind() == protoreflect.StringKind {
+		nm = m.Get(fd).String()
+	}
+	return fmt.Sprintf("name=%q gid=%d base=%d pet_id=%d", nm, gid, base, pid)
 }
 
 // onPvp 解析 PVP 战斗相关消息,并广播双方精灵数据(见 connState.pvp)。
@@ -195,11 +267,15 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		st.reset(0)
 		return
 	}
+	pvpProbePets(pd) // 大师局调查探针(验证完可删)
 	bid := firstInt(pd, "battle_id")
 	// 同一场对局换视角:保留已积累数据,只对调/合并(换人不重置)。
 	if bid != 0 && bid == st.battleID && (len(st.me.Pets) > 0 || len(st.foe.Pets) > 0) {
 		me, okMe := collectPvpTeam(pd, "player_team")
 		foe, okFoe := collectPvpTeam(pd, "enemy_team")
+		if okFoe {
+			pvpMergeOthers(pd, &foe) // 大师局敌方完整队伍(同换视角路径)
+		}
 		if pvpSwitchView(st, me, bid) {
 			st.swapSides()
 		}
@@ -212,6 +288,7 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		st.inBattle, st.spectating = true, false
 		st.mode = firstInt(pd, "battle_mode")
 		st.round = firstInt(pd, "round")
+		pvpLogItems(st)
 		p.pushPvp(st, m.Time, acc, "inbattle")
 		return
 	}
@@ -222,6 +299,7 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 	}
 	st.mode = firstInt(pd, "battle_mode")
 	st.round = firstInt(pd, "round")
+	pvpLogItems(st)
 	p.pushPvp(st, m.Time, acc, "inbattle")
 }
 
@@ -344,6 +422,23 @@ func (p *Pipeline) pvpSpectateDU(st *pvpState, pd protoreflect.Message) bool {
 // 新宠先以 caster 出现、无名字 → 显示"未知精灵"),扫 battle_pet_info 并入队伍。
 func (p *Pipeline) pvpPrePlay(st *pvpState, m capture.Message, acc string) {
 	if !st.inBattle {
+		// 探针(临时):大师局加载界面能看到对面 6 只,疑似在 ENTER 之前的 0x13f3
+		// 下发双方全队。dump 宠物节点数量与 id:名字,确认结构与归属字段。
+		if !st.spectating {
+			if pd := p.parseBattle(m.Opcode, m.AppBody); pd != nil {
+				var pets []string
+				seen := map[int32]bool{}
+				walkMessage(pd, 0, true, func(_ protoreflect.Name, pm protoreflect.Message) bool {
+					u := pvpPetFromLeaves(collectLeaves(pm, 0))
+					if u.PetID != 0 && !seen[u.PetID] {
+						seen[u.PetID] = true
+						pets = append(pets, fmt.Sprintf("%d:%s", u.PetID, u.Name))
+					}
+					return true
+				}, "")
+				meteorLogLine("PVP PREPLAY-PRE len=%d pets=%d [%s]", len(m.AppBody), len(pets), strings.Join(pets, " "))
+			}
+		}
 		return
 	}
 	pd := p.parseBattle(m.Opcode, m.AppBody)
@@ -492,10 +587,28 @@ func (p *Pipeline) pvpDetect(st *pvpState, pd protoreflect.Message, acc string) 
 	if uid, ok := uidFromAcc(acc); ok && int32(uid) == foe.Uin {
 		return false // 观战/异常:敌方竟是自己
 	}
+	// 大师局:敌方完整 6 只(含技能)在 init_info.others 下发,enemy_team 只带首发,
+	// 校验归属(others 的 uin 为 0 或等于敌方 uin)后并入敌方队。
+	pvpMergeOthers(pd, &foe)
 	st.me, st.foe, st.inBattle = me, foe, true
 	meteorLogLine("PVP ENTER mode=%d me=%d(%q,%d只) foe=%d(%q,%d只)",
 		st.mode, me.Uin, me.Name, len(me.Pets), foe.Uin, foe.Name, len(foe.Pets))
 	return true
+}
+
+// pvpMergeOthers 把 init_info.others(大师局敌方完整队伍,含 6 只宠与技能)并入敌方队。
+// others 的 role_uin 为 0(未下发)或等于 foe.Uin 才并;对不上只打日志不动数据。
+func pvpMergeOthers(pd protoreflect.Message, foe *pvpTeam) {
+	oth, ok := collectPvpTeam(pd, "others")
+	if !ok || len(oth.Pets) == 0 {
+		return
+	}
+	if oth.Uin != 0 && oth.Uin != foe.Uin {
+		meteorLogLine("PVP OTHERS uin=%d 与敌方(%d)不符,不并入(%d只)", oth.Uin, foe.Uin, len(oth.Pets))
+		return
+	}
+	meteorLogLine("PVP OTHERS uin=%d %d只→并入敌方(foe=%d)", oth.Uin, len(oth.Pets), foe.Uin)
+	mergePvpTeam(foe, oth)
 }
 
 // collectPvpTeam 在战斗消息树里找 want(player_team/enemy_team)子树并聚合队伍数据。
@@ -671,7 +784,18 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 				stack = int32(bm.Get(f).Uint())
 			}
 			if id != 0 {
-				bs = append(bs, pvpBuff{ID: id, Stack: stack})
+				// 同一 buff_id 若被拆成多条下发,合并层数:保证每只宠每个 buff 只出一枚徽章。
+				merged := false
+				for j := range bs {
+					if bs[j].ID == id {
+						bs[j].Stack += stack
+						merged = true
+						break
+					}
+				}
+				if !merged {
+					bs = append(bs, pvpBuff{ID: id, Stack: stack})
+				}
 			}
 		}
 		if len(bs) > 0 {
@@ -970,6 +1094,7 @@ type pvpDmgTarget struct {
 // 属性等级/技能威力百分比按层数叠加(stack);固定加威力不叠加;减伤同类取最大。
 type pvpBuffStages struct {
 	atkU, matkU            int32 // 攻击方物攻/魔攻提升
+	atkDn, matkDn          int32 // 攻击方物攻/魔攻降低(跌落等自用 debuff,攻防等级分母)
 	pdefU, mdefU           int32 // 防守方物防/魔防提升
 	pdefDn, mdefDn         int32 // 防守方物防/魔防降低
 	powPct, powAdd, reduce int32
@@ -991,6 +1116,8 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
 		}
 		s.atkU += e.AtkU * n
 		s.matkU += e.MatkU * n
+		s.atkDn += e.AtkD * n
+		s.matkDn += e.MatkD * n
 		s.pdefU += e.PdefU * n
 		s.mdefU += e.MdefU * n
 		s.pdefDn += e.PdefD * n
@@ -1042,7 +1169,7 @@ func racePanel(race int32) int32 {
 //	有效威力 = (基础威力 + 固定加威力) x (1 + 本次技能威力%合计)
 //	显示威力 = round(有效威力 x 本系1.25 x 克制 x 攻防等级)
 //	预计伤害 = floor(round(攻击 x 显示威力 x 等级系数) / 防御) x 最终乘区
-//	等级系数 = (等级x45/100+10)/41;攻防等级 = (1+攻↑+防↓)/(1+防↑)
+//	等级系数 = (等级x45/100+10)/41;攻防等级 = (1+攻↑+防↓)/(1+防↑+攻↓)
 //
 // 各乘区贡献来自双方出战宠身上的 buff(见 pvpBuffStages);
 // 属性技能(非物攻/魔攻)、缺威力或攻防面板时返回 0(不显示)。
@@ -1109,13 +1236,13 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 			restr = r
 		}
 	}
-	var atkUp, defUp, defDn int32
+	var atkUp, atkDn, defUp, defDn int32
 	if phys {
-		atkUp, defUp, defDn = as.atkU, tgt.pdefUp, tgt.pdefDn
+		atkUp, atkDn, defUp, defDn = as.atkU, as.atkDn, tgt.pdefUp, tgt.pdefDn
 	} else {
-		atkUp, defUp, defDn = as.matkU, tgt.mdefUp, tgt.mdefDn
+		atkUp, atkDn, defUp, defDn = as.matkU, as.matkDn, tgt.mdefUp, tgt.mdefDn
 	}
-	stage := (1 + float64(atkUp+defDn)/10000) / (1 + float64(defUp)/10000)
+	stage := (1 + float64(atkUp+defDn)/10000) / (1 + float64(defUp+atkDn)/10000)
 	if stage < 0 {
 		stage = 0
 	}
@@ -1274,16 +1401,21 @@ func pickPvpActive(team pvpTeam, cur int32) int32 {
 // tgt 非空时(我方出战卡)为每个直接伤害技能预估对敌方出战宠的伤害。
 func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
 	out := map[string]any{"uin": team.Uin, "name": team.Name}
-	if len(team.Items) > 0 { // 携带道具(进化之力/光合治愈/愿力强化等),前端显示在玩家 ID 旁
+	if len(team.Items) > 0 { // 只显示 PVP 战斗道具(白名单三类);is_equipped 无区分度(背包普通道具也标 true)不用
 		items := make([]map[string]any, 0, len(team.Items))
 		for _, it := range team.Items {
+			if !pvpBattleItem[it.ConfID] {
+				continue
+			}
 			nm := p.db.ItemName(it.ConfID)
 			if nm == "" {
 				nm = fmt.Sprintf("道具%d", it.ConfID)
 			}
 			items = append(items, map[string]any{"id": it.ConfID, "name": nm, "num": it.Num, "eq": it.Eq})
 		}
-		out["items"] = items
+		if len(items) > 0 {
+			out["items"] = items
+		}
 	}
 	var u *pvpPet
 	for i := range team.Pets {
@@ -1362,7 +1494,8 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		"patk":     u.Patk,
 		"matk":     u.Matk,
 	}
-	// 力增/魔增检测:身上 buff 中影响物攻/魔攻者(a/m 万分比,正=增 负=减)。
+	// 属性 buff 徽章:物攻/魔攻/物防/魔防/速度 增减(a/m/pu/mu/pd/md/su 万分比,正=增 负=减)。
+	// 一只宠可叠多个 buff(如「叠加态」同时给力增+魔增),每个受影响属性各出一枚徽章。
 	var bf []map[string]any
 	for _, b := range u.Buffs {
 		e, ok := p.db.BuffEffectOf(b.ID)
@@ -1378,6 +1511,27 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		}
 		if e.MatkU != 0 {
 			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("m", e.MatkU), "s": stack})
+		}
+		if e.AtkD != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("p", -e.AtkD), "s": stack})
+		}
+		if e.MatkD != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("m", -e.MatkD), "s": stack})
+		}
+		if e.PdefU != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("d", e.PdefU), "s": stack})
+		}
+		if e.PdefD != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("d", -e.PdefD), "s": stack})
+		}
+		if e.MdefU != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("f", e.MdefU), "s": stack})
+		}
+		if e.MdefD != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("f", -e.MdefD), "s": stack})
+		}
+		if e.SpdU != 0 {
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("s", e.SpdU), "s": stack})
 		}
 	}
 	if len(bf) > 0 {

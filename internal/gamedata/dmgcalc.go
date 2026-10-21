@@ -42,10 +42,13 @@ type BuffEffect struct {
 	Name   string `json:"n,omitempty"`  // buff 中文名(BUFF_CONF.name,PVP 界面徽章用)
 	AtkU   int32  `json:"a,omitempty"`  // 攻击方物攻提升%(万分比,可为负)
 	MatkU  int32  `json:"m,omitempty"`  // 攻击方魔攻提升%
+	AtkD   int32  `json:"ad,omitempty"` // 攻击方物攻降低%(万分比,攻防等级分母;跌落自用)
+	MatkD  int32  `json:"mad,omitempty"` // 攻击方魔攻降低%(万分比,攻防等级分母)
 	PdefU  int32  `json:"pu,omitempty"` // 防守方物防提升%(攻防等级分母)
 	MdefU  int32  `json:"mu,omitempty"` // 防守方魔防提升%
 	PdefD  int32  `json:"pd,omitempty"` // 防守方物防降低%(攻防等级分子)
 	MdefD  int32  `json:"md,omitempty"` // 防守方魔防降低%
+	SpdU   int32  `json:"su,omitempty"` // 速度提升%(万分比,可为负;仅 PVP 徽章展示用)
 	PowPct int32 `json:"pp,omitempty"` // 本次技能威力%(有效威力层)
 	PowAdd int32 `json:"pf,omitempty"` // 固定加威力(有效威力层)
 	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
