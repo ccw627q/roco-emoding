@@ -106,7 +106,7 @@ type pvpState struct {
 	spectating bool  // 观战模式:中途进观战收不到 0x1316 ENTER,靠回合末 data_update 建敌方队
 	battleID   int32 // 当前对局标识(0x1316 init_info.battle_id / 0x131a state_info.battle_id)
 	round      int32
-	mode       int32 // battle_mode 原值(探针日志用,判据未依赖)
+	mode       int32 // battle_mode 原值(日志与前端透传,判据未依赖)
 	me         pvpTeam
 	foe        pvpTeam
 	meActive   int32           // 我方当前出战宠 pet_id
@@ -157,73 +157,6 @@ func pvpSwitchView(st *pvpState, me pvpTeam, bid int32) bool {
 	return true
 }
 
-// pvpLogItems 进场探针:记录双方 items 原始条目(conf_id×num(eq=装备态)),
-// 用于确认 is_equipped 是否可靠标识「每侧携带的那一件」战斗道具。验证完可删。
-func pvpLogItems(st *pvpState) {
-	join := func(t pvpTeam) string {
-		parts := make([]string, 0, len(t.Items))
-		for _, it := range t.Items {
-			parts = append(parts, fmt.Sprintf("%d×%d(eq=%v)", it.ConfID, it.Num, it.Eq))
-		}
-		return strings.Join(parts, ",")
-	}
-	meteorLogLine("PVP ITEMS me_uin=%d [%s] | foe_uin=%d [%s]", st.me.Uin, join(st.me), st.foe.Uin, join(st.foe))
-}
-
-// pvpProbePets 大师局调查探针:递归遍历 ENTER 消息树,打印所有直接带 pet_id/base_conf_id
-// 的节点完整字段路径与摘要。collectPvpTeam 只认 enemy_team 下的 pets,实测大师局加载界面
-// 可见敌方 6 只但 ENTER 只解出 1 只——用本探针定位那 6 只到底挂在哪个字段。验证完可删。
-func pvpProbePets(pd protoreflect.Message) {
-	var walk func(m protoreflect.Message, path string, depth int)
-	walk = func(m protoreflect.Message, path string, depth int) {
-		if depth > 8 {
-			return
-		}
-		fields := m.Descriptor().Fields()
-		for i := 0; i < fields.Len(); i++ {
-			fd := fields.Get(i)
-			if !m.Has(fd) || fd.Kind() != protoreflect.MessageKind {
-				continue
-			}
-			v := m.Get(fd)
-			p := path + "." + string(fd.Name())
-			if fd.IsList() {
-				l := v.List()
-				for j := 0; j < l.Len(); j++ {
-					em := l.Get(j).Message()
-					pp := fmt.Sprintf("%s[%d]", p, j)
-					if s := pvpPetNodeBrief(em); s != "" {
-						meteorLogLine("PVP PROBE %s %s", pp, s)
-					}
-					walk(em, pp, depth+1)
-				}
-				continue
-			}
-			em := v.Message()
-			if s := pvpPetNodeBrief(em); s != "" {
-				meteorLogLine("PVP PROBE %s %s", p, s)
-			}
-			walk(em, p, depth+1)
-		}
-	}
-	walk(pd, "", 0)
-}
-
-// pvpPetNodeBrief 对直接带 pet_id 或 base_conf_id 的节点输出摘要,非宠节点返回 ""。
-func pvpPetNodeBrief(m protoreflect.Message) string {
-	base, hasBase := pvpInt32(m, "base_conf_id")
-	pid, hasPid := pvpInt32(m, "pet_id")
-	if !hasBase && !hasPid {
-		return ""
-	}
-	gid, _ := pvpInt32(m, "gid")
-	nm := ""
-	if fd := m.Descriptor().Fields().ByName("name"); fd != nil && m.Has(fd) && fd.Kind() == protoreflect.StringKind {
-		nm = m.Get(fd).String()
-	}
-	return fmt.Sprintf("name=%q gid=%d base=%d pet_id=%d", nm, gid, base, pid)
-}
-
 // onPvp 解析 PVP 战斗相关消息,并广播双方精灵数据(见 connState.pvp)。
 func (p *Pipeline) onPvp(m capture.Message, acc string) {
 	switch m.Opcode {
@@ -267,7 +200,6 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		st.reset(0)
 		return
 	}
-	pvpProbePets(pd) // 大师局调查探针(验证完可删)
 	bid := firstInt(pd, "battle_id")
 	// 同一场对局换视角:保留已积累数据,只对调/合并(换人不重置)。
 	if bid != 0 && bid == st.battleID && (len(st.me.Pets) > 0 || len(st.foe.Pets) > 0) {
@@ -288,7 +220,6 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		st.inBattle, st.spectating = true, false
 		st.mode = firstInt(pd, "battle_mode")
 		st.round = firstInt(pd, "round")
-		pvpLogItems(st)
 		p.pushPvp(st, m.Time, acc, "inbattle")
 		return
 	}
@@ -299,7 +230,6 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 	}
 	st.mode = firstInt(pd, "battle_mode")
 	st.round = firstInt(pd, "round")
-	pvpLogItems(st)
 	p.pushPvp(st, m.Time, acc, "inbattle")
 }
 
