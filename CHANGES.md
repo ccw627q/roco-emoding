@@ -1,5 +1,73 @@
 # 修改记录
 
+## 2026-10-22 启动器自动抓包
+
+### 启动器（cmd/rocom-capture/gui_windows.go）
+
+- 窗口显示后自动开始抓包并启动 Web 服务，无需手动点击「应用」。
+- 原「应用」按钮改为「启动/停止」切换：运行中显示「停止」，点击即停止；停止/失败后显示「启动」，点击重新开始。
+- 无可用网卡时（Npcap 未安装或未识别）不自动重试，沿用网卡枚举时的错误提示。
+
+### 地图隐藏精灵筛选（2026-10-22）
+
+- 实时地图图层侧栏新增「隐藏精灵」分组：按种类多选，勾选后该种类不再绘制到地图上；图层与奖牌计数、稀有宠物提醒同步排除。
+- 列表含当前场景出现的种类（带数量与头像）以及已隐藏但暂时不在视野内的种类（计数 0，便于取消勾选）；支持搜索与一键清空。
+- 选择持久化在 localStorage `map.wildHidden.v1`，跨场景、跨刷新生效；种类名缺失时用 cfgId 归类。
+- 改动：`web/src/pages/map/useWildPets.js`、`LayerPanel.jsx`、`web/src/styles/map.css`。
+
+### PVP 连击次数修正徽章（2026-10-22）
+
+- 战斗 buff 新增连击次数修正徽章（BUFFBASE order 45 的加值型）：减益显示「连击-1×层数」，增益显示「连击+N×层数」，悬浮提示注明已计入伤害预估。
+- 伤害公式沿用 `pvpBuffStages.comboAdd`：段数先加值、再乘百分比，最低 1 段、上限 20 段（见 `internal/pipeline/pvp.go` 的 `pvpEstDamage`）。
+- 改动：`internal/pipeline/pvp.go`、`web/src/pages/pvp/Pvp.jsx`。
+
+### 0x131a 回合增量解析修复（2026-10-22）
+
+- 根因：0x131a 的宠物增量实际在 `perform_cmd.perform_info.data_update.pet`（单数），旧代码只扫 `battle_pet_info` / `pets`，导致回合内 buff/技能更新被整体忽略，界面停留在 0x1316 入场快照（实测烈焰战神「爆燃」21 层只显示 6 层）。
+- 新增 `pvpMergeDataUpdates`：所有 `state_type` 都处理 `data_update.pet/pets`，按 `data_update.uin` 归属双方并合并四维/技能/buff，避免双方 pet_id 重号串队。
+- 用本次 pcap 回放验证：「爆燃」层数随回合 6→9→12→15→18→21；入场时的 6 层快照已被后续回合正确覆盖。
+- 仍遗留：观战敌方技能列表仍为空，需继续确认敌方技能是否走 `used_original_skill` 等其他子结构。
+
+### PVP 特性 buff 与普通状态分开显示（2026-10-22）
+
+- 特性判定：buff 名出现在 `SKILL_CONF` 的 type=2 被动/特性技能名中，且不同时是主动技能名（排除「入梦」「践踏」两个歧义名）。`buff_battle.json` 为这些 buff 增加 `t:true` 与 `d` 描述。
+- 后端 `pvpPetBrief`：特性 buff 只输出一枚按名字的徽章（如「爆燃×21」「图书守卫者」），不再拆成力增/魔增；普通技能 buff 仍按力增/魔增/减速/连击等状态展示。伤害公式不变，特性的攻防加成照常进入乘区。
+- 前端 `BuffBadges` 拆成「特性 / 状态」两组：特性金色徽章、显示 buff 名与层数，悬浮显示描述；状态组维持原样。
+- 验证：本次 pcap 回放中烈火战神「爆燃」×21 归入特性，减速印记/力增仍归状态；前端 mock 验证「特性 爆燃×21 / 状态 力增×6、连击-1×3」与「特性 图书守卫者 / 状态 魔防减×5」。
+- 改动：`scripts/gen_pvp_dmg.py`、`internal/gamedata/{dmgcalc.go,data/buff_battle.json}`、`internal/pipeline/pvp.go`、`web/src/pages/pvp/Pvp.jsx`、`web/src/styles/pvp.css`。
+
+### 放晴等元素威力 buff（2026-10-22）
+
+- `BUFFBASE order=23` 支持 `param[0]` 限定系别：`buff_battle.json` 新增 `ep/ea`（元素 id→技能威力%/固定加威力），不再把所有威力 buff 当全系。
+- `pvpBuffStages` / `pvpEstDamage` 按技能系别取对应修正：5 层「放晴」（buff 20230900，光系技能威力+10%/层）使光系技能威力 +50%，非光系技能不变。
+- 威力类 buff 现在也会显示：没有四维变化也输出 `k:"e"` 徽章，单系显示如「光系威力+50%」「威力+50」，归入「状态」组；悬浮显示 buff 名与描述。
+- 验证：pcap 回放中霹雳迪迪带「威力提升×5」显示为「光系威力+50%」，落雷/色散伤害预估随 +50% 提升；单测覆盖光系/非光系及 5 层叠加。
+- 改动：`scripts/gen_pvp_dmg.py`、`internal/gamedata/{dmgcalc.go,data/buff_battle.json}`、`internal/pipeline/pvp.go`、`web/src/pages/pvp/Pvp.jsx`。
+
+### 0x131a 敌方已用技能与服务器伤害（2026-10-22）
+
+- `data_update.other.pets` 并入对方队伍：补齐敌方名字/属性/buff，并把每只宠物 `used_original_skill` 中的技能合并到技能列表。该字段**只包含对方已经用过的技能**，未使用技能不会提前下发；已用技能随回合累积，最多 4 个。
+- `enrichPvpPet` 同时读取 `skill_round_data` 与 `used_original_skill`；新增 `SkillDamage` 合并到宠物状态。
+- `data_update.pet_skill`（只覆盖我方 pet_id 401-406）的 `skills.damage_params.damage_param` 作为**服务器伤害数值**接入：我方技能显示「伤N」，悬浮注明“服务器下发伤害（非实际扣血）”，并保留公式预估 `~N`。该值每个技能每回合都有，是服务器伤害预览，不是实际扣血。
+- 验证：pcap 回放中炮米花显示已用技能「暖气/闪燃」、燃薪虫「火焰护盾」、古卷「先发制人」；我方技能显示服务器伤害值。
+- 改动：`internal/pipeline/pvp.go`、`web/src/pages/pvp/Pvp.jsx`、`web/src/styles/pvp.css`。
+
+### PVP 连击技能总伤害与显示口径（2026-10-22）
+
+- `pvpEstDamage` 现在同时返回最终段数 `hits`，技能 payload 增加 `hits`；多段技能的主显示改为 `N段≈总伤害`，例如 `5段≈165`。
+- 公式预估的 `dmg` 是**总伤害**（每段 `per` × 段数 `hits`）；悬浮提示展开为「N 段 × 每段≈M，总伤害≈T」。
+- 主数字改回公式预估（按防御、等级、系别克制、buff 等计算的血量伤害），不再用 `damage_param` 顶替；服务器值移到悬浮提示，标注“非实际扣血/伤害预览”。
+- 服务器值只作为补充；没有公式伤害的技能才回退显示 `伤S`。
+- 改动：`internal/pipeline/pvp.go`、`web/src/pages/pvp/Pvp.jsx`、`internal/pipeline/combo_badge_test.go`。
+
+### 魔能爆能量威力（2026-10-22）
+
+- 「魔能爆」是 `damage_rule=36 + energy_rule=1`：`dam_para[1..11]/10000` 是 0–10 能量对应的威力表（45/70/90/110/135/155/165/180/190/200/210），当前代码只用了 `dam_para[0]`（1/20），所以完全没按能量计算。
+- 生成器为 7020550/7880058 两个版本都写入 `ep` 威力表（PVP 版数值是 PVE 的 5% 缩放，取威力最高的版本，避免误用缩放值）。
+- `pvpPet` 解析 `battle_common_pet_info.energy`；`pvpEstDamage` 对带 `ep` 的技能按当前能量查表（超过 10 按 10），再走原七阶段伤害公式；技能悬浮提示显示当前能量。
+- 单测：同一属性目标下，0 能量伤害 60、10 能量伤害 284（威力 45→210），验证能量表生效。
+- 改动：`scripts/gen_pvp_dmg.py`、`internal/gamedata/{dmgcalc.go,data/skill_battle.json}`、`internal/pipeline/pvp.go`、`internal/pipeline/combo_badge_test.go`、`web/src/pages/pvp/Pvp.jsx`。
+
 ## 2026-10-16 PVP 对战/观战 与 陨星识别
 
 ### PVP 对战界面（internal/pipeline/pvp.go + web/src/pages/pvp/Pvp.jsx + web/src/styles/pvp.css）

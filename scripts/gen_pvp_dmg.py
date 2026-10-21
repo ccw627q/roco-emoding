@@ -7,6 +7,7 @@
 #     a/m:攻击方物攻/魔攻提升万分比  pu/mu:防守方物防/魔防提升万分比(攻防等级分母)
 #     pd/md:防守方物防/魔防降低万分比(攻防等级分子)  pp:本次技能威力万分比(有效威力层)
 #     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)  n:buff 中文名
+#     ep/ea:限定系别的技能威力%/固定加威力(元素id→万分比/固定值,按层数累计)
 # 语义来自 BUFFBASE_CONF.buffbase_order:
 #   1 属性等级提升(param[0] 属性码 29物攻/30魔攻/31物防/32魔防/33物攻降/34魔攻降/35物防降/36魔防降,param[2] 万分比)
 #   21 本次技能威力%(param[3])  23 威力(param[4]=1 百分比 > 万分比,=2 固定值 > param[5])
@@ -48,6 +49,18 @@ def main():
             if e.get("id") and p0:
                 eff_hits[e.get("id")] = p0[0]
     skills = {}
+    # 魔能爆:damage_rule=36 + energy_rule=1,dam_para[1..11] 是 0~10 能量的威力
+    # (450000/10000=45 … 2100000/10000=210)。PVE/PVP 两版数值不同(PVP 为 5% 缩放),
+    # 取威力最高的一版,避免误用 PVP 缩放值;战斗里按当前能量查表。
+    mana_tables = {}
+    for e in rows("SKILL_CONF.json").values():
+        if e.get("damage_rule") != 36 or e.get("energy_rule") != 1:
+            continue
+        nm = (e.get("name") or "").strip()
+        dp = e.get("dam_para") or []
+        vals = [round(v / 10000) for v in dp[1:12]]
+        if nm and len(vals) == 11 and (nm not in mana_tables or vals[0] > mana_tables[nm][0]):
+            mana_tables[nm] = vals
     for e in rows("SKILL_CONF.json").values():
         sid = e.get("id")
         dp = e.get("dam_para") or []
@@ -58,6 +71,9 @@ def main():
             "d": e.get("damage_type", 0),
             "t": e.get("skill_dam_type", 0),
         }
+        nm = (e.get("name") or "").strip()
+        if nm in mana_tables:
+            rec["ep"] = mana_tables[nm]
         if rec["p"] > 0:
             for sr in (e.get("skill_result") or []):
                 h = eff_hits.get(sr.get("effect_id"))
@@ -128,6 +144,18 @@ def main():
     dump("petbase_battle.json", pb)
 
     # 4) buff 效果表:BUFF_CONF id -> 各乘区贡献(战场上战斗消息下发的 buff_id 即 BUFF_CONF id)
+    # 特性判定:名字出现在 SKILL_CONF type=2(被动/特性技能)里,且不同时是主动技能名。
+    # 例:爆燃/图书守卫者/淬炼火/悲悯/旧玩具 → 特性;物攻等级提升/减速印记 → 普通状态。
+    feature_names, active_names = set(), set()
+    for s in rows("SKILL_CONF.json").values():
+        nm = (s.get("name") or "").strip()
+        if not nm:
+            continue
+        if s.get("type") == 2:
+            feature_names.add(nm)
+        elif s.get("type") == 1:
+            active_names.add(nm)
+    feature_names -= active_names
     bbmap = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
     buffs = {}
     for e in rows("BUFF_CONF.json").values():
@@ -153,12 +181,20 @@ def main():
                     eff[key] = eff.get(key, 0) + val(2)
             elif order == 21:  # 本次技能威力%
                 eff["pp"] = eff.get("pp", 0) + val(3)
-            elif order == 23:  # 威力:mode1 百分比 / mode2 固定值
-                mode, v = val(4), val(5)
+            elif order == 23:  # 威力:mode1 百分比 / mode2 固定值;param[0]=限定系别(0=全部)
+                elem, mode, v = val(0), val(4), val(5)
                 if mode == 1:
-                    eff["pp"] = eff.get("pp", 0) + v
+                    if elem:
+                        ep = eff.setdefault("ep", {})
+                        ep[str(elem)] = ep.get(str(elem), 0) + v
+                    else:
+                        eff["pp"] = eff.get("pp", 0) + v
                 elif mode == 2:
-                    eff["pf"] = eff.get("pf", 0) + v
+                    if elem:
+                        ea = eff.setdefault("ea", {})
+                        ea[str(elem)] = ea.get(str(elem), 0) + v
+                    else:
+                        eff["pf"] = eff.get("pf", 0) + v
             elif order == 11:  # 受到的伤害降低
                 v = val(4)
                 if v < 0:
@@ -179,7 +215,12 @@ def main():
         if eff:
             nm = (e.get("name") or "").strip()
             if nm:
-                eff["n"] = nm  # buff 中文名(PVP 界面力增/魔增徽章用)
+                eff["n"] = nm  # buff 中文名(PVP 界面徽章用)
+                if nm in feature_names:
+                    eff["t"] = True  # 特性/被动技能 buff:前端单独展示,不再拆成力增/魔增
+            desc = re.sub(r"<[^>]+>", "", e.get("desc") or "").strip()
+            if desc:
+                eff["d"] = desc
             buffs[str(bid)] = eff
     dump("buff_battle.json", buffs)
 

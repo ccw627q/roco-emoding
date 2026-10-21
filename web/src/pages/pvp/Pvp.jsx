@@ -35,11 +35,26 @@ function SkillTip({ tip }) {
       <div className="pvp-skill-tip-name">{tip.name}</div>
       {tip.desc ? <div className="pvp-skill-tip-desc">{tip.desc}</div>
         : <div className="pvp-skill-tip-desc muted">暂无技能描述</div>}
+      {tip.energy != null && (
+        <div className="pvp-skill-tip-desc">当前能量 {tip.energy}</div>
+      )}
+      {tip.dmg > 0 && (
+        <div className="pvp-skill-tip-desc">
+          公式预估：{tip.hits > 1
+            ? `${tip.hits} 段 × 每段≈${Math.max(1, Math.round(tip.dmg / tip.hits))}，总伤害≈${tip.dmg}`
+            : `伤害≈${tip.dmg}`}
+          （按防御/属性计算的血量伤害）
+        </div>
+      )}
+      {tip.srv > 0 && (
+        <div className="pvp-skill-tip-desc">服务器数值 {tip.srv}（damage_param，非实际扣血）</div>
+      )}
     </div>
   )
 }
 
-// 属性 buff 徽章:后端 buffs=[{n:buff名,k:通道+方向(p物攻/m魔攻/d物防/f魔防/s速度,+增/-减),s:层数}]。
+// 属性 buff 徽章:后端 buffs=[{n:buff名,k:通道+方向(p物攻/m魔攻/d物防/f魔防/s速度/c连击/e威力/t特性),s:层数,v?连击每层修正,d?描述,l?威力标签}]。
+// 特性(被动技能)单独一行,直接显示特性名;普通 buff 仍用通道标签(力增/魔增…);威力类显示如「光系威力+50%」。
 const BUFF_LABEL = {
   'p+': '力增', 'p-': '力减',
   'm+': '魔增', 'm-': '魔减',
@@ -47,16 +62,43 @@ const BUFF_LABEL = {
   'f+': '魔防增', 'f-': '魔防减',
   's+': '速度增', 's-': '速度减',
 }
+function buffLabel(b) {
+  if (b.k === 'e') return b.l || b.n
+  if (b.k === 'c+' || b.k === 'c-') return `连击${b.v > 0 ? '+' : ''}${b.v}`
+  return BUFF_LABEL[b.k] || b.n
+}
+function buffTitle(b) {
+  const base = b.n + (b.s > 1 ? ` ×${b.s}` : '')
+  if (b.k === 't') return `特性 · ${base}${b.d ? ' · ' + b.d : ''}`
+  if (b.k === 'c+' || b.k === 'c-') return base + ' · 连击次数修正已计入伤害预估'
+  return b.d ? `${base} · ${b.d}` : base
+}
+function BuffBadge({ b }) {
+  const kind = b.k === 't' ? 'trait' : (b.k === 'e' || b.k.endsWith('+') ? 'up' : 'dn')
+  return (
+    <span className={'pvp-buff ' + kind} title={buffTitle(b)}>
+      {b.k === 't' ? b.n : buffLabel(b)}{!(b.k === 'e' && b.l) && b.s > 1 ? `×${b.s}` : ''}
+    </span>
+  )
+}
 function BuffBadges({ buffs }) {
   if (!buffs || !buffs.length) return null
+  const traits = buffs.filter((b) => b.k === 't')
+  const rest = buffs.filter((b) => b.k !== 't')
   return (
     <div className="pvp-buffs">
-      {buffs.map((b, i) => (
-        <span key={i} className={'pvp-buff ' + (b.k.endsWith('+') ? 'up' : 'dn')}
-          title={b.n + (b.s > 1 ? ` ×${b.s}` : '')}>
-          {BUFF_LABEL[b.k] || b.n}{b.s > 1 ? `×${b.s}` : ''}
-        </span>
-      ))}
+      {traits.length > 0 && (
+        <div className="pvp-buff-group">
+          <span className="pvp-buff-group-label">特性</span>
+          {traits.map((b, i) => <BuffBadge key={i} b={b} />)}
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div className="pvp-buff-group">
+          {traits.length > 0 && <span className="pvp-buff-group-label">状态</span>}
+          {rest.map((b, i) => <BuffBadge key={i} b={b} />)}
+        </div>
+      )}
     </div>
   )
 }
@@ -87,10 +129,14 @@ function PetCard({ pet, onTip, onTipHide }) {
                   onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
               : <div className="pvp-skill-icon pvp-skill-none"
                   onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
-            {s.dmg > 0 && (
-              <span className={'pvp-skill-dmg' + (s.kill ? ' kill' : '')}
-                title={s.kill ? '预估伤害可达对方当前血量,能直接斩杀' : '按官方战斗公式预估的单次伤害'}>
-                {s.kill ? '斩杀' : '~' + s.dmg}
+            {(s.dmg > 0 || s.srv > 0) && (
+              <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
+                title={s.dmg > 0
+                  ? `公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}`
+                  : `服务器数值 ${s.srv}（damage_param，非实际扣血）`}>
+                {s.dmg > 0
+                  ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`))
+                  : `伤${s.srv}`}
               </span>
             )}
           </div>

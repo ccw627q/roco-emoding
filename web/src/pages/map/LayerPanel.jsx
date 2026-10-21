@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { imgURL } from '../../components/icons'
 import { WILD_LAYERS, MEDALS } from './useWildPets'
 import { METEOR_LAYERS } from './useMeteors'
@@ -9,11 +9,19 @@ import { METEOR_LAYERS } from './useMeteors'
 // 「野生宠物」一段拆成两截:基本层(全部野生 / 异色/炫彩 / 污染 / 稀有提醒) +
 // 「奖牌筛选」一段(4 个分数阈值筛选器,各自独立勾选 + 拖动条)。奖牌走 MEDALS 数据模型,
 // 在前端按 p.voice / p.weightPct 现算而非后端预判——加减奖牌不用改协议。
+// 「隐藏精灵」按种类名多选(当前场景出现的 + 已隐藏但不在视野的),勾选后不画到地图上。
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
 export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onClose }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
+  const [speciesOpen, setSpeciesOpen] = useState(false)
+  const [speciesQ, setSpeciesQ] = useState('')
+  const hiddenCount = wilds.hidden.size
+  const q = speciesQ.trim().toLowerCase()
+  const speciesList = q
+    ? wilds.species.filter((s) => s.n.toLowerCase().includes(q) || s.k.toLowerCase().includes(q))
+    : wilds.species
   return (
     <>
       <div className={'filters-backdrop' + (collapsed ? '' : ' show')} onClick={onClose} />
@@ -75,6 +83,50 @@ export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onC
               </div>
             )
           })}
+        </div>
+        <div className="filter-group">
+          <div className="medal-group-head">
+            <label>隐藏精灵</label>
+            {hiddenCount > 0 && (
+              <button className="filter-reset-btn" onClick={wilds.clearHidden}
+                title="恢复显示所有精灵">清空</button>
+            )}
+          </div>
+          <button className={'type-trigger map-species-trigger' + (hiddenCount ? ' has-hidden' : '')}
+            onClick={() => setSpeciesOpen((o) => !o)} type="button"
+            title="勾选后该种类不再显示在地图上">
+            <span>{hiddenCount ? `已隐藏 ${hiddenCount} 种` : '选择要隐藏的精灵'}</span>
+            <span className="type-trigger-arrow">{speciesOpen ? '▲' : '▼'}</span>
+          </button>
+          {speciesOpen && (
+            <div className="type-popup map-species-popup">
+              <input className="input map-species-search" placeholder="搜索精灵名称"
+                value={speciesQ} onChange={(e) => setSpeciesQ(e.target.value)} aria-label="搜索精灵名称" />
+              <div className="map-species-list">
+                {wilds.species.length === 0 && <span className="muted map-species-empty">当前场景没有野生精灵</span>}
+                {wilds.species.length > 0 && speciesList.length === 0 &&
+                  <span className="muted map-species-empty">没有匹配的精灵</span>}
+                {speciesList.map((s) => {
+                  const off = wilds.hidden.has(s.k)
+                  return (
+                    <button className={'map-species-row' + (off ? ' on' : '')} key={s.k}
+                      type="button" onClick={() => wilds.toggleHidden(s.k)}
+                      title={off ? '已隐藏,点击恢复显示' : '点击隐藏该精灵'}
+                      aria-pressed={off}>
+                      <span className="medal-check-box">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                      {s.img && <img src={imgURL(s.img)} alt="" draggable={false} />}
+                      <span className="map-layer-name">{s.n}</span>
+                      <span className="muted">{s.num}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
         <div className="filter-group">
           <div className="medal-group-head">

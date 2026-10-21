@@ -9,7 +9,8 @@ import { getWildPets, subscribe } from '../../api'
 // 类别细分:
 //   - WILD_LAYERS 按后端 kinds 命中(异色/炫彩 / 污染 / 全部野生),用 kind 匹配;
 //   - MEDALS 按 p.voice / p.weightPct 现算(全网奖牌区分 gte/lte 与字段),奖牌加减
-//     不用改后端协议。
+//     不用改后端协议;
+//   - 隐藏精灵按种类名多选(LS_HIDDEN),被隐藏的种类不画、不计数、不发提醒。
 //
 // 存储键带版本号:图层键在这一版整体改过(glass/colorful/shiny/nightmare →
 // mutation/pollution/voice),沿用旧键会让浏览器里存着旧选择的人一个图层都不开,
@@ -18,6 +19,7 @@ const LS_LAYERS = 'map.wildLayers.v3'
 const LS_MEDALS = 'map.wildMedals.v7'
 const LS_MEDAL_MODE = 'map.wildMedalMode.v1' // 'and' | 'or'
 const LS_NOTIFY = 'map.wildNotify.v1'
+const LS_HIDDEN = 'map.wildHidden.v1' // 按种类名隐藏,跨场景生效
 
 const loadLayers = () => {
   try {
@@ -26,6 +28,17 @@ const loadLayers = () => {
   } catch { return null }
 }
 const defaultLayers = () => WILD_LAYERS.filter((l) => l.on).map((l) => l.k)
+
+// 隐藏精灵按种类名归类:同名形态一起隐藏,侧栏里也按名字展示。
+// 名字缺失(名称表未收录)时退回 cfgId,避免所有未知宠物挤成一个「全部隐藏」。
+const speciesKey = (p) => p.n || (p.cfgId ? '#' + p.cfgId : '未知精灵')
+
+const loadHidden = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_HIDDEN))
+    return new Set(Array.isArray(v) ? v.filter((s) => typeof s === 'string' && s) : [])
+  } catch { return new Set() }
+}
 
 // 基本图层(后端 kinds 匹配)。按稀有度从高到低排。
 // `color` 同时用作侧栏色点与地图标记描边(见 wildRing)。
@@ -142,6 +155,7 @@ export function useWildPets(account) {
   const [medalStates, setMedalStates] = useState(loadMedalStates)
   const [medalMode, setMedalMode] = useState(() => localStorage.getItem(LS_MEDAL_MODE) || 'and')
   const [notify, setNotify] = useState(() => localStorage.getItem(LS_NOTIFY) === '1')
+  const [hidden, setHidden] = useState(loadHidden)
   // 动态过渡时长:跟踪 NPC 位置包的实际间隔(EMA),过渡时长 = 间隔 × 0.6(匀速滑动,
   // 刚好到点时下一包来了 → 视觉上连续移动)。初始 0.3s,范围 [0.1, 1.0]。
   const [transitionDur, setTransitionDur] = useState(0.3)
@@ -156,8 +170,10 @@ export function useWildPets(account) {
   // 用 ref 透传给 SSE 回调,免得 medalStates / notify 变化触发 subscribe 重连(SSE 重连间隙会丢包)。
   const notifyRef = useRef(notify)
   const medalStatesRef = useRef(medalStates)
+  const hiddenRef = useRef(hidden)
   useEffect(() => { notifyRef.current = notify }, [notify])
   useEffect(() => { medalStatesRef.current = medalStates }, [medalStates])
+  useEffect(() => { hiddenRef.current = hidden }, [hidden])
 
   useEffect(() => {
     let alive = true
@@ -222,7 +238,7 @@ export function useWildPets(account) {
           firstBatch.current = false
           seen.current = new Set(list.map((p) => p.id))
         } else {
-          const fresh = list.filter((p) => !seen.current.has(p.id) && isRarePet(p, medalStatesRef.current))
+          const fresh = list.filter((p) => !seen.current.has(p.id) && !hiddenRef.current.has(speciesKey(p)) && isRarePet(p, medalStatesRef.current))
           seen.current = new Set(list.map((p) => p.id))
           for (const p of fresh.slice(0, 5)) {
             const tag = `${p.id}-${Date.now()}`
@@ -249,6 +265,19 @@ export function useWildPets(account) {
       localStorage.setItem(LS_LAYERS, JSON.stringify([...next]))
       return next
     })
+  }
+
+  const toggleHidden = (k) => {
+    setHidden((prev) => {
+      const next = new Set(prev)
+      next.has(k) ? next.delete(k) : next.add(k)
+      localStorage.setItem(LS_HIDDEN, JSON.stringify([...next]))
+      return next
+    })
+  }
+  const clearHidden = () => {
+    setHidden(new Set())
+    localStorage.removeItem(LS_HIDDEN)
   }
 
   const toggleMedal = (k) => {
@@ -330,6 +359,30 @@ export function useWildPets(account) {
     return true
   }
   const anyMedalEnabled = MEDALS.some((md) => medalStates[md.k].enabled)
+  // 手动隐藏的种类直接从底图上剔除;计数与提醒也按剔除后的列表算,
+  // 否则侧栏显示的数量和图上标记对不上。
+  const visiblePets = useMemo(
+    () => hidden.size ? pets.filter((p) => !hidden.has(speciesKey(p))) : pets,
+    [pets, hidden],
+  )
+  // 侧栏候选 = 当前视野内的种类 + 已隐藏但暂时不在视野内的种类(否则没法取消勾选)。
+  const species = useMemo(() => {
+    const m = new Map()
+    for (const p of pets) {
+      const k = speciesKey(p)
+      let it = m.get(k)
+      if (!it) {
+        it = { k, n: k, img: p.img || '', num: 0 }
+        m.set(k, it)
+      }
+      it.num++
+      if (!it.img && p.img) it.img = p.img
+    }
+    for (const k of hidden) {
+      if (!m.has(k)) m.set(k, { k, n: k, img: '', num: 0 })
+    }
+    return [...m.values()].sort((a, b) => b.num - a.num || a.n.localeCompare(b.n, 'zh'))
+  }, [pets, hidden])
   // 异色/炫彩/污染走「图层开着就显示」,不受奖牌筛选约束——它们够稀有,
   // 奖牌筛的是普通野生的体重/嗓音极值,不该把异色炫彩也滤掉。
   // marks 缓存:位置更新时只重建移动了的宠物 mark 对象,未移动的复用旧引用,
@@ -342,8 +395,8 @@ export function useWildPets(account) {
       return ks.includes('shiny') || ks.includes('colorful') || ks.includes('pollution')
     }
     const filtered = anyMedalEnabled
-      ? pets.filter((p) => isRareKind(p) ? inAnyLayer(p) : matchMedals(p))
-      : pets.filter((p) => inAnyLayer(p))
+      ? visiblePets.filter((p) => isRareKind(p) ? inAnyLayer(p) : matchMedals(p))
+      : visiblePets.filter((p) => inAnyLayer(p))
     const prev = new Map(marksCacheRef.current.map((m) => [m.id, m]))
     const next = filtered.map((p) => {
       const pm = prev.get(p.id)
@@ -360,20 +413,20 @@ export function useWildPets(account) {
     })
     marksCacheRef.current = next
     return next
-  }, [pets, on, anyMedalEnabled, medalStates, medalMode, medalSig])
+  }, [visiblePets, on, anyMedalEnabled, medalStates, medalMode, medalSig])
 
   // 图层行上的计数与地图上画出的标记一一对应:灰点(已离开视野的最后所见)也画在图上,
   // 故也计入——否则侧栏显示 0 而图上还挂着几个,只会让人以为标记出错了。
   // 另单算其中的灰点数,供侧栏悬浮说明拆开「视野内 / 已离开」。
   const { num, numStale, medalNum, medalNumStale } = useMemo(() => {
-    const count = (l, pick) => pets.filter((p) => {
+    const count = (l, pick) => visiblePets.filter((p) => {
       if (!pick(p)) return false
       if (l.kinds && l.kinds.some((k) => (p.kinds || []).includes(k))) return true
       return false
     }).length
     const num = Object.fromEntries(WILD_LAYERS.map((l) => [l.k, count(l, () => true)]))
     const numStale = Object.fromEntries(WILD_LAYERS.map((l) => [l.k, count(l, (p) => p.stale)]))
-    const medalCount = (k, pick) => pets.filter((p) => {
+    const medalCount = (k, pick) => visiblePets.filter((p) => {
       if (!pick(p)) return false
       const md = medalOf(k)
       if (!md) return false
@@ -384,13 +437,14 @@ export function useWildPets(account) {
     const medalNum = Object.fromEntries(MEDALS.map((md) => [md.k, medalCount(md.k, () => true)]))
     const medalNumStale = Object.fromEntries(MEDALS.map((md) => [md.k, medalCount(md.k, (p) => p.stale)]))
     return { num, numStale, medalNum, medalNumStale }
-  }, [pets, medalStates])
+  }, [visiblePets, medalStates])
 
   return {
     marks, num, numStale, on, toggle,
     medalStates, toggleMedal, setMedalThreshold,
     medalMode, toggleMedalMode,
     medalNum, medalNumStale,
+    species, hidden, toggleHidden, clearHidden,
     notify, setNotifyEnabled,
     transitionDur,
     notifySupported: typeof window !== 'undefined' && 'Notification' in window,

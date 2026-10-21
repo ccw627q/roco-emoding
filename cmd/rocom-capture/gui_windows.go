@@ -30,31 +30,31 @@ var (
 	user32 = syscall.NewLazyDLL("user32.dll")
 	gdi32  = syscall.NewLazyDLL("gdi32.dll")
 
-	pGetModuleHandleW    = kernel32.NewProc("GetModuleHandleW")
-	pPostQuitMessage     = user32.NewProc("PostQuitMessage")
-	pShowWindow          = user32.NewProc("ShowWindow")
+	pGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
+	pPostQuitMessage  = user32.NewProc("PostQuitMessage")
+	pShowWindow       = user32.NewProc("ShowWindow")
 
-	pRegisterClassExW    = user32.NewProc("RegisterClassExW")
-	pCreateWindowExW     = user32.NewProc("CreateWindowExW")
-	pDefWindowProcW     = user32.NewProc("DefWindowProcW")
-	pGetMessageW        = user32.NewProc("GetMessageW")
-	pDispatchMessageW   = user32.NewProc("DispatchMessageW")
-	pTranslateMessage   = user32.NewProc("TranslateMessage")
-	pSendMessageW       = user32.NewProc("SendMessageW")
-	pSetWindowTextW     = user32.NewProc("SetWindowTextW")
-	pGetWindowTextW     = user32.NewProc("GetWindowTextW")
+	pRegisterClassExW     = user32.NewProc("RegisterClassExW")
+	pCreateWindowExW      = user32.NewProc("CreateWindowExW")
+	pDefWindowProcW       = user32.NewProc("DefWindowProcW")
+	pGetMessageW          = user32.NewProc("GetMessageW")
+	pDispatchMessageW     = user32.NewProc("DispatchMessageW")
+	pTranslateMessage     = user32.NewProc("TranslateMessage")
+	pSendMessageW         = user32.NewProc("SendMessageW")
+	pSetWindowTextW       = user32.NewProc("SetWindowTextW")
+	pGetWindowTextW       = user32.NewProc("GetWindowTextW")
 	pGetWindowTextLengthW = user32.NewProc("GetWindowTextLengthW")
-	pEnableWindow        = user32.NewProc("EnableWindow")
-	pMessageBoxW         = user32.NewProc("MessageBoxW")
-	pDestroyWindow       = user32.NewProc("DestroyWindow")
-	pGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
-	pLoadCursorW         = user32.NewProc("LoadCursorW")
-	pLoadImageW          = user32.NewProc("LoadImageW")
-	pMoveWindow          = user32.NewProc("MoveWindow")
-	pPostMessageW        = user32.NewProc("PostMessageW")
+	pEnableWindow         = user32.NewProc("EnableWindow")
+	pMessageBoxW          = user32.NewProc("MessageBoxW")
+	pDestroyWindow        = user32.NewProc("DestroyWindow")
+	pGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
+	pLoadCursorW          = user32.NewProc("LoadCursorW")
+	pLoadImageW           = user32.NewProc("LoadImageW")
+	pMoveWindow           = user32.NewProc("MoveWindow")
+	pPostMessageW         = user32.NewProc("PostMessageW")
 
-	pCreateFontW   = gdi32.NewProc("CreateFontW")
-	pDeleteObject  = gdi32.NewProc("DeleteObject")
+	pCreateFontW  = gdi32.NewProc("CreateFontW")
+	pDeleteObject = gdi32.NewProc("DeleteObject")
 
 	pSetStdHandle = kernel32.NewProc("SetStdHandle")
 )
@@ -66,14 +66,14 @@ const stdErrorHandle = ^uintptr(11)
 
 const (
 	// Window styles
-	WS_OVERLAPPED = 0x00000000
-	WS_CAPTION    = 0x00C00000
-	WS_SYSMENU    = 0x00080000
-	WS_MINIMIZEBOX = 0x00020000
-	WS_VISIBLE    = 0x10000000
-	WS_CHILD      = 0x40000000
-	WS_TABSTOP    = 0x00010000
-	WS_GROUP      = 0x00020000
+	WS_OVERLAPPED    = 0x00000000
+	WS_CAPTION       = 0x00C00000
+	WS_SYSMENU       = 0x00080000
+	WS_MINIMIZEBOX   = 0x00020000
+	WS_VISIBLE       = 0x10000000
+	WS_CHILD         = 0x40000000
+	WS_TABSTOP       = 0x00010000
+	WS_GROUP         = 0x00020000
 	WS_EX_CLIENTEDGE = 0x00000200
 
 	// Class styles
@@ -90,10 +90,11 @@ const (
 	WM_SETTEXT = 0x000C
 	WM_USER    = 0x0400
 
-	WM_APP_STATUS    = WM_USER + 100
+	WM_APP_STATUS     = WM_USER + 100
 	WM_APP_APPLIED    = WM_USER + 101
 	WM_APP_STOPPED    = WM_USER + 102
 	WM_APP_KEY_PARSED = WM_USER + 103
+	WM_APP_AUTOSTART  = WM_USER + 104
 
 	// Notifications
 	BN_CLICKED = 0
@@ -105,7 +106,7 @@ const (
 
 	// Button messages
 	BM_GETCHECK = 0x00F0
-	BST_CHECKED  = 0x0001
+	BST_CHECKED = 0x0001
 
 	// Control styles
 	CBS_DROPDOWNLIST = 0x0003
@@ -120,21 +121,21 @@ const (
 	SM_CYSCREEN = 1
 
 	// Cursors / Icons
-	IDC_ARROW     = 32512
-	IMAGE_ICON    = 1
+	IDC_ARROW      = 32512
+	IMAGE_ICON     = 1
 	LR_DEFAULTSIZE = 0x0040
 
 	// MessageBox
-	MB_OK             = 0x00000000
-	MB_ICONERROR      = 0x00000010
+	MB_OK              = 0x00000000
+	MB_ICONERROR       = 0x00000010
 	MB_ICONINFORMATION = 0x00000040
 
 	// Colors
 	COLOR_BTNFACE = 15
 
 	// Font
-	FW_NORMAL    = 400
-	DEFAULT_CHARSET = 1
+	FW_NORMAL         = 400
+	DEFAULT_CHARSET   = 1
 	CLEARTYPE_QUALITY = 5
 )
 
@@ -203,7 +204,7 @@ var (
 )
 
 type guiState struct {
-	hwnd      uintptr
+	hwnd       uintptr
 	ifaceCombo uintptr
 	statusVal  uintptr
 	keyVal     uintptr
@@ -385,10 +386,10 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 	className := utf16("RoComCaptureGUI")
 	wc := wndclassex{
 		cbSize:        uint32(unsafe.Sizeof(wndclassex{})),
-		style:        CS_HREDRAW | CS_VREDRAW,
-		lpfnWndProc:  syscall.NewCallback(guiWndProc),
-		hInstance:    guiInst,
-		hCursor:      uintptr(loadCursor(IDC_ARROW)),
+		style:         CS_HREDRAW | CS_VREDRAW,
+		lpfnWndProc:   syscall.NewCallback(guiWndProc),
+		hInstance:     guiInst,
+		hCursor:       uintptr(loadCursor(IDC_ARROW)),
 		hbrBackground: COLOR_BTNFACE + 1,
 		lpszClassName: className,
 	}
@@ -416,8 +417,11 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 
 	// Show window
 	pSendMessageW.Call(hwnd, 0x0018, 1, 0) // WM_SHOWWINDOW
-	pShowWindow.Call(hwnd, 1) // SW_SHOWNORMAL
+	pShowWindow.Call(hwnd, 1)              // SW_SHOWNORMAL
 	pSendMessageW.Call(hwnd, 0x0006, 1, 0) // WM_ACTIVATE
+
+	// 窗口显示后自动开始抓包(消息入队,进入消息循环后处理)
+	pPostMessageW.Call(hwnd, uintptr(WM_APP_AUTOSTART), 0, 0)
 
 	// Message loop
 	var m msg
@@ -505,7 +509,7 @@ func createControls(hwnd uintptr) {
 	gs.tlsCheck = createCtl(hwnd, "BUTTON", "启用TLS", BS_AUTOCHECKBOX|WS_TABSTOP, 0, 100, 183, 100, 20, idcTlsCheck)
 	setFont(gs.tlsCheck)
 
-	gs.applyBtn = createCtl(hwnd, "BUTTON", "应用", BS_PUSHBUTTON|WS_TABSTOP, 0, 100, 213, 100, 30, idcApplyBtn)
+	gs.applyBtn = createCtl(hwnd, "BUTTON", "启动", BS_PUSHBUTTON|WS_TABSTOP, 0, 100, 213, 100, 30, idcApplyBtn)
 	setFont(gs.applyBtn)
 
 	gs.webBtn = createCtl(hwnd, "BUTTON", "打开Web界面", BS_PUSHBUTTON|WS_TABSTOP, 0, 220, 213, 120, 30, idcWebBtn)
@@ -615,7 +619,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		statusMu.Unlock()
 		if wParam == 1 {
 			setText(gs.statusVal, "抓包失败")
-			setText(gs.applyBtn, "应用")
+			setText(gs.applyBtn, "启动")
 			enableCtl(gs.applyBtn, true)
 			enableCtl(gs.webBtn, false)
 			enableCtl(gs.ifaceCombo, true)
@@ -636,7 +640,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case WM_APP_STOPPED:
 		setText(gs.statusVal, "已停止")
-		setText(gs.applyBtn, "应用")
+		setText(gs.applyBtn, "启动")
 		enableCtl(gs.applyBtn, true)
 		enableCtl(gs.webBtn, false)
 		enableCtl(gs.ifaceCombo, true)
@@ -648,6 +652,13 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case WM_APP_KEY_PARSED:
 		setText(gs.keyVal, "已解析")
+		return 0
+	case WM_APP_AUTOSTART:
+		// 启动时自动抓包;无可用网卡时 populateNetCards 已提示,这里静默跳过
+		idx := int(sendMsg(gs.ifaceCombo, CB_GETCURSEL, 0, 0))
+		if !gs.running && idx >= 0 && idx < len(gs.devs) {
+			onApply()
+		}
 		return 0
 	}
 	ret, _, _ := pDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)

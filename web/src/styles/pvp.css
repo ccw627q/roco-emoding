@@ -92,6 +92,9 @@
 /* 力增/魔增 buff 徽章(出战卡头部下方;替补行内嵌) */
 .pvp-buffs { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 8px; }
 .pvp-bench-line .pvp-buffs { margin: 0; flex: none; }
+.pvp-buff-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.pvp-buff-group + .pvp-buff-group { padding-left: 7px; border-left: 1px solid var(--line); }
+.pvp-buff-group-label { font-size: 10px; font-weight: 600; letter-spacing: .5px; color: var(--fg-dim); }
 .pvp-buff {
   font-size: 11px;
   font-weight: 600;
@@ -101,6 +104,7 @@
 }
 .pvp-buff.up { color: #7ee787; background: rgba(63, 185, 80, 0.12); border: 1px solid rgba(63, 185, 80, 0.45); }
 .pvp-buff.dn { color: #f8a4a0; background: rgba(248, 81, 73, 0.12); border: 1px solid rgba(248, 81, 73, 0.45); }
+.pvp-buff.trait { color: #e3b341; background: rgba(227, 179, 65, 0.12); border: 1px solid rgba(227, 179, 65, 0.45); }
 
 /* 当前出战精灵卡 */
 .pvp-pet {
@@ -177,6 +181,10 @@
 }
 .pvp-skill-dmg.kill {
   color: #f85149;
+  font-weight: 700;
+}
+.pvp-skill-dmg.srv {
+  color: #e3b341;
   font-weight: 700;
 }
 

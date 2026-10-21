@@ -16,13 +16,15 @@ import (
 
 // SkillBattle 是技能的伤害相关参数。
 type SkillBattle struct {
-	Power   int32 `json:"p"` // 基础威力(dam_para[0])
-	DamType int32 `json:"d"` // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
-	Elem    int32 `json:"t"` // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
-	Hits    int32 `json:"h,omitempty"` // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
+	Power   int32 `json:"p"`            // 基础威力(dam_para[0])
+	DamType int32 `json:"d"`            // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
+	Elem    int32 `json:"t"`            // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	Hits    int32 `json:"h,omitempty"`  // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
 	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N
 	GAdd    int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
 	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
+	// 能量威力表(魔能爆):索引=当前能量 0..10,值=威力;有表时不再用 Power。
+	EnergyPower []int32 `json:"ep,omitempty"`
 }
 
 // PetCombat 是物种的战斗静态信息(系别与六维种族值)。
@@ -39,19 +41,24 @@ type PetCombat struct {
 // BuffEffect 是一条 buff(BUFF_CONF id,战场战斗消息下发的 buff_id 同此)对伤害
 // 公式各乘区的贡献。百分数值均为万分比(1000=10%),可为负。
 type BuffEffect struct {
-	Name   string `json:"n,omitempty"`  // buff 中文名(BUFF_CONF.name,PVP 界面徽章用)
-	AtkU   int32  `json:"a,omitempty"`  // 攻击方物攻提升%(万分比,可为负)
-	MatkU  int32  `json:"m,omitempty"`  // 攻击方魔攻提升%
-	AtkD   int32  `json:"ad,omitempty"` // 攻击方物攻降低%(万分比,攻防等级分母;跌落自用)
+	Name   string `json:"n,omitempty"`   // buff 中文名(BUFF_CONF.name,PVP 界面徽章用)
+	Desc   string `json:"d,omitempty"`   // buff 描述(悬浮提示用)
+	Trait  bool   `json:"t,omitempty"`   // 特性/被动技能 buff(单独展示,不拆成力增/魔增)
+	AtkU   int32  `json:"a,omitempty"`   // 攻击方物攻提升%(万分比,可为负)
+	MatkU  int32  `json:"m,omitempty"`   // 攻击方魔攻提升%
+	AtkD   int32  `json:"ad,omitempty"`  // 攻击方物攻降低%(万分比,攻防等级分母;跌落自用)
 	MatkD  int32  `json:"mad,omitempty"` // 攻击方魔攻降低%(万分比,攻防等级分母)
-	PdefU  int32  `json:"pu,omitempty"` // 防守方物防提升%(攻防等级分母)
-	MdefU  int32  `json:"mu,omitempty"` // 防守方魔防提升%
-	PdefD  int32  `json:"pd,omitempty"` // 防守方物防降低%(攻防等级分子)
-	MdefD  int32  `json:"md,omitempty"` // 防守方魔防降低%
-	SpdU   int32  `json:"su,omitempty"` // 速度提升%(万分比,可为负;仅 PVP 徽章展示用)
-	PowPct int32 `json:"pp,omitempty"` // 本次技能威力%(有效威力层)
-	PowAdd int32 `json:"pf,omitempty"` // 固定加威力(有效威力层)
-	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
+	PdefU  int32  `json:"pu,omitempty"`  // 防守方物防提升%(攻防等级分母)
+	MdefU  int32  `json:"mu,omitempty"`  // 防守方魔防提升%
+	PdefD  int32  `json:"pd,omitempty"`  // 防守方物防降低%(攻防等级分子)
+	MdefD  int32  `json:"md,omitempty"`  // 防守方魔防降低%
+	SpdU   int32  `json:"su,omitempty"`  // 速度提升%(万分比,可为负;仅 PVP 徽章展示用)
+	PowPct int32  `json:"pp,omitempty"`  // 本次技能威力%(有效威力层)
+	PowAdd int32  `json:"pf,omitempty"`  // 固定加威力(有效威力层)
+	// 限定系别的技能威力修正(如放晴「光系技能威力+10%/层」):元素id→万分比/固定值
+	ElemPowPct map[int32]int32 `json:"ep,omitempty"`
+	ElemPowAdd map[int32]int32 `json:"ea,omitempty"`
+	Reduce     int32           `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
 	// 连击段数修正(BUFFBASE order45,攻击方身上生效):
 	ComboAdd int32 `json:"ca,omitempty"` // 连击数+每层(连击/落井下石/超导为负)
 	ComboPct int32 `json:"cp,omitempty"` // 连击数+百分比(暴风眼+100、无差别过滤-50)
