@@ -15,7 +15,7 @@ func TestComboBadgeAndStages(t *testing.T) {
 	buffs := []pvpBuff{{ID: 20450090, Stack: 3}}
 	pet := p.pvpPetBrief(&pvpPet{Buffs: buffs}, nil)
 	t.Logf("badges: %#v", pet["buffs"])
-	stg := p.pvpBuffStages(buffs)
+	stg := p.pvpBuffStages(buffs, true)
 	if stg.comboAdd != -3 {
 		t.Fatalf("comboAdd = %d, want -3", stg.comboAdd)
 	}
@@ -40,7 +40,7 @@ func TestComboBadgeAndStages(t *testing.T) {
 	if len(badges) != 1 || badges[0]["k"] != "t" || badges[0]["n"] != "爆燃" || badges[0]["s"] != int32(21) {
 		t.Fatalf("trait badges = %#v", traitPet["buffs"])
 	}
-	tst := p.pvpBuffStages([]pvpBuff{{ID: 20011522, Stack: 21}})
+	tst := p.pvpBuffStages([]pvpBuff{{ID: 20011522, Stack: 21}}, true)
 	if tst.atkU != 21000 || tst.matkU != 21000 {
 		t.Fatalf("trait stages = %+v", tst)
 	}
@@ -55,7 +55,7 @@ func TestComboBadgeAndStages(t *testing.T) {
 	if len(sunBadges) != 1 || sunBadges[0]["k"] != "e" || sunBadges[0]["l"] != "光系威力+50%" {
 		t.Fatalf("sun badges = %#v", sun["buffs"])
 	}
-	sst := p.pvpBuffStages([]pvpBuff{{ID: 20230900, Stack: 5}})
+	sst := p.pvpBuffStages([]pvpBuff{{ID: 20230900, Stack: 5}}, true)
 	if sst.elemPowPct[6] != 5000 {
 		t.Fatalf("sun stages = %+v", sst)
 	}

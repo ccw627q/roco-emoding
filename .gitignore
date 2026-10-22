@@ -29,6 +29,8 @@ rocom-key.pem
 /tools/
 
 # 外部工具与解包产物(体积过大,不入库)
+/PaksPrev/
+/PaksToday/
 /parsed/
 /RocoTools/
 /CUE4Parse_src/

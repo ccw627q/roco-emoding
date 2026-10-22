@@ -6,6 +6,8 @@
 //	显示威力 = round(有效威力 x 本系1.25 x 克制倍率 x 攻防等级 x 其他威力乘区)
 //	预计伤害 = floor(round(攻击 x 显示威力 x 等级系数) / 防御) x 最终乘区
 //	等级系数 = (等级 x 45 / 100 + 10) / 41;攻防等级 = (1 + 攻↑ + 防↓) / (1 + 防↑ + 攻↓)
+//	先手条件:优先级相同时比速度,顺风/破空/扇风等「若先于敌方攻击」项仅在先手时计入;
+//	双系守方的克制倍率按模拟器规则合成(双克制 3、双抵抗 1/4、一增一减 1)。
 package gamedata
 
 import (
@@ -25,6 +27,36 @@ type SkillBattle struct {
 	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
 	// 能量威力表(魔能爆):索引=当前能量 0..10,值=威力;有表时不再用 Power。
 	EnergyPower []int32 `json:"ep,omitempty"`
+	// 先手条件(skill_priority 5=常规,>5 先制,<5 后制;同优先级比双方当前速度):
+	Priority   int32 `json:"pr,omitempty"` // 技能优先级
+	FirstPower int32 `json:"fp,omitempty"` // 先手时本次技能威力+N%(扇风)
+	FirstHits  int32 `json:"fh,omitempty"` // 先手时连击段数(疾风刺 1→3)
+	// 当前能量相关(按出战宠当前能量,见 pvpEstDamage):
+	EnergyCost     int32 `json:"ec,omitempty"` // 技能能耗(energy_cost[0])
+	ExhaustPower   int32 `json:"xp,omitempty"` // 使用后能量耗尽时固定加威力(触底强击+120)
+	PerEnergyPower int32 `json:"pe,omitempty"` // 每有1点当前能量固定加威力(甜蜜陷阱+10)
+	// 敌方能量相关:
+	EnemyEnergyCmp int32 `json:"ecmp,omitempty"` // 1=<= 2==
+	EnemyEnergyVal int32 `json:"eev,omitempty"`  // 条件阈值
+	CondDamagePct  int32 `json:"cdm,omitempty"`  // 条件最终伤害倍率(百分比,500=5倍)
+	EnemyEnergyPow int32 `json:"epp,omitempty"`  // 敌方每1点能量的技能威力%(万分比,-1000=-10%)
+	// 变威力(闪击/鸣沙陷阱):按属性差每 30 点一档加威力。
+	StatTierStat  int32   `json:"st,omitempty"` // 4=物防 6=速度
+	StatTierPower []int32 `json:"tb,omitempty"` // 差值 1-30/31-60/…/271+ 的加威力表
+	// 按已损失生命分档增减威力(damage_rule 10):每失去 HpStepPct/10000 生命,威力+HpStepPower。
+	// HpTarget:0=自己(彗星/垂死反击/血契) 1=敌方(燃尽)。
+	HpStepPct   int32 `json:"hsp,omitempty"`
+	HpStepPower int32 `json:"hpw,omitempty"`
+	HpTarget    int32 `json:"ht,omitempty"`
+	// 迸发(order93):入场后的首次行动加威力(电弧+40/天旋地转+30/引雷+20)。
+	BurstPower int32 `json:"bp,omitempty"`
+	// 条件加威力(damage_rule 29):ct 0=自己 1/2=敌方;cb=指定 buff;ck=2 减益 26 印记;cpow=加威力。
+	CondTarget int32 `json:"ct,omitempty"`
+	CondBuff   int32 `json:"cb,omitempty"`
+	CondKind   int32 `json:"ck,omitempty"`
+	CondPower  int32 `json:"cpow,omitempty"`
+	// 对混血精灵(非本系血脉等)的最终伤害%(色散 +50)。
+	MixedPct int32 `json:"mp,omitempty"`
 }
 
 // PetCombat 是物种的战斗静态信息(系别与六维种族值)。
@@ -36,6 +68,14 @@ type PetCombat struct {
 	Pd    int32   `json:"pd"` // 物防种族值
 	Sd    int32   `json:"sd"` // 魔防种族值
 	Sp    int32   `json:"sp"`
+	// 能量上限(PETBASE_CONF.max_energy,常规 10);PVP 卡片显示「当前/上限」用。
+	MaxEnergy int32 `json:"em,omitempty"`
+	// 特性固有的先手 buff(顺风/破空等,由 pet_feature 被动技能下发):服务器快照里
+	// 尚未出现时,伤害预估仍按先手条件静态补入。
+	FeatureFirst []int32 `json:"ff,omitempty"`
+	// 特性每次入场下发的自身属性 buff(如音速犬专注力 +10%×10),元素为 [buffID, 层数]:
+	// 服务器快照未带时,入场当回合的伤害预估按此静态补入。
+	FeatureEntry [][2]int32 `json:"fe,omitempty"`
 }
 
 // BuffEffect 是一条 buff(BUFF_CONF id,战场战斗消息下发的 buff_id 同此)对伤害
@@ -52,13 +92,22 @@ type BuffEffect struct {
 	MdefU  int32  `json:"mu,omitempty"`  // 防守方魔防提升%
 	PdefD  int32  `json:"pd,omitempty"`  // 防守方物防降低%(攻防等级分子)
 	MdefD  int32  `json:"md,omitempty"`  // 防守方魔防降低%
-	SpdU   int32  `json:"su,omitempty"`  // 速度提升%(万分比,可为负;仅 PVP 徽章展示用)
+	SpdU   int32  `json:"su,omitempty"`  // 速度提升%(万分比,可为负;仅速度判定/徽章用)
+	SpdAdd int32  `json:"sf,omitempty"`  // 速度固定点数(减速印记 -10/层等;仅速度判定/徽章用)
 	PowPct int32  `json:"pp,omitempty"`  // 本次技能威力%(有效威力层)
 	PowAdd int32  `json:"pf,omitempty"`  // 固定加威力(有效威力层)
 	// 限定系别的技能威力修正(如放晴「光系技能威力+10%/层」):元素id→万分比/固定值
 	ElemPowPct map[int32]int32 `json:"ep,omitempty"`
 	ElemPowAdd map[int32]int32 `json:"ea,omitempty"`
-	Reduce     int32           `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
+	// 迸发(order93,被动授予):入场后的首次行动加威力;be=限定系别(0=全部)。
+	BurstPower int32 `json:"bp,omitempty"`
+	BurstElem  int32 `json:"be,omitempty"`
+	// 状态分类(BUFF_CONF.type):2=减益(萌化/冻结/中毒等) 4=印记/标记。
+	Debuff bool  `json:"db,omitempty"`
+	Mark   bool  `json:"mk,omitempty"`
+	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
+	// 仅先手时生效(顺风/破空/扇风类「若先于敌方攻击」):同优先级需攻击方速度更高。
+	First bool `json:"f,omitempty"`
 	// 连击段数修正(BUFFBASE order45,攻击方身上生效):
 	ComboAdd int32 `json:"ca,omitempty"` // 连击数+每层(连击/落井下石/超导为负)
 	ComboPct int32 `json:"cp,omitempty"` // 连击数+百分比(暴风眼+100、无差别过滤-50)
@@ -193,6 +242,50 @@ func (db *DB) Restrain(atk, def int32) float64 {
 		return r
 	}
 	return 1
+}
+
+// RestrainMulti 攻击系别 atk 打多系防守方的合成倍率,规则与 rocopvp 模拟器一致:
+// 单系取原倍率;双系中一增一减取 1;双系都克制取 3(不是 4);双系都抵抗取 1/4;
+// 其余按乘积(如 2x1=2)。无有效系别按 1。
+func (db *DB) RestrainMulti(atk int32, defs []int32) float64 {
+	vals := make([]float64, 0, len(defs))
+	for _, d := range defs {
+		if d <= 0 {
+			continue
+		}
+		vals = append(vals, db.Restrain(atk, d))
+	}
+	if len(vals) == 0 {
+		return 1
+	}
+	if len(vals) == 1 {
+		return vals[0]
+	}
+	hasUp, hasDown, allUp, allDown := false, false, true, true
+	prod := 1.0
+	for _, v := range vals {
+		switch {
+		case v > 1:
+			hasUp = true
+			allDown = false
+		case v < 1:
+			hasDown = true
+			allUp = false
+		default:
+			allUp, allDown = false, false
+		}
+		prod *= v
+	}
+	switch {
+	case hasUp && hasDown:
+		return 1
+	case allUp:
+		return 3
+	case allDown:
+		return 0.25
+	default:
+		return prod
+	}
 }
 
 // TypeName 系别 id 的中文名(草/火/翼…)。

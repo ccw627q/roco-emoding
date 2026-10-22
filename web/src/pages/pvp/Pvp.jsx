@@ -103,7 +103,23 @@ function BuffBadges({ buffs }) {
   )
 }
 
-// PetCard 当前出战精灵:头部(名字/类型/等级)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
+// 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
+function energyText(pet) {
+  if (!pet?.hasEnergy) return '—'
+  const max = pet.maxEnergy
+  return max > 0 && max <= 20 ? `${pet.energy} / ${max}` : `${pet.energy}`
+}
+
+// 速度:服务器未下发实际速度时显示 speed_min~speed_max 范围。
+function speedText(pet) {
+  if (pet?.spd > 0) return pet.spd
+  return pet?.spdRange || '—'
+}
+function speedTitle(pet) {
+  return pet?.spdRange && !(pet?.spd > 0) ? '实际速度未下发,显示可能范围' : undefined
+}
+
+// PetCard 当前出战精灵:头部(名字/类型/等级/能量)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
 function PetCard({ pet, onTip, onTipHide }) {
   const skills = pet?.skills || []
   return (
@@ -112,14 +128,21 @@ function PetCard({ pet, onTip, onTipHide }) {
         <b className="pvp-pet-name">{pet?.name || '未知'}</b>
         <span className="pvp-pet-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-pet-lv">Lv.{pet?.lv || '?'}</span>
+        <span className="pvp-pet-energy" title="当前能量(魔能爆、触底强击等技能威力与它有关)">
+          能量 <b>{energyText(pet)}</b>
+        </span>
       </div>
       <BuffBadges buffs={pet?.buffs} />
       <div className="pvp-pet-grid">
         <div className="pvp-pet-cell"><span>生命</span>
           <b>{pet?.hp > 0 ? pet.hp : '—'}{pet?.maxHp > 0 ? ` / ${pet.maxHp}` : ''}</b></div>
-        <div className="pvp-pet-cell"><span>速度</span><b>{pet?.spd > 0 ? pet.spd : '—'}</b></div>
+        <div className="pvp-pet-cell"><span>速度</span><b title={speedTitle(pet)}>{speedText(pet)}</b></div>
         <div className="pvp-pet-cell"><span>物攻</span><b>{pet?.patk > 0 ? pet.patk : '—'}</b></div>
         <div className="pvp-pet-cell"><span>魔攻</span><b>{pet?.matk > 0 ? pet.matk : '—'}</b></div>
+      </div>
+      <div className="pvp-pet-defs">
+        <span>物防 <b>{pet?.pdef > 0 ? pet.pdef : '—'}</b></span>
+        <span>魔防 <b>{pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
       </div>
       <div className="pvp-pet-skills">
         {skills.length ? skills.map((s) => (
@@ -160,9 +183,11 @@ function PetBrief({ pet, onTip, onTipHide }) {
       </div>
       <div className="pvp-bench-line pvp-bench-attrs">
         <span>生命 <b>{pet?.hp > 0 ? pet.hp : '—'}{pet?.maxHp > 0 ? ` / ${pet.maxHp}` : ''}</b></span>
-        <span>速 <b>{pet?.spd > 0 ? pet.spd : '—'}</b></span>
+        <span>速 <b title={speedTitle(pet)}>{speedText(pet)}</b></span>
         <span>物 <b>{pet?.patk > 0 ? pet.patk : '—'}</b></span>
         <span>魔 <b>{pet?.matk > 0 ? pet.matk : '—'}</b></span>
+        <span>双防 <b>{pet?.pdef > 0 ? pet.pdef : '—'} / {pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
+        <span>能量 <b>{energyText(pet)}</b></span>
       </div>
       {skills.length > 0 && (
         <div className="pvp-bench-skills">
@@ -177,6 +202,38 @@ function PetBrief({ pet, onTip, onTipHide }) {
   )
 }
 
+// CopyID 玩家 ID 一键复制:优先 Clipboard API,HTTP/局域网非安全上下文回退到 execCommand。
+function CopyID({ uin }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async (e) => {
+    e.stopPropagation()
+    const text = String(uin)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        throw new Error('clipboard unavailable')
+      }
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try { document.execCommand('copy') } finally { document.body.removeChild(ta) }
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1200)
+  }
+  return (
+    <button type="button" className={'pvp-copy-id' + (copied ? ' copied' : '')}
+      title={copied ? `已复制 ID ${uin}` : `复制玩家 ID ${uin}`} onClick={copy}>
+      {copied ? '已复制' : '复制'}
+    </button>
+  )
+}
+
 // TeamPanel 一侧:玩家名 + 当前出战精灵卡片 + 其余精灵(双方都显示,含各自技能)。
 function TeamPanel({ label, team, side, onTip, onTipHide }) {
   const others = team?.others || []
@@ -185,7 +242,12 @@ function TeamPanel({ label, team, side, onTip, onTipHide }) {
       <div className="pvp-team-head">
         <span className="pvp-team-label">{label}</span>
         <span className="pvp-team-player">{team?.name || '—'}</span>
-        {team?.uin ? <span className="pvp-team-uid" title="玩家 ID">ID {team.uin}</span> : null}
+        {team?.uin ? (
+          <span className="pvp-team-uid-wrap">
+            <span className="pvp-team-uid" title="玩家 ID">ID {team.uin}</span>
+            <CopyID uin={team.uin} />
+          </span>
+        ) : null}
         {(team?.items || []).map((it) => (
           <span key={it.id} className={'pvp-team-item' + (it.eq ? ' eq' : '')}
             title={it.name + (it.eq ? '（已装备）' : '（未装备）') + (it.num > 1 ? ` ×${it.num}` : '')}>

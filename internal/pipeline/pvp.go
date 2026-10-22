@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/capture"
+	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/pet"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -50,6 +51,8 @@ type pvpPet struct {
 	Pdef        int32           // battle_attr[4] 物防(伤害预估用)
 	Mdef        int32           // battle_attr[5] 魔防(伤害预估用)
 	Spd         int32           // battle_attr[6] 速度
+	SpdMin      int32           // battle_common_pet_info.speed_min(实际速度未下发时的可能范围)
+	SpdMax      int32           // battle_common_pet_info.speed_max
 	Energy      int32           // 当前能量(battle_common_pet_info.energy)
 	HasEnergy   bool            // 是否收到 energy 字段
 	Skills      []int32         // 当前 4 个技能 id(skill_round_data type==1)
@@ -114,14 +117,18 @@ type pvpState struct {
 	meActive   int32           // 我方当前出战宠 pet_id
 	foeActive  int32           // 敌方当前出战宠 pet_id
 	hp         map[int32]int32 // pet_id → 最新血量(pet_sync_info.hp_result)
-	entries    map[int32]int32 // 我方 pet_id → 入场次数(威力增长类技能预估)
+	entries    map[int32]int32 // 双方 pet_id → 入场次数(落雷等威力增长类技能预估)
+	entryRound map[int32]int32 // 双方 pet_id → 最近一次入场所属回合(专注力等「入场首回合」特性)
 	casts      map[int32]int32 // 我方 skill_id → 已使用次数(威力增长类技能预估)
 	elemCasts  map[int32]int32 // 我方 系别id → 该系技能已使用次数(其他系触发类)
-	kills      int32           // 我方击败敌方宠次数(翻倍类预估)
-	lastFoeDn  bool            // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
-	lastMeAct  int32           // 上一次我方出战宠:变化即视为新入场一次
-	meDown     bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
-	foeDown    bool            // 敌方同上
+	// 迸发(order93):入场后的首次行动有效;active 变化标记,非被动技能施法后清除。
+	burstPending map[int32]bool
+	lastFoeAct   int32 // 上一次敌方出战宠:变化即视为新入场一次
+	kills        int32 // 我方击败敌方宠次数(翻倍类预估)
+	lastFoeDn    bool  // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
+	lastMeAct    int32 // 上一次我方出战宠:变化即视为新入场一次
+	meDown       bool  // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
+	foeDown      bool  // 敌方同上
 }
 
 // reset 清空观测态并按对局标识重置(battleID=0 表示对局未知或已退出)。
@@ -133,9 +140,11 @@ func (st *pvpState) reset(battleID int32) {
 	st.meActive, st.foeActive = 0, 0
 	st.hp = map[int32]int32{}
 	st.entries = map[int32]int32{}
+	st.entryRound = map[int32]int32{}
 	st.casts = map[int32]int32{}
 	st.elemCasts = map[int32]int32{}
-	st.kills, st.lastFoeDn, st.lastMeAct = 0, false, 0
+	st.burstPending = map[int32]bool{}
+	st.kills, st.lastFoeDn, st.lastMeAct, st.lastFoeAct = 0, false, 0, 0
 	st.meDown, st.foeDown = false, false
 }
 
@@ -146,6 +155,7 @@ func (st *pvpState) swapSides() {
 	st.meActive, st.foeActive = st.foeActive, st.meActive
 	st.meDown, st.foeDown = st.foeDown, st.meDown
 	st.lastMeAct = st.meActive // 对调不算入场,避免入场数虚增
+	st.lastFoeAct = st.foeActive
 }
 
 // pvpSwitchView 判断同一场对局内是否换了「我方」观测对象:player_team 的玩家 uin 与
@@ -297,6 +307,10 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	// 技能数据一律以服务器下发的 skill_round_data 为准。
 	for _, c := range collectPvpSkillCasts(pd) {
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		// 迸发只给入场后的首次行动;被动触发不算行动,不消耗。
+		if !c.passive && st.burstPending != nil {
+			st.burstPending[c.caster] = false
+		}
 	}
 	p.pushPvp(st, m.Time, acc, "battle")
 }
@@ -572,6 +586,9 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 	for _, c := range collectPvpSkillCasts(pd) {
 		meteorLogLine("PVP CAST caster=%d uin=%d target=%d skill=%d", c.caster, c.uin, c.target, c.skillID)
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		if !c.passive && st.burstPending != nil {
+			st.burstPending[c.caster] = false // 首次行动已用掉,后续技能不再有迸发
+		}
 		// 我方施法计数(「每次使用后威力+N」类预估用;0x131a 的回放不重复计)。
 		if c.skillID != 0 && c.caster == st.meActive {
 			st.casts[c.skillID]++
@@ -725,6 +742,14 @@ func pvpPetFromLeaves(ls []leaf) pvpPet {
 		case "level":
 			if u.Lv == 0 {
 				u.Lv = l.ival
+			}
+		case "speed_min":
+			if u.SpdMin == 0 {
+				u.SpdMin = l.ival
+			}
+		case "speed_max":
+			if u.SpdMax == 0 {
+				u.SpdMax = l.ival
 			}
 		case "energy":
 			if !u.HasEnergy {
@@ -928,8 +953,20 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 				if u.Matk != 0 {
 					d.Matk = u.Matk
 				}
+				if u.Pdef != 0 {
+					d.Pdef = u.Pdef
+				}
+				if u.Mdef != 0 {
+					d.Mdef = u.Mdef
+				}
 				if u.Spd != 0 {
 					d.Spd = u.Spd
+				}
+				if u.SpdMin != 0 {
+					d.SpdMin = u.SpdMin
+				}
+				if u.SpdMax != 0 {
+					d.SpdMax = u.SpdMax
 				}
 				if u.HasEnergy {
 					d.Energy, d.HasEnergy = u.Energy, true
@@ -1025,13 +1062,14 @@ type pvpSkillCast struct {
 	uin     int32 // battle_skill_cast.caster_uin,施法者归属玩家 uin(实测服务器恒发 0,不可靠)
 	target  int32 // battle_skill_cast.target_id,被攻击宠 pet_id(未知 caster 归队的反推依据)
 	skillID int32
+	passive bool // type=SPT_PASSIVE(2):被动触发,不消耗迸发的“首次行动”
 }
 
 // collectPvpSkillCasts 提取 perform_cmd.perform_info.skill_cast 的施法记录。
 func collectPvpSkillCasts(m protoreflect.Message) []pvpSkillCast {
 	var out []pvpSkillCast
 	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
-		var caster, uin, target, skill int32
+		var caster, uin, target, skill, kind int32
 		for _, l := range collectLeaves(msg, 0) {
 			switch l.name {
 			case "caster_id":
@@ -1044,10 +1082,14 @@ func collectPvpSkillCasts(m protoreflect.Message) []pvpSkillCast {
 				if skill == 0 {
 					skill = l.ival
 				}
+			case "type":
+				if kind == 0 {
+					kind = l.ival
+				}
 			}
 		}
 		if caster != 0 && skill != 0 {
-			out = append(out, pvpSkillCast{caster: caster, uin: uin, target: target, skillID: skill})
+			out = append(out, pvpSkillCast{caster: caster, uin: uin, target: target, skillID: skill, passive: kind == 2})
 		}
 		return true
 	}, "skill_cast")
@@ -1120,23 +1162,41 @@ func collectPvpHpSync(m protoreflect.Message) []pvpHpSync {
 }
 
 // pushPvp 广播一条 PVP 实时状态(每侧仅输出当前出战宠)。
-// 我方技能附带对敌方当前出战宠的预估伤害(公式见 gamedata/dmgcalc.go 头注)。
+// 双方技能都附带对对方当前出战宠的预估伤害(公式见 gamedata/dmgcalc.go 头注)。
 func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 	st.meActive = pickPvpActive(st.me, st.meActive)
 	st.foeActive = pickPvpActive(st.foe, st.foeActive)
+	if st.burstPending == nil {
+		st.burstPending = map[int32]bool{}
+	}
+	if st.entryRound == nil {
+		st.entryRound = map[int32]int32{}
+	}
 	// 我方出战宠变化即记一次入场(落雷类「每次入场威力+N」预估用;首次出战计第 1 次)。
 	if st.meActive != 0 && st.meActive != st.lastMeAct {
 		st.entries[st.meActive]++
+		st.entryRound[st.meActive] = st.round
 		st.lastMeAct = st.meActive
+		st.burstPending[st.meActive] = true // 新入场:迸发待首次行动触发
+	}
+	if st.foeActive != 0 && st.foeActive != st.lastFoeAct {
+		st.entries[st.foeActive]++ // 双方都记入场次数:观战换视角后落雷等增长技能才接得上
+		st.entryRound[st.foeActive] = st.round
+		st.lastFoeAct = st.foeActive
+		st.burstPending[st.foeActive] = true
 	}
 	// 敌方出战宠由存活转为阵亡即记一次击败(阳火增辉类「每次击败翻倍」预估用)。
 	if st.foeDown && !st.lastFoeDn {
 		st.kills++
 	}
 	st.lastFoeDn = st.foeDown
-	var tgt *pvpDmgTarget
+	// 双方都预估:观战换视角后另一侧的攻击/双防补齐,两边都能算出真实伤害。
+	var meTgt, foeTgt *pvpDmgTarget
 	if u := findPvpPet(st.foe, st.foeActive); u != nil {
-		tgt = p.pvpDmgTarget(u, st.hp[u.PetID])
+		meTgt = p.pvpDmgTarget(u, st.hp[u.PetID])
+	}
+	if u := findPvpPet(st.me, st.meActive); u != nil {
+		foeTgt = p.pvpDmgTarget(u, st.hp[u.PetID])
 	}
 	p.srv.Hub().Broadcast("pvp", acc, map[string]any{
 		"ts":    t.Unix(),
@@ -1145,17 +1205,26 @@ func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 		"round": st.round,
 		"mode":  st.mode,
 		"bid":   st.battleID, // 对局标识:前端据此判断是否新的一场
-		"me":    p.pvpTeamPayload(st, st.me, st.hp, st.meActive, tgt),
-		"foe":   p.pvpTeamPayload(st, st.foe, st.hp, st.foeActive, nil),
+		"me":    p.pvpTeamPayload(st, st.me, st.hp, st.meActive, meTgt),
+		"foe":   p.pvpTeamPayload(st, st.foe, st.hp, st.foeActive, foeTgt),
 	})
 }
 
 // pvpDmgTarget 是伤害预估的防守方输入(含 buff 折算出的攻防等级与减伤乘区)。
 type pvpDmgTarget struct {
-	types []int32 // 防守方系别(可双系)
-	pdef  int32   // 物防(battle_attr 优先;敌方不下发时按种族值估)
-	mdef  int32   // 魔防
-	curHp int32   // 当前血量(判斩杀)
+	types     []int32 // 防守方系别(可双系)
+	pdef      int32   // 物防(battle_attr 优先;敌方不下发时按种族值估)
+	mdef      int32   // 魔防
+	spd       int32   // 当前速度(先手条件判定用;0=未知)
+	energy    int32   // 当前能量(敌方能量条件技能用)
+	hasEnergy bool    // 能量是否已下发(未知时不套用敌方能量条件)
+	// 冰钻(20340060)是服务器放在敌方身上的“对方技能总能耗”层数标记;
+	// 布鲁斯的冰钻特性(20630190/28910052)按这些层数给自己攻击加威力。
+	iceDrill int32
+	curHp    int32     // 当前血量(判斩杀)
+	maxHp    int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
+	buffs    []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
+	mixed    bool      // 防守方是否混血精灵(色散+50%)
 	// 防守方 buff 折算(万分比,攻防等级分子/分母与最终乘区):
 	pdefUp int32 // 物防提升(分母)
 	mdefUp int32 // 魔防提升(分母)
@@ -1165,7 +1234,8 @@ type pvpDmgTarget struct {
 }
 
 // pvpBuffStages 把一只宠的 buff 列表折算成伤害公式各乘区的贡献(万分比)。
-// 属性等级/技能威力百分比按层数叠加(stack);固定加威力不叠加;减伤同类取最大。
+// 属性等级/技能威力百分比/固定加威力按层数叠加;减伤同类取最大。
+// first=false 时跳过「若先于敌方攻击」类 buff(它们是上回合残留,本轮未必生效)。
 type pvpBuffStages struct {
 	atkU, matkU            int32 // 攻击方物攻/魔攻提升
 	atkDn, matkDn          int32 // 攻击方物攻/魔攻降低(跌落等自用 debuff,攻防等级分母)
@@ -1177,14 +1247,20 @@ type pvpBuffStages struct {
 	comboFix               int32           // 攻击方连击数固定值(>0 时优先生效)
 	elemPowPct             map[int32]int32 // 限定系别的技能威力% (元素→万分比,按层)
 	elemPowAdd             map[int32]int32 // 限定系别的固定加威力
+	// 被动授予的迸发威力(order93;入场后的首次行动才生效)
+	burstPower int32
+	burstElem  map[int32]int32 // 元素→加威力(0 元素归入 burstPower)
 }
 
-func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
+func (p *Pipeline) pvpBuffStages(buffs []pvpBuff, first bool) pvpBuffStages {
 	var s pvpBuffStages
 	for _, b := range buffs {
 		e, ok := p.db.BuffEffectOf(b.ID)
 		if !ok {
 			continue
+		}
+		if e.First && !first {
+			continue // 顺风/破空等:未先手时不生效
 		}
 		n := b.Stack
 		if n < 1 {
@@ -1199,7 +1275,7 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
 		s.pdefDn += e.PdefD * n
 		s.mdefDn += e.MdefD * n
 		s.powPct += e.PowPct * n
-		s.powAdd += e.PowAdd
+		s.powAdd += e.PowAdd * n // 固定加威力也按层(羽化加速 +10/层,两层 +20)
 		if e.Reduce > s.reduce {
 			s.reduce = e.Reduce
 		}
@@ -1224,6 +1300,16 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
 				s.elemPowAdd[el] += v * n
 			}
 		}
+		if e.BurstPower != 0 {
+			if e.BurstElem == 0 {
+				s.burstPower += e.BurstPower * n
+			} else {
+				if s.burstElem == nil {
+					s.burstElem = map[int32]int32{}
+				}
+				s.burstElem[e.BurstElem] += e.BurstPower * n
+			}
+		}
 	}
 	return s
 }
@@ -1231,11 +1317,18 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff) pvpBuffStages {
 // pvpDmgTarget 从防守宠构建预估输入。防御为 0 时用种族值公式兜底
 // (面板防 = round(1.1x(种族+3x个体))+10+50,按个体 10、无性格修正估)。
 func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
-	ds := p.pvpBuffStages(u.Buffs)
+	ds := p.pvpBuffStages(u.Buffs, true)
 	t := &pvpDmgTarget{
-		pdef: u.Pdef, mdef: u.Mdef, curHp: curHp,
+		pdef: u.Pdef, mdef: u.Mdef, spd: p.pvpEffectiveSpeed(u), curHp: curHp, maxHp: u.Hp, buffs: u.Buffs,
+		mixed:  p.pvpIsMixedBlood(u),
+		energy: u.Energy, hasEnergy: u.HasEnergy,
 		pdefUp: ds.pdefU, mdefUp: ds.mdefU,
 		pdefDn: ds.pdefDn, mdefDn: ds.mdefDn, reduce: ds.reduce,
+	}
+	for _, b := range u.Buffs {
+		if b.ID == 20340060 { // 敌方身上的冰钻层数=对方技能总能耗
+			t.iceDrill += b.Stack
+		}
 	}
 	pc, ok := p.db.PetCombatOf(u.Base)
 	if ok {
@@ -1255,6 +1348,252 @@ func racePanel(race int32) int32 {
 	return int32(math.Round(1.1*float64(race+30))) + 60
 }
 
+// pvpActsFirst 判断本次出招是否先于敌方行动(skill_priority 5=常规):
+// 高优先级必先、低优先级必后;同优先级比较当前速度,严格更快才算先手。
+// 速度未知时返回 true,保留服务器已下发的先手 buff,避免缺数据时低估伤害。
+func pvpActsFirst(atkSpd, defSpd, priority int32) bool {
+	if priority == 0 {
+		priority = 5
+	}
+	if priority != 5 {
+		return priority > 5
+	}
+	if atkSpd > 0 && defSpd > 0 {
+		return atkSpd > defSpd
+	}
+	return true
+}
+
+// pvpEnergyCond 敌方能量条件:1=<= 2===。
+func pvpEnergyCond(energy, cmp, val int32) bool {
+	switch cmp {
+	case 1:
+		return energy <= val
+	case 2:
+		return energy == val
+	default:
+		return false
+	}
+}
+
+// pvpStatDiff 攻击方与防守方的属性差(4=物防 6=速度);任一未知返回 0。
+// pvpIsMixedBlood 判断是否为混血精灵:有血脉且血脉名不是本系系别名(含首领/污染/奇异等)。
+// 色散等对混血精灵的伤害加成用它。
+func (p *Pipeline) pvpIsMixedBlood(u *pvpPet) bool {
+	if u == nil || u.Blood == 0 {
+		return false
+	}
+	name := p.db.BloodName(uint32(u.Blood))
+	if name == "" || name == "普通" {
+		return false
+	}
+	if pc, ok := p.db.PetCombatOf(u.Base); ok {
+		for _, t := range pc.Types {
+			if p.db.TypeName(t) == name {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// pvpEffectiveSpeed 把面板速度与 buff 折算为实际速度:先加固定点数(sf),再乘百分比(su)。
+// 服务器 battle_attr 下发的是面板速度,速度提升/减速 buff 是分开下发的,先手和闪击要看实际速度。
+func (p *Pipeline) pvpEffectiveSpeed(u *pvpPet) int32 {
+	if u == nil || u.Spd <= 0 {
+		return 0
+	}
+	var add, pct int32
+	for _, b := range u.Buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok {
+			continue
+		}
+		n := b.Stack
+		if n < 1 {
+			n = 1
+		}
+		add += e.SpdAdd * n
+		pct += e.SpdU * n
+	}
+	v := float64(u.Spd+add) * (1 + float64(pct)/10000)
+	if v < 0 {
+		return 0
+	}
+	return int32(math.Round(v))
+}
+
+func (p *Pipeline) pvpStatDiff(u *pvpPet, tgt *pvpDmgTarget, stat int32) int32 {
+	var a, d int32
+	switch stat {
+	case 4:
+		a, d = u.Pdef, tgt.pdef
+	case 6:
+		a, d = p.pvpEffectiveSpeed(u), tgt.spd
+	default:
+		return 0
+	}
+	if a <= 0 || d <= 0 {
+		return 0
+	}
+	return a - d
+}
+
+// pvpStatTierBonus 变威力技能的加威力档:差值 1-30 取第 1 档,31-60 第 2 档,
+// 以此类推,271+ 封顶最后一档;不高于对手不加威力。
+func pvpStatTierBonus(diff int32, table []int32) int32 {
+	if diff <= 0 || len(table) == 0 {
+		return 0
+	}
+	idx := int((diff - 1) / 30)
+	if idx >= len(table) {
+		idx = len(table) - 1
+	}
+	return table[idx]
+}
+
+// pvpHpStepPower 按已损失生命分档增减威力:每失去 stepPct/10000 生命计一档,
+// 每档加 stepPower(彗星 -10/5%、垂死反击 +5/5%、燃尽按敌方、血契 +15/10%)。
+func pvpHpStepPower(cur, max, stepPct, stepPower int32) int32 {
+	if cur <= 0 || max <= 0 || stepPct <= 0 {
+		return 0
+	}
+	if cur > max {
+		cur = max
+	}
+	missing := (max - cur) * 10000 / max
+	return (missing / stepPct) * stepPower
+}
+
+// pvpHasBuffID 判断 buffs 里是否有指定 BUFF_CONF id。
+func pvpHasBuffID(buffs []pvpBuff, id int32) bool {
+	for _, b := range buffs {
+		if b.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// pvpCondHolds 判断 damage_rule 29 的威力条件:cb 指定 buff(同 ID 或同名版本),
+// ck=2 要求任一减益、ck=26 要求任一印记。
+func (p *Pipeline) pvpCondHolds(buffs []pvpBuff, condBuff, condKind int32) bool {
+	if condBuff != 0 {
+		want := ""
+		if e, ok := p.db.BuffEffectOf(condBuff); ok {
+			want = e.Name
+		}
+		for _, b := range buffs {
+			if b.ID == condBuff {
+				return true
+			}
+			if want != "" {
+				if e, ok := p.db.BuffEffectOf(b.ID); ok && e.Name == want {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, b := range buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok {
+			continue
+		}
+		if condKind == 2 && e.Debuff {
+			return true
+		}
+		if condKind == 26 && e.Mark {
+			return true
+		}
+	}
+	return false
+}
+
+// pvpStatBuffEffect 判断 buff 是否为入场特性需要补入的属性/威力乘区;
+// 仅迸发(order93)等不在入场静态补入范围,避免与 burstPending 重复。
+func pvpStatBuffEffect(e gamedata.BuffEffect) bool {
+	return e.AtkU != 0 || e.MatkU != 0 || e.AtkD != 0 || e.MatkD != 0 ||
+		e.PdefU != 0 || e.MdefU != 0 || e.PdefD != 0 || e.MdefD != 0 ||
+		e.SpdU != 0 || e.SpdAdd != 0 || e.PowPct != 0 || e.PowAdd != 0 ||
+		len(e.ElemPowPct) > 0 || len(e.ElemPowAdd) > 0
+}
+
+// pvpHasSameBuff 判断 buffs 里是否已有该 buff:同 ID,或同为同名版本
+// (如专注力 20010014 / 28910081 不同版本)。未收录的 buff 视为已有,不补占位。
+func (p *Pipeline) pvpHasSameBuff(buffs []pvpBuff, id int32) bool {
+	want, ok := p.db.BuffEffectOf(id)
+	if !ok {
+		return true
+	}
+	for _, b := range buffs {
+		if b.ID == id {
+			return true
+		}
+		if want.Name != "" {
+			if e, ok := p.db.BuffEffectOf(b.ID); ok && e.Name == want.Name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// pvpEntryBuffPet 返回带「入场首回合」特性 buff 的出战宠副本(供卡片徽章展示);
+// 仅入场回合、尚未行动时补出;服务器已下发同效果时不重复。
+func (p *Pipeline) pvpEntryBuffPet(st *pvpState, u *pvpPet) *pvpPet {
+	if st == nil || u == nil {
+		return u
+	}
+	entryTurn := st.burstPending != nil && st.burstPending[u.PetID]
+	if entryTurn && st.round > 0 && st.entryRound != nil && st.entryRound[u.PetID] != st.round {
+		entryTurn = false // 入场回合已过,特性过期
+	}
+	if !entryTurn {
+		return u
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	if !ok || len(pc.FeatureEntry) == 0 {
+		return u
+	}
+	var add []pvpBuff
+	for _, fb := range pc.FeatureEntry {
+		e, ok := p.db.BuffEffectOf(fb[0])
+		if !ok || !pvpStatBuffEffect(e) || p.pvpHasSameBuff(u.Buffs, fb[0]) {
+			continue
+		}
+		stack := fb[1]
+		if stack < 1 {
+			stack = 1
+		}
+		add = append(add, pvpBuff{ID: fb[0], Stack: stack})
+	}
+	if len(add) == 0 {
+		return u
+	}
+	cp := *u
+	cp.Buffs = append(append([]pvpBuff{}, u.Buffs...), add...)
+	return &cp
+}
+
+// pvpHasBuffEffect 判断 buffs 里是否已有该先手效果:同 ID,或同为先手 buff 且中文名相同
+// (兼容 20210050/28910057 这类不同版本的同名顺风)。未收录的 buff 视为已有,不补占位。
+func (p *Pipeline) pvpHasBuffEffect(buffs []pvpBuff, id int32) bool {
+	want, ok := p.db.BuffEffectOf(id)
+	if !ok {
+		return true
+	}
+	for _, b := range buffs {
+		if b.ID == id {
+			return true
+		}
+		if e, ok := p.db.BuffEffectOf(b.ID); ok && e.First && want.Name != "" && e.Name == want.Name {
+			return true
+		}
+	}
+	return false
+}
+
 // pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
 // id 打 tgt 的伤害:
 //
@@ -1263,6 +1602,9 @@ func racePanel(race int32) int32 {
 //	预计伤害 = floor(round(攻击 x 显示威力 x 等级系数) / 防御) x 最终乘区
 //	等级系数 = (等级x45/100+10)/41;攻防等级 = (1+攻↑+防↓)/(1+防↑+攻↓)
 //
+// 先手条件由 pvpActsFirst 判定:优先级 >5 先制、<5 后制,同优先级严格比速度;
+// 未先手时跳过顺风/破空等带 First 标记的 buff,以及技能自身的扇风/疾风刺先手加成。
+// 能量类:触底强击/甜蜜陷阱/魔能爆用自身当前能量;穿膛/背袭/坟场搏击用敌方当前能量。
 // 各乘区贡献来自双方出战宠身上的 buff(见 pvpBuffStages);
 // 属性技能(非物攻/魔攻)、缺威力或攻防面板时返回 0(不显示)。
 func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, int32, bool) {
@@ -1314,6 +1656,45 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 		}
 		power = sb.EnergyPower[e]
 	}
+	// 触底强击:使用后能量耗尽(当前能量 <= 能耗)时 +120 威力。
+	if sb.ExhaustPower != 0 && u.HasEnergy && u.Energy <= sb.EnergyCost {
+		power += sb.ExhaustPower
+	}
+	// 甜蜜陷阱等:每有 1 点当前能量 +N 威力。
+	if sb.PerEnergyPower != 0 && u.HasEnergy {
+		e := u.Energy
+		if e < 0 {
+			e = 0
+		}
+		power += e * sb.PerEnergyPower
+	}
+	// 闪击/鸣沙陷阱:按速度/物防差,每 30 点一档加威力(不高于对手不加)。
+	if sb.StatTierStat != 0 && len(sb.StatTierPower) > 0 {
+		power += pvpStatTierBonus(p.pvpStatDiff(u, tgt, sb.StatTierStat), sb.StatTierPower)
+	}
+	// 彗星/垂死反击/血契(自己)与燃尽(敌方):每失去 N% 生命,威力按档增减。
+	if sb.HpStepPct > 0 && sb.HpStepPower != 0 {
+		cur, max := int32(0), int32(0)
+		if sb.HpTarget == 1 {
+			cur, max = tgt.curHp, tgt.maxHp
+		} else {
+			cur, max = st.hp[u.PetID], u.Hp
+		}
+		power += pvpHpStepPower(cur, max, sb.HpStepPct, sb.HpStepPower)
+		if power < 0 {
+			power = 0
+		}
+	}
+	// 条件加威力(damage_rule 29):破罐破摔/急中生智看自己减益,拆礼物/极寒领域/星痕看敌方状态。
+	if sb.CondPower != 0 {
+		condBuffs := tgt.buffs
+		if sb.CondTarget == 0 {
+			condBuffs = u.Buffs
+		}
+		if p.pvpCondHolds(condBuffs, sb.CondBuff, sb.CondKind) {
+			power += sb.CondPower
+		}
+	}
 	phys := sb.DamType == 2
 	atk, def := u.Patk, tgt.pdef
 	if !phys {
@@ -1322,9 +1703,78 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if atk <= 0 || def <= 0 || u.Lv <= 0 {
 		return 0, 0, false
 	}
-	as := p.pvpBuffStages(u.Buffs)
+	first := pvpActsFirst(p.pvpEffectiveSpeed(u), tgt.spd, sb.Priority)
+	// 「入场首回合」特性(音速犬专注力等):只在入场回合、且该宠尚未行动时补入
+	// (burstPending 在首次非被动行动后清除),服务器快照里还没带同效果 buff 时也能算对;
+	// 用一次即失效,换下再上场才重新触发。
+	entryTurn := false
+	if st != nil && st.burstPending != nil && st.burstPending[u.PetID] {
+		entryTurn = true
+		// 入场回合结束仍未行动则特性过期;入场回合内首次行动后由 burstPending 清除。
+		if st.round > 0 && st.entryRound != nil && st.entryRound[u.PetID] != st.round {
+			entryTurn = false
+		}
+	}
+	pc, hasPC := p.db.PetCombatOf(u.Base)
+	buffs := u.Buffs
+	if first || entryTurn {
+		n := len(u.Buffs)
+		if hasPC {
+			if first {
+				n += len(pc.FeatureFirst)
+			}
+			if entryTurn {
+				n += len(pc.FeatureEntry)
+			}
+		}
+		buffs = make([]pvpBuff, len(u.Buffs), n)
+		copy(buffs, u.Buffs)
+	}
+	if first && hasPC {
+		// 特性固有的先手 buff(顺风/破空)在服务器尚未下发时也计入;已观测到同效果则跳过。
+		for _, bid := range pc.FeatureFirst {
+			if !p.pvpHasBuffEffect(buffs, bid) {
+				buffs = append(buffs, pvpBuff{ID: bid, Stack: 1})
+			}
+		}
+	}
+	if entryTurn && hasPC {
+		for _, fb := range pc.FeatureEntry {
+			e, ok := p.db.BuffEffectOf(fb[0])
+			if !ok || !pvpStatBuffEffect(e) || p.pvpHasSameBuff(buffs, fb[0]) {
+				continue
+			}
+			stack := fb[1]
+			if stack < 1 {
+				stack = 1
+			}
+			buffs = append(buffs, pvpBuff{ID: fb[0], Stack: stack})
+		}
+	}
+	as := p.pvpBuffStages(buffs, first)
+	// 迸发(order93):入场后的首次行动加威力;技能自带 + 被动授予的两部分都只在 pending 时计。
+	if st.burstPending[u.PetID] {
+		power += sb.BurstPower + as.burstPower
+		if as.burstElem != nil {
+			power += as.burstElem[sb.Elem]
+		}
+	}
 	elemPct, elemAdd := as.elemPowPct[sb.Elem], as.elemPowAdd[sb.Elem]
-	eff := float64(power+as.powAdd+elemAdd) * (1 + float64(as.powPct+elemPct)/10000)
+	powPct := as.powPct + elemPct
+	if first {
+		powPct += sb.FirstPower * 100 // 扇风/破空类「先于敌方攻击，本次技能威力+N%」(万分比)
+	}
+	if tgt.hasEnergy && sb.EnemyEnergyPow != 0 {
+		powPct += tgt.energy * sb.EnemyEnergyPow // 坟场搏击:敌方每 1 能量,威力 -10%
+	}
+	// 冰钻特性:自己攻击时,按敌方身上的冰钻层数(对方技能总能耗)每层威力+10%。
+	if tgt.iceDrill > 0 && (pvpHasBuffID(u.Buffs, 20630190) || pvpHasBuffID(u.Buffs, 28910052)) {
+		powPct += tgt.iceDrill * 1000
+	}
+	eff := float64(power+as.powAdd+elemAdd) * (1 + float64(powPct)/10000)
+	if eff < 0 {
+		eff = 0
+	}
 	stab := 1.0
 	if pc, ok := p.db.PetCombatOf(u.Base); ok {
 		for _, t := range pc.Types {
@@ -1334,12 +1784,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 			}
 		}
 	}
-	restr := 1.0
-	for _, t := range tgt.types { // 双系守方取最不利(最大倍率)近似
-		if r := p.db.Restrain(sb.Elem, t); r > restr {
-			restr = r
-		}
-	}
+	restr := p.db.RestrainMulti(sb.Elem, tgt.types)
 	var atkUp, atkDn, defUp, defDn int32
 	if phys {
 		atkUp, atkDn, defUp, defDn = as.atkU, as.atkDn, tgt.pdefUp, tgt.pdefDn
@@ -1359,10 +1804,25 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	}
 	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
 	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
+	// 敌方能量条件:穿膛(<=2 造成5倍)、背袭(=0 造成20倍),最终伤害乘区。
+	condDmg := int32(100)
+	if tgt.hasEnergy && sb.CondDamagePct > 0 &&
+		pvpEnergyCond(tgt.energy, sb.EnemyEnergyCmp, sb.EnemyEnergyVal) {
+		condDmg = sb.CondDamagePct
+	}
 	per := math.Floor(dmg * mul)
+	if condDmg != 100 {
+		per = math.Floor(per * float64(condDmg) / 100)
+	}
+	if sb.MixedPct > 0 && tgt.mixed {
+		per = math.Floor(per * (1 + float64(sb.MixedPct)/100))
+	}
 	hits := sb.Hits
 	if hits < 1 {
 		hits = 1
+	}
+	if first && sb.FirstHits > 0 {
+		hits = sb.FirstHits // 疾风刺:先手时 1 连击改为 3 连击
 	}
 	if as.comboFix > 0 {
 		hits = as.comboFix
@@ -1502,7 +1962,7 @@ func pickPvpActive(team pvpTeam, cur int32) int32 {
 
 // pvpTeamPayload 输出该侧玩家、当前出战宠与其余精灵的完整快照(无宠时仅玩家信息)。
 // 技能一律取服务器下发的 skill_round_data(双方回合末均带)。
-// tgt 非空时(我方出战卡)为每个直接伤害技能预估对敌方出战宠的伤害。
+// tgt 非空时(双方出战卡各自传入对方出战宠)为每个直接伤害技能预估伤害。
 func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32, active int32, tgt *pvpDmgTarget) map[string]any {
 	out := map[string]any{"uin": team.Uin, "name": team.Name}
 	if len(team.Items) > 0 { // 只显示 PVP 战斗道具(白名单三类);is_equipped 无区分度(背包普通道具也标 true)不用
@@ -1544,7 +2004,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 			}
 		}
 	}
-	pet := p.pvpPetBrief(u, hp)
+	pet := p.pvpPetBrief(p.pvpEntryBuffPet(st, u), hp)
 	pet["skills"] = skills
 	out["pet"] = pet
 	// 其余精灵(双方都输出):出战宠除外,仅占位未补到名字的未知宠跳过。
@@ -1594,18 +2054,37 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		typeName = "普通"
 	}
 	out := map[string]any{
-		"petId":    u.PetID,
-		"gid":      u.Gid,
-		"name":     u.Name,
-		"base":     u.Base,
-		"lv":       u.Lv,
-		"typeName": typeName,
-		"hp":       hp[u.PetID], // 当前血量(pet_sync_info)
-		"maxHp":    u.Hp,        // 生命上限(battle_attr)
-		"spd":      u.Spd,
-		"patk":     u.Patk,
-		"matk":     u.Matk,
-		"energy":   u.Energy,
+		"petId":     u.PetID,
+		"gid":       u.Gid,
+		"name":      u.Name,
+		"base":      u.Base,
+		"lv":        u.Lv,
+		"typeName":  typeName,
+		"hp":        hp[u.PetID], // 当前血量(pet_sync_info)
+		"maxHp":     u.Hp,        // 生命上限(battle_attr)
+		"spd":       p.pvpEffectiveSpeed(u),
+		"spdBase":   u.Spd,
+		"patk":      u.Patk,
+		"matk":      u.Matk,
+		"pdef":      u.Pdef,
+		"mdef":      u.Mdef,
+		"energy":    u.Energy,
+		"hasEnergy": u.HasEnergy,
+	}
+	if pc, ok := p.db.PetCombatOf(u.Base); ok && pc.MaxEnergy > 0 {
+		out["maxEnergy"] = pc.MaxEnergy
+	}
+	// 服务器有时不下发敌方实际速度(battle_attr[6]=0),只带 battle_common_pet_info
+	// 的 speed_min/speed_max;此时卡片显示可能范围,不要空成 —。
+	if u.Spd <= 0 {
+		switch {
+		case u.SpdMin > 0 && u.SpdMax > 0:
+			out["spdRange"] = fmt.Sprintf("%d~%d", u.SpdMin, u.SpdMax)
+		case u.SpdMin > 0:
+			out["spdRange"] = fmt.Sprintf("%d+", u.SpdMin)
+		case u.SpdMax > 0:
+			out["spdRange"] = fmt.Sprintf("≤%d", u.SpdMax)
+		}
 	}
 	// 属性 buff 徽章:物攻/魔攻/物防/魔防/速度 增减(a/m/pu/mu/pd/md/su 万分比,正=增 负=减)。
 	// 一只宠可叠多个 buff(如「叠加态」同时给力增+魔增),每个受影响属性各出一枚徽章。
@@ -1619,6 +2098,7 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		if stack < 1 {
 			stack = 1
 		}
+		before := len(bf)
 		// 特性/被动技能 buff(爆燃/图书守卫者/淬炼火等)按名字单独出一枚徽章,
 		// 不再拆成力增/魔增;具体效果看 desc,伤害预估仍按各乘区字段照常结算。
 		if e.Trait {
@@ -1647,7 +2127,7 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 			case e.PowPct != 0 && len(e.ElemPowPct) == 0 && len(e.ElemPowAdd) == 0 && e.PowAdd == 0:
 				pb["l"] = fmt.Sprintf("威力+%g%%", float64(e.PowPct*stack)/100)
 			case e.PowAdd != 0 && len(e.ElemPowPct) == 0 && len(e.ElemPowAdd) == 0 && e.PowPct == 0:
-				pb["l"] = fmt.Sprintf("威力+%d", e.PowAdd)
+				pb["l"] = fmt.Sprintf("威力+%d", e.PowAdd*stack)
 			}
 			bf = append(bf, pb)
 		}
@@ -1675,8 +2155,12 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		if e.MdefD != 0 {
 			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("f", -e.MdefD), "s": stack})
 		}
-		if e.SpdU != 0 {
-			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("s", e.SpdU), "s": stack})
+		if e.SpdU != 0 || e.SpdAdd != 0 {
+			v := e.SpdU
+			if v == 0 {
+				v = e.SpdAdd
+			}
+			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("s", v), "s": stack})
 		}
 		// 连击次数修正(如「连击」debuff 每层连击次数-1):徽章展示每层修正值,
 		// v 供前端拼「连击-1」;该修正本身在 pvpBuffStages.comboAdd 中已计入伤害预估。
@@ -1686,6 +2170,19 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 				k = "c-"
 			}
 			bf = append(bf, map[string]any{"n": e.Name, "k": k, "s": stack, "v": e.ComboAdd})
+		}
+		// 没有数值乘区可展示的减益/印记(如萌化、冻结、某些印记)也出一枚状态徽章;
+		// 已有力增/威力/连击等徽章时不重复。
+		if len(bf) == before && (e.Debuff || e.Mark) && e.Name != "" {
+			k := "db"
+			if e.Mark {
+				k = "mk"
+			}
+			b := map[string]any{"n": e.Name, "k": k, "s": stack}
+			if e.Desc != "" {
+				b["d"] = e.Desc
+			}
+			bf = append(bf, b)
 		}
 	}
 	if len(bf) > 0 {

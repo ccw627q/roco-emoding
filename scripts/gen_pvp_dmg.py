@@ -1,13 +1,26 @@
 # 导出 PVP 伤害预估所需三张表(源:解包 BinDataCompressed):
 #   skill_battle.json   技能id -> {p:基础威力(dam_para[0]), d:伤害类型(2物攻/3魔攻), t:系别(skill_dam_type)}
+#     pr:skill_priority(5=常规, >5 先制, <5 后制); fp:先手时本次技能威力%(扇风+50)
+#     fh:先手时连击段数(疾风刺 1→3)
+#     ec:技能能耗; xp:使用后能量耗尽时固定加威力(触底强击+120)
+#     pe:每有1点当前能量固定加威力(甜蜜陷阱+10)
+#     ecmp/eev/cdm:敌方能量条件(1<= / 2==,阈值,最终伤害倍率百分比;穿膛500=5倍)
+#     epp:敌方每有1点能量的技能威力万分比(坟场搏击-1000=-10%/点)
+#     st/tb:变威力技能(闪击/鸣沙陷阱)的属性下标(4物防/6速度)与 30 点一档的威力加成表
+#     hsp/hpw/ht:每失去 hsp/10000 生命,威力 ±hpw;ht 0=自己 1=敌方(damage_rule 10)
+#     bp:迸发(order93)加威力,只在入场后的首次行动生效(电弧+40/天旋地转+30/引雷+20)
+#     ct/cb/ck/cpow:条件加威力(damage_rule 29;ct 0自己 1/2敌方;cb 指定 buff;ck 2减益 26印记)
+#     mp:对混血精灵最终伤害%(色散 +50)
 #   type_data.json      {names: 系别id->短名, restraint: {攻系: {守系: 倍率}}}
 #                       TYPE_DICTIONARY 行=攻击系别,type_restraintX: 1→×2, -1→×0.5, 缺省×1
-#   petbase_battle.json petbase_id -> {u:系别列表, hp/pa/sa/pd/sd/sp:种族值}
+#   petbase_battle.json petbase_id -> {u:系别列表, hp/pa/sa/pd/sd/sp:种族值, em:能量上限}
 #   buff_battle.json     buff_id(BUFF_CONF id,战场上战斗消息下发的 buff_id 同此)→ 各乘区贡献:
 #     a/m:攻击方物攻/魔攻提升万分比  pu/mu:防守方物防/魔防提升万分比(攻防等级分母)
+#     su:速度百分比(万分比)  sf:速度固定点数(BUFFBASE order1 速度码 6;减速印记 -10/层)
 #     pd/md:防守方物防/魔防降低万分比(攻防等级分子)  pp:本次技能威力万分比(有效威力层)
 #     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)  n:buff 中文名
 #     ep/ea:限定系别的技能威力%/固定加威力(元素id→万分比/固定值,按层数累计)
+#     f:仅先手时生效(顺风/破空/扇风类「若先于敌方攻击」buff)
 # 语义来自 BUFFBASE_CONF.buffbase_order:
 #   1 属性等级提升(param[0] 属性码 29物攻/30魔攻/31物防/32魔防/33物攻降/34魔攻降/35物防降/36魔防降,param[2] 万分比)
 #   21 本次技能威力%(param[3])  23 威力(param[4]=1 百分比 > 万分比,=2 固定值 > param[5])
@@ -48,6 +61,10 @@ def main():
             p0 = ep.get("params") or []
             if e.get("id") and p0:
                 eff_hits[e.get("id")] = p0[0]
+    # 迸发(order93):入场后的首次行动,技能额外加威力。先在技能表里解析技能自带的迸发;
+    # 被动授予的迸发(order93,不限技能)放到 buff 表里按 buff 处理。
+    buff_conf_all = {e.get("id"): e for e in rows("BUFF_CONF.json").values() if e.get("id")}
+    bb_all = {e.get("id"): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
     skills = {}
     # 魔能爆:damage_rule=36 + energy_rule=1,dam_para[1..11] 是 0~10 能量的威力
     # (450000/10000=45 … 2100000/10000=210)。PVE/PVP 两版数值不同(PVP 为 5% 缩放),
@@ -84,6 +101,78 @@ def main():
         m = gpat.search(desc)
         mo = other_pat.search(desc)
         if rec["p"] > 0:  # 只给直接伤害技能建模(其余条件类不建模,宁缺毋滥)
+            # 技能自带迸发(order93):天旋地转+30/电弧+40/引雷+20;被动授予的另在 buff 表处理。
+            bp = 0
+            for sr in (e.get("skill_result") or []):
+                b = buff_conf_all.get(sr.get("effect_id"))
+                if not b:
+                    continue
+                for base_id in (b.get("buff_base_ids") or []):
+                    base = bb_all.get(base_id)
+                    if not base or base.get("buffbase_order") != 93:
+                        continue
+                    ps = [(p.get("params") or []) for p in (base.get("buffbase_param") or [])]
+                    v = lambda i: ps[i][0] if i < len(ps) and ps[i] else 0
+                    if v(4) == 1 and v(5) and v(3) in (0, sid):
+                        bp += v(5)
+            if bp:
+                rec["bp"] = bp
+            # 色散:对混血精灵(非本系血脉/首领/污染等)造成伤害+50%,按最终伤害乘区。
+            mm = re.search(r"对混血精灵造成伤害\+(\d+)%", desc)
+            if mm:
+                rec["mp"] = int(mm.group(1))
+            # 先手条件:优先级决定行动顺序,同优先级再比速度(PVP 界面按双方当前速度判)。
+            pr = e.get("skill_priority") or 5
+            if pr != 5:
+                rec["pr"] = pr  # 5=常规省略,Go 侧按 5 处理
+            fp = re.search(r"若先于敌方攻击，本次技能威力\+(\d+)%", desc)
+            if fp:
+                rec["fp"] = int(fp.group(1))
+            fh = re.search(r"若先于敌方攻击，.*?改为(\d+)连击", desc)
+            if fh:
+                rec["fh"] = int(fh.group(1))
+            # 当前能量相关:触底强击「使用后能量耗尽 +120」、甜蜜陷阱「每有1能量 +10」。
+            ec = (e.get("energy_cost") or [0])[0]
+            if ec:
+                rec["ec"] = ec
+            xp = re.search(r"使用后若能量耗尽，本次技能威力\+(\d+)", desc)
+            if xp:
+                rec["xp"] = int(xp.group(1))
+            pe = re.search(r"每有1能量，本次技能威力\+(\d+)", desc)
+            if pe:
+                rec["pe"] = int(pe.group(1))
+            # 敌方能量条件:穿膛(<=2 造成5倍)、背袭(=0 造成20倍)。
+            ee = re.search(r"若敌方能量(小于等于|等于)(\d+)，造成(\d+)倍伤害", desc)
+            if ee:
+                rec["ecmp"] = 1 if ee.group(1) == "小于等于" else 2
+                rec["eev"] = int(ee.group(2))
+                rec["cdm"] = int(ee.group(3)) * 100
+            # 敌方每有1点能量,本次技能威力±N%(坟场搏击 -10%/点)。
+            ep = re.search(r"敌方每有1能量，本次技能威力(-?\d+)%", desc)
+            if ep:
+                rec["epp"] = int(ep.group(1)) * 100
+            # 变威力:闪击(速度)/鸣沙陷阱(物防),差值每 30 点一档,dam_para[3:] 为加威力表。
+            # 只取 dam_para[2]==0 的标准正向档位;地3(速度越慢越高)、侵蚀龙卷等待验证的变体不并入。
+            if e.get("damage_rule") == 38 and "比敌方越高" in desc and len(dp) >= 13 and dp[2] == 0:
+                stat, table = dp[1], dp[3:13]
+                if stat in (4, 6) and len(table) == 10:
+                    rec["st"] = stat
+                    rec["tb"] = table
+            # 按已损失生命分档增减威力(damage_rule 10):彗星/垂死反击/燃尽/血契。
+            # dam_para=[基础威力, 每档万分比, 每档威力增减, 0自己/1敌方]。
+            if e.get("damage_rule") == 10 and len(dp) >= 4:
+                rec["hsp"], rec["hpw"], rec["ht"] = dp[1], dp[2], dp[3]
+            # 条件加威力(damage_rule 29):破罐破摔/急中生智(自己减益)、
+            # 拆礼物/极寒领域/星痕(敌方萌化/冻结/印记)。
+            # dam_para=[基础威力, 目标, 条件(buff id 或 2减益/26印记), _, 加威力]。
+            if e.get("damage_rule") == 29 and len(dp) >= 5:
+                rec["ct"] = dp[1]
+                cond = dp[2]
+                if cond >= 100000:
+                    rec["cb"] = cond
+                else:
+                    rec["ck"] = cond
+                rec["cpow"] = dp[4]
             if mo and tnames.get(mo.group(1)) is not None:
                 if m:
                     rec["gm"], rec["ga"], rec["ge"] = 6, int(m.group(1)), tnames[mo.group(1)]
@@ -140,8 +229,8 @@ def main():
             "hp": r.get("hp_max_race", 0), "pa": r.get("phy_attack_race", 0),
             "sa": r.get("spe_attack_race", 0), "pd": r.get("phy_defence_race", 0),
             "sd": r.get("spe_defence_race", 0), "sp": r.get("speed_race", 0),
+            "em": r.get("max_energy", 0),
         }
-    dump("petbase_battle.json", pb)
 
     # 4) buff 效果表:BUFF_CONF id -> 各乘区贡献(战场上战斗消息下发的 buff_id 即 BUFF_CONF id)
     # 特性判定:名字出现在 SKILL_CONF type=2(被动/特性技能)里,且不同时是主动技能名。
@@ -156,6 +245,120 @@ def main():
         elif s.get("type") == 1:
             active_names.add(nm)
     feature_names -= active_names
+    # 「先于敌方攻击」类效果:被动的顺风/破空、主动扇风的临时 buff、风起印记等都只在先手时生效。
+    # 从技能 skill_result 反查对应 BUFF_CONF id,再补扫 buff 自身描述(如「如果攻击先出手」),
+    # 标记后伤害预估才按双方速度决定是否计入。
+    buff_conf = {e.get("id"): e for e in rows("BUFF_CONF.json").values() if e.get("id")}
+    buff_ids = set(buff_conf)
+    first_buff_ids, first_buff_desc = set(), {}
+    first_words = ("先于", "先手攻击", "先出手", "先手造成")
+    skip_words = ("获得先手", "先手+", "先手-", "先手效果")
+
+    def is_first_desc(s):
+        return any(w in s for w in first_words) and not any(w in s for w in skip_words)
+
+    for s in rows("SKILL_CONF.json").values():
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "")
+        if not is_first_desc(d):
+            continue
+        for sr in (s.get("skill_result") or []):
+            eid = sr.get("effect_id")
+            if eid in buff_ids:
+                first_buff_ids.add(eid)
+                first_buff_desc.setdefault(eid, d.strip())
+    for e in rows("BUFF_CONF.json").values():
+        bid = e.get("id")
+        d = re.sub(r"<[^>]+>", "", e.get("desc") or "")
+        if bid in buff_ids and is_first_desc(d):
+            first_buff_ids.add(bid)
+            first_buff_desc.setdefault(bid, d.strip())
+    # 敌方施加的 buff(如冰钻给对面的冰钻层数 20340060)即使与特性同名,也不能算自身特性。
+    # effect_order=4 是施加 buff:param[0]=3 敌方 / 1 自身。
+    enemy_buff_ids = set()
+    for e in rows("EFFECT_CONF.json").values():
+        if e.get("effect_order") != 4:
+            continue
+        ps = [(p.get("params") or []) for p in (e.get("effect_param") or [])]
+        if len(ps) >= 2 and ps[0] and ps[0][0] != 1 and ps[1] and ps[1][0] in buff_ids:
+            enemy_buff_ids.add(ps[1][0])
+    # 被动自身直接下发的同名 buff(如冰钻 20630190):即使没有数值效果,也要作为特性展示。
+    direct_traits = {}
+    for s in rows("SKILL_CONF.json").values():
+        if s.get("type") != 2 or s.get("target_type") != 9:
+            continue
+        nm = (s.get("name") or "").strip()
+        if not nm:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "").strip()
+        for sr in (s.get("skill_result") or []):
+            eid = sr.get("effect_id")
+            b = buff_conf.get(eid)
+            if b and (b.get("name") or "").strip() == nm:
+                direct_traits[eid] = d
+    # 特性固有先手 buff:pet_feature 指向的被动技能 target_type=9(自身),其 skill_result
+    # 里的先手 buff 即使服务器尚未下发,也应按先手条件静态计入(顺风/破空;咔咔冲刺的连击
+    # 效果 order43 暂未建模)。同 ID/同名去重在 Go 侧做。
+    feature_first = {}
+    for s in rows("SKILL_CONF.json").values():
+        if s.get("type") != 2 or s.get("target_type") != 9:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "")
+        if not is_first_desc(d):
+            continue
+        ids = [sr.get("effect_id") for sr in (s.get("skill_result") or [])
+               if sr.get("effect_id") in first_buff_ids]
+        if ids:
+            feature_first[s.get("id")] = ids
+    for r in rows("PETBASE_CONF.json").values():
+        pid, feat = r.get("id"), r.get("pet_feature")
+        ids = feature_first.get(feat)
+        if pid and ids and str(pid) in pb:
+            pb[str(pid)]["ff"] = ids
+    # 特性每次入场下发的自身属性 buff(如音速犬专注力 +10%×10):
+    # pet_feature 被动技能(type=2,target_type=9)描述含「入场/登场」,其 skill_result
+    # 中的属性 buff 按 BUFF_CONF.add_max 层数静态补入;服务器快照已带同效果时 Go 侧去重。
+    # 只取有属性/威力乘区的 buff(order93 迸发另由 burstPending 处理)。
+    bbmap0 = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
+    stat_codes = {6, 29, 30, 31, 32, 33, 34, 35, 36}
+
+    def entry_stack(eid):
+        b = buff_conf.get(eid)
+        if not b:
+            return 0
+        for base in (b.get("buff_base_ids") or []):
+            bb = bbmap0.get(str(base))
+            if not bb:
+                continue
+            for p in (bb.get("buffbase_param") or []):
+                ps = p.get("params") or []
+                if ps and ps[0] in stat_codes:
+                    return max(1, int(b.get("add_max") or 1))
+        return 0
+
+    feature_entry = {}
+    for s in rows("SKILL_CONF.json").values():
+        if s.get("type") != 2 or s.get("target_type") != 9:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "")
+        if "入场" not in d and "登场" not in d:
+            continue
+        # 只有「入场首回合/首次/下一次」这类一次性特性才静态补入 fe;
+        # 「入场时获得…永久/每次」由服务器 buff 持续下发,不能按一回合处理。
+        if not any(w in d for w in ("首回合", "首次", "第一回合", "首个回合", "下一次")):
+            continue
+        ids = []
+        for sr in (s.get("skill_result") or []):
+            stk = entry_stack(sr.get("effect_id"))
+            if stk:
+                ids.append([sr.get("effect_id"), stk])
+        if ids:
+            feature_entry[s.get("id")] = ids
+    for r in rows("PETBASE_CONF.json").values():
+        pid, feat = r.get("id"), r.get("pet_feature")
+        ids = feature_entry.get(feat)
+        if pid and ids and str(pid) in pb:
+            pb[str(pid)]["fe"] = ids
+    dump("petbase_battle.json", pb)
     bbmap = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
     buffs = {}
     for e in rows("BUFF_CONF.json").values():
@@ -174,11 +377,16 @@ def main():
                 return ps[i][0] if i < len(ps) and ps[i] else 0
 
             if order == 1:  # 属性等级:29/30 攻防等级提升、33/34 攻等级降低(跌落自用,公式分母)、
-                # 35/36 防等级降低(公式分子)参与伤害;6 速度→su 仅供徽章展示(公式不用)。
+                # 35/36 防等级降低(公式分子)参与伤害;6 速度→su 百分比/sf 固定值(仅速度判定用)。
+                # 速度码 6 有两种量纲:>=100 为万分比(500=5%),<100 为固定点数(减速印记 -10)。
                 # 2-5(直接百分比增减)语义未验证,不进公式(误加曾致伤害预估虚高)。
-                key = {29: "a", 30: "m", 31: "pu", 32: "mu", 33: "ad", 34: "mad", 35: "pd", 36: "md", 6: "su"}.get(val(0))
+                code, val2 = val(0), val(2)
+                key = {29: "a", 30: "m", 31: "pu", 32: "mu", 33: "ad", 34: "mad", 35: "pd", 36: "md"}.get(code)
                 if key:
-                    eff[key] = eff.get(key, 0) + val(2)
+                    eff[key] = eff.get(key, 0) + val2
+                elif code == 6:
+                    skey = "su" if abs(val2) >= 100 else "sf"
+                    eff[skey] = eff.get(skey, 0) + val2
             elif order == 21:  # 本次技能威力%
                 eff["pp"] = eff.get("pp", 0) + val(3)
             elif order == 23:  # 威力:mode1 百分比 / mode2 固定值;param[0]=限定系别(0=全部)
@@ -212,16 +420,40 @@ def main():
                 mm = re.search(r"连击数固定为(\d+)", re.sub(r"<[^>]+>", "", e.get("desc") or ""))
                 if mm:
                     eff["cf"] = max(eff.get("cf", 0), int(mm.group(1)))
-        if eff:
-            nm = (e.get("name") or "").strip()
-            if nm:
-                eff["n"] = nm  # buff 中文名(PVP 界面徽章用)
-                if nm in feature_names:
-                    eff["t"] = True  # 特性/被动技能 buff:前端单独展示,不再拆成力增/魔增
-            desc = re.sub(r"<[^>]+>", "", e.get("desc") or "").strip()
-            if desc:
-                eff["d"] = desc
-            buffs[str(bid)] = eff
+            elif order == 93:  # 迸发:被动授予攻击技能“入场首次行动”加威力(p3=0 不限技能)
+                elem, skill_id, mode, v = val(0), val(3), val(4), val(5)
+                if skill_id == 0 and mode == 1 and v:
+                    eff["bp"] = eff.get("bp", 0) + v
+                    if elem:
+                        eff["be"] = elem
+        nm = (e.get("name") or "").strip()
+        direct = bid in direct_traits
+        btype = e.get("type")
+        is_debuff, is_mark = btype == 2, btype == 4
+        if not eff and not direct and not is_debuff and not is_mark:
+            continue  # 无伤害/属性贡献、也不是自身特性/减益/印记的不入表
+        if nm:
+            eff["n"] = nm  # buff 中文名(PVP 界面徽章用)
+            # 同名敌方层数(冰钻 20340060)不算特性;被动自身直接 buff(冰钻 20630190)算。
+            if direct or (nm in feature_names and bid not in enemy_buff_ids):
+                eff["t"] = True  # 特性/被动技能 buff:前端单独展示,不再拆成力增/魔增
+        if is_debuff:
+            eff["db"] = True  # BUFF_CONF.type=2:减益(萌化/冻结/中毒等)
+        if is_mark:
+            eff["mk"] = True  # BUFF_CONF.type=4:印记/标记
+        if bid in first_buff_ids:
+            # 只标记真正带伤害贡献的 buff(属性/威力/减伤),纯说明性 buff 不参与。
+            if any(eff.get(k) for k in ("a", "m", "ad", "mad", "pu", "mu", "pd", "md",
+                                        "pp", "pf", "ep", "ea", "dr", "ca", "cp", "cf")):
+                eff["f"] = True  # 仅先手时生效(顺风/破空/风起印记等)
+        desc = re.sub(r"<[^>]+>", "", e.get("desc") or "").strip()
+        if not desc:
+            desc = first_buff_desc.get(bid, "")
+        if not desc and direct:
+            desc = direct_traits.get(bid, "")
+        if desc:
+            eff["d"] = desc
+        buffs[str(bid)] = eff
     dump("buff_battle.json", buffs)
 
     # 5) 道具 id -> 中文名(PVP 玩家携带道具展示用;通用道具表优先,战斗道具表补充)
