@@ -32,9 +32,10 @@ type SkillBattle struct {
 	FirstPower int32 `json:"fp,omitempty"` // 先手时本次技能威力+N%(扇风)
 	FirstHits  int32 `json:"fh,omitempty"` // 先手时连击段数(疾风刺 1→3)
 	// 当前能量相关(按出战宠当前能量,见 pvpEstDamage):
-	EnergyCost     int32 `json:"ec,omitempty"` // 技能能耗(energy_cost[0])
-	ExhaustPower   int32 `json:"xp,omitempty"` // 使用后能量耗尽时固定加威力(触底强击+120)
-	PerEnergyPower int32 `json:"pe,omitempty"` // 每有1点当前能量固定加威力(甜蜜陷阱+10)
+	EnergyCost     int32 `json:"ec,omitempty"`  // 技能能耗(energy_cost[0])
+	ExhaustPower   int32 `json:"xp,omitempty"`  // 使用后能量耗尽时固定加威力(触底强击+120)
+	PerEnergyPower int32 `json:"pe,omitempty"`  // 每有1点当前能量固定加威力(甜蜜陷阱+10)
+	PerCostPower   int32 `json:"pcp,omitempty"` // 本技能每 -1 能耗固定加威力(涌泉+10)
 	// 敌方能量相关:
 	EnemyEnergyCmp int32 `json:"ecmp,omitempty"` // 1=<= 2==
 	EnemyEnergyVal int32 `json:"eev,omitempty"`  // 条件阈值
@@ -57,6 +58,37 @@ type SkillBattle struct {
 	CondPower  int32 `json:"cpow,omitempty"`
 	// 对混血精灵(非本系血脉等)的最终伤害%(色散 +50)。
 	MixedPct int32 `json:"mp,omitempty"`
+	// 天气条件(雪原狩猎等):天气 id(暴风雪=5,雨天=3/4)+ 本次固定加威力/威力%。
+	Weather      int32 `json:"w,omitempty"`
+	WeatherPower int32 `json:"wp,omitempty"`
+	WeatherPct   int32 `json:"wpp,omitempty"`
+	// 蓄力技能:需要蓄力一回合,下回合释放(龙系吹炎/升龙咆哮等)。
+	Charge bool `json:"ch,omitempty"`
+	// 上回合使用状态技能时本次固定加威力(见招拆招+55)。
+	LastStatusPower int32 `json:"lsp,omitempty"`
+	// 机械系技能位(BUFFBASE order117):按第 1~4 号位的固定威力/连击/能耗/先手修正。
+	// 下标 0 对应 1 号位;空/缺省表示该号位无修正。
+	SlotPower []int32 `json:"sp,omitempty"`
+	SlotCost  []int32 `json:"sc,omitempty"`
+	SlotHits  []int32 `json:"sh,omitempty"`
+	SlotPrio  []int32 `json:"sq,omitempty"`
+	// 传动:使用后技能位移动 N 格(服务器 skill_round_data.pos 为准,仅展示)。
+	Transmit int32 `json:"tr,omitempty"`
+	// 二选一:号位威力加成或额外传动(轮班);伤害预估按威力加成,额外传动另选则更低。
+	Choice bool `json:"chc,omitempty"`
+	// 齿轮扭矩等(BUFFBASE order106):每回合技能位发生变化时,本技能永久 +N 威力。
+	PosChangePower int32 `json:"gp,omitempty"`
+	// 两侧技能威力(damage_rule 24):AdjMode 1=两侧威力和 2=两侧威力差,
+	// AdjDiv 为除数(钢钻 3,六自由度 4),AdjPct 是数据里的百分比写法(33/25)。
+	AdjMode int32 `json:"adm,omitempty"`
+	AdjDiv  int32 `json:"adv,omitempty"`
+	AdjPct  int32 `json:"adp,omitempty"`
+	// 相邻技能被动(减压阀 两侧+10威力 / 轴承支撑 两侧-1能耗)。
+	NearPower int32 `json:"np,omitempty"`
+	NearCost  int32 `json:"nc,omitempty"`
+	// 本技能被动永久修正(减压阀 自身+20威力 / 轴承支撑 自身-1能耗)。
+	OwnPower int32 `json:"op,omitempty"`
+	OwnCost  int32 `json:"oc,omitempty"`
 }
 
 // PetCombat 是物种的战斗静态信息(系别与六维种族值)。
@@ -76,6 +108,9 @@ type PetCombat struct {
 	// 特性每次入场下发的自身属性 buff(如音速犬专注力 +10%×10),元素为 [buffID, 层数]:
 	// 服务器快照未带时,入场当回合的伤害预估按此静态补入。
 	FeatureEntry [][2]int32 `json:"fe,omitempty"`
+	// 特性技能中文名(PETBASE_CONF.pet_feature -> SKILL_CONF.name):同名 buff 视为自身特性,
+	// 避免「悼亡」这类 buff_id 同时被敌方效果引用时被误判成普通力增/魔增。
+	FeatureName string `json:"fn,omitempty"`
 }
 
 // BuffEffect 是一条 buff(BUFF_CONF id,战场战斗消息下发的 buff_id 同此)对伤害
@@ -108,6 +143,11 @@ type BuffEffect struct {
 	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
 	// 仅先手时生效(顺风/破空/扇风类「若先于敌方攻击」):同优先级需攻击方速度更高。
 	First bool `json:"f,omitempty"`
+	// 天气条件(冰雪魂魄「暴风雪时冰系威力+100%」等):0=无天气条件;
+	// 3/4 都表示雨天,其余按 WEATHER_CONF id 精确匹配。
+	Weather int32 `json:"w,omitempty"`
+	// 蓄力状态(20880010/20880020):龙系蓄力中,仅用于展示/提示。
+	Charge bool `json:"ch,omitempty"`
 	// 连击段数修正(BUFFBASE order45,攻击方身上生效):
 	ComboAdd int32 `json:"ca,omitempty"` // 连击数+每层(连击/落井下石/超导为负)
 	ComboPct int32 `json:"cp,omitempty"` // 连击数+百分比(暴风眼+100、无差别过滤-50)

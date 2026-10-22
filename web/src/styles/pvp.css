@@ -17,6 +17,10 @@
 .pvp-head h2 { margin: 0; font-size: 20px; }
 .pvp-head-side { display: flex; align-items: center; gap: 10px; }
 .pvp-round { color: var(--fg-dim); font-size: 14px; }
+.pvp-weather {
+  padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: #9cc3ff; background: rgba(76, 141, 255, .15); border: 1px solid rgba(76, 141, 255, .35);
+}
 .pvp-round b { color: var(--fg); font-size: 18px; margin-left: 2px; }
 
 /* 敌我两栏 */
@@ -104,6 +108,13 @@
 .pvp-bench-attrs b { color: var(--fg); font-variant-numeric: tabular-nums; }
 .pvp-bench-skills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 
+.pvp-charge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #c9b6ff; background: rgba(139, 92, 246, .14); border: 1px solid rgba(139, 92, 246, .35);
+}
+.pvp-buff.charge { color: #c9b6ff; border-color: rgba(139, 92, 246, .4); background: rgba(139, 92, 246, .14); }
+
 /* 力增/魔增 buff 徽章(出战卡头部下方;替补行内嵌) */
 .pvp-buffs { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 8px; }
 .pvp-bench-line .pvp-buffs { margin: 0; flex: none; }
@@ -165,6 +176,13 @@
 }
 .pvp-pet-cell span { color: var(--fg-dim); }
 .pvp-pet-cell b { color: var(--fg); font-weight: 600; white-space: nowrap; }
+.pvp-freeze {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #ffb4a8; background: rgba(248, 81, 73, .12); border: 1px solid rgba(248, 81, 73, .35);
+}
+.pvp-freeze.lethal { color: #fff; background: var(--red); border-color: var(--red); }
+.pvp-freeze.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
 .pvp-pet-defs {
   display: flex;
   gap: 14px;
@@ -203,10 +221,41 @@
 
 /* 技能图标 + 预估伤害小字 */
 .pvp-skill {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
+}
+/* 机械系技能位(1~4):传动后随服务器 pos 更新 */
+.pvp-skill-pos {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  z-index: 1;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(17, 21, 28, 0.92);
+  color: #58a6ff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.pvp-bench-skill { position: relative; display: inline-flex; }
+.pvp-skill-pos.sm {
+  top: -4px;
+  left: -4px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  font-size: 8px;
+  line-height: 10px;
 }
 .pvp-skill-dmg {
   font-size: 11px;
@@ -249,6 +298,9 @@
   color: var(--fg-dim);
   white-space: pre-line;
 }
+/* 技能当前能耗:被对手增加时标红,被减耗时标绿 */
+.pvp-skill-tip-cost.up { color: #f85149; font-weight: 700; }
+.pvp-skill-tip-cost.down { color: #3fb950; }
 
 /* 窄屏:两栏堆叠,VS 居中 */
 @media (max-width: 760px) {

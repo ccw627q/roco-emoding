@@ -35,8 +35,59 @@ function SkillTip({ tip }) {
       <div className="pvp-skill-tip-name">{tip.name}</div>
       {tip.desc ? <div className="pvp-skill-tip-desc">{tip.desc}</div>
         : <div className="pvp-skill-tip-desc muted">暂无技能描述</div>}
-      {tip.energy != null && (
-        <div className="pvp-skill-tip-desc">当前能量 {tip.energy}</div>
+      {tip.charge && (
+        <div className="pvp-skill-tip-desc">需蓄力:下回合释放;伤害为释放时预估</div>
+      )}
+      {tip.cost != null && (
+        <div className={'pvp-skill-tip-desc pvp-skill-tip-cost' +
+          (tip.costBase != null ? (tip.cost > tip.costBase ? ' up' : tip.cost < tip.costBase ? ' down' : '') : '')}>
+          消耗能量 {tip.cost}
+          {tip.costBase != null ? `（基础 ${tip.costBase}，${tip.cost - tip.costBase > 0 ? '+' : ''}${tip.cost - tip.costBase}）` : ''}
+        </div>
+      )}
+      {tip.pos > 0 && (
+        <div className="pvp-skill-tip-desc">
+          技能位：{tip.pos} 号位{tip.tr > 0 ? ` · 使用后传动 ${tip.tr} 格` : ''}
+        </div>
+      )}
+      {tip.adjMode > 0 && (
+        <div className="pvp-skill-tip-desc">
+          两侧技能威力：{tip.adjL} / {tip.adjR} · {tip.adjMode === 1
+            ? `和÷${tip.adjDiv} = ${tip.adjVal}`
+            : `差÷${tip.adjDiv} = +${tip.adjVal}`}
+        </div>
+      )}
+      {tip.nearPow > 0 && (
+        <div className="pvp-skill-tip-desc">相邻被动：威力+{tip.nearPow}</div>
+      )}
+      {tip.nearCost != null && tip.nearCost !== 0 && (
+        <div className="pvp-skill-tip-desc">
+          相邻被动：能耗{tip.nearCost > 0 ? '+' : ''}{tip.nearCost}
+        </div>
+      )}
+      {tip.choice && (
+        <div className="pvp-skill-tip-desc">
+          {tip.slotPow > 0
+            ? `二选一：伤害按 +${tip.slotPow} 威力估算；选「额外传动」时伤害更低`
+            : '二选一：当前位置只能选额外传动，不影响伤害'}
+        </div>
+      )}
+      {(tip.slotPow || tip.slotHits || tip.slotCost || tip.slotPrio) && (
+        <div className="pvp-skill-tip-desc">
+          当前槽位加成：
+          {[
+            tip.slotPow ? `威力${tip.slotPow > 0 ? '+' : ''}${tip.slotPow}` : '',
+            tip.slotHits ? `连击+${tip.slotHits}` : '',
+            tip.slotCost ? `能耗${tip.slotCost > 0 ? '+' : ''}${tip.slotCost}` : '',
+            tip.slotPrio ? `先手${tip.slotPrio > 0 ? '+' : ''}${tip.slotPrio}` : '',
+          ].filter(Boolean).join('，')}
+        </div>
+      )}
+      {tip.gp > 0 && (
+        <div className="pvp-skill-tip-desc">
+          齿轮扭矩：位置变化 {tip.gpN || 0} 次 × +{tip.gp} 威力
+          {tip.gpN > 0 ? `（已 +${tip.gp * tip.gpN}）` : ''}
+        </div>
       )}
       {tip.dmg > 0 && (
         <div className="pvp-skill-tip-desc">
@@ -61,6 +112,7 @@ const BUFF_LABEL = {
   'd+': '物防增', 'd-': '物防减',
   'f+': '魔防增', 'f-': '魔防减',
   's+': '速度增', 's-': '速度减',
+  'ch': '蓄力',
 }
 function buffLabel(b) {
   if (b.k === 'e') return b.l || b.n
@@ -70,11 +122,12 @@ function buffLabel(b) {
 function buffTitle(b) {
   const base = b.n + (b.s > 1 ? ` ×${b.s}` : '')
   if (b.k === 't') return `特性 · ${base}${b.d ? ' · ' + b.d : ''}`
+  if (b.k === 'ch') return base + ' · 蓄力中,下回合释放蓄力技能'
   if (b.k === 'c+' || b.k === 'c-') return base + ' · 连击次数修正已计入伤害预估'
   return b.d ? `${base} · ${b.d}` : base
 }
 function BuffBadge({ b }) {
-  const kind = b.k === 't' ? 'trait' : (b.k === 'e' || b.k.endsWith('+') ? 'up' : 'dn')
+  const kind = b.k === 't' ? 'trait' : (b.k === 'ch' ? 'charge' : (b.k === 'e' || b.k.endsWith('+') ? 'up' : 'dn'))
   return (
     <span className={'pvp-buff ' + kind} title={buffTitle(b)}>
       {b.k === 't' ? b.n : buffLabel(b)}{!(b.k === 'e' && b.l) && b.s > 1 ? `×${b.s}` : ''}
@@ -101,6 +154,25 @@ function BuffBadges({ buffs }) {
       )}
     </div>
   )
+}
+
+// 冻结:每层 5% 最大生命的斩杀线,不是每层直接扣血;冰系精灵免疫。
+function FreezeChip({ pet }) {
+  const f = pet?.freeze
+  if (!f || !(f.s > 0)) return null
+  const label = f.immune ? '冻结免疫' : (f.lethal ? '冻结斩杀' : `冻结×${f.s} · ≤${f.pct}%`)
+  const title = f.immune
+    ? `冻结 ${f.s} 层(冰系精灵免疫)`
+    : `冻结 ${f.s} 层:剩余生命 ≤ ${f.pct}%(${f.hp} HP)时力竭`
+  return <span className={'pvp-freeze' + (f.immune ? ' immune' : f.lethal ? ' lethal' : '')} title={title}>{label}</span>
+}
+
+// 蓄力状态:龙系技能需要蓄力一回合,下回合释放;优先显示正在蓄的技能名。
+function ChargeChip({ pet }) {
+  const charging = pet?.charge || (pet?.buffs || []).some((b) => b.k === 'ch')
+  if (!charging) return null
+  const label = pet?.chargeSkill ? `蓄力中:${pet.chargeSkill}` : '蓄力中'
+  return <span className="pvp-charge" title="蓄力中:下回合释放蓄力技能,伤害为释放时预估">{label}</span>
 }
 
 // 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
@@ -143,10 +215,13 @@ function PetCard({ pet, onTip, onTipHide }) {
       <div className="pvp-pet-defs">
         <span>物防 <b>{pet?.pdef > 0 ? pet.pdef : '—'}</b></span>
         <span>魔防 <b>{pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
+        <FreezeChip pet={pet} />
+        <ChargeChip pet={pet} />
       </div>
       <div className="pvp-pet-skills">
         {skills.length ? skills.map((s) => (
           <div key={s.id} className="pvp-skill">
+            {s.pos > 0 && <span className="pvp-skill-pos" title={`技能位 ${s.pos}`}>{s.pos}</span>}
             {s.icon
               ? <img className="pvp-skill-icon" src={imgURL(s.icon)} alt={s.name}
                   onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
@@ -155,7 +230,7 @@ function PetCard({ pet, onTip, onTipHide }) {
             {(s.dmg > 0 || s.srv > 0) && (
               <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
                 title={s.dmg > 0
-                  ? `公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}`
+                  ? `公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`
                   : `服务器数值 ${s.srv}（damage_param，非实际扣血）`}>
                 {s.dmg > 0
                   ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`))
@@ -188,14 +263,21 @@ function PetBrief({ pet, onTip, onTipHide }) {
         <span>魔 <b>{pet?.matk > 0 ? pet.matk : '—'}</b></span>
         <span>双防 <b>{pet?.pdef > 0 ? pet.pdef : '—'} / {pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
         <span>能量 <b>{energyText(pet)}</b></span>
+        <FreezeChip pet={pet} />
+        <ChargeChip pet={pet} />
       </div>
       {skills.length > 0 && (
         <div className="pvp-bench-skills">
-          {skills.map((s) => (s.icon
-            ? <img key={s.id} className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name}
-                onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
-            : <div key={s.id} className="pvp-skill-icon pvp-skill-sm pvp-skill-none"
-                onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>))}
+          {skills.map((s) => (
+            <span key={s.id} className="pvp-bench-skill">
+              {s.pos > 0 && <span className="pvp-skill-pos sm" title={`技能位 ${s.pos}`}>{s.pos}</span>}
+              {s.icon
+                ? <img className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name}
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+                : <div className="pvp-skill-icon pvp-skill-sm pvp-skill-none"
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
+            </span>
+          ))}
         </div>
       )}
     </div>
@@ -279,7 +361,14 @@ export default function Pvp() {
     const r = e.currentTarget.getBoundingClientRect()
     const below = r.top < 180
     const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
-    setTip({ name: s.name, desc: s.desc, x, y: below ? r.bottom + 8 : r.top - 8, below })
+    setTip({
+      name: s.name, desc: s.desc, charge: s.charge, dmg: s.dmg, hits: s.hits, kill: s.kill,
+      srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, gp: s.gp, gpN: s.gpN,
+      slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
+      adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
+      nearPow: s.nearPow, nearCost: s.nearCost, choice: s.choice,
+      x, y: below ? r.bottom + 8 : r.top - 8, below,
+    })
   }
   const hideTip = () => setTip(null)
 
@@ -302,6 +391,11 @@ export default function Pvp() {
       <div className="pvp-head">
         <h2>PVP 对战</h2>
         <div className="pvp-head-side">
+          {live?.weather && (
+            <span className="pvp-weather" title={live.rain ? '雨天:水系技能威力 +75%' : `当前天气:${live.weather}`}>
+              {live.weather}
+            </span>
+          )}
           {live && <span className="pvp-round">回合 <b>{live.round || 0}</b></span>}
           <button className="btn btn-icon" onClick={() => setSwapped((v) => !v)}
             title="对调我方/敌方面板(只换位置,不刷新已积累的精灵数据,便于对比)">⇄</button>

@@ -23,6 +23,7 @@ package pipeline
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -57,7 +58,14 @@ type pvpPet struct {
 	HasEnergy   bool            // 是否收到 energy 字段
 	Skills      []int32         // 当前 4 个技能 id(skill_round_data type==1)
 	SkillDamage map[int32]int32 // 技能 id → 服务器 damage_param(伤害预览,非实际扣血)
-	Buffs       []pvpBuff       // 当前身上 buff(battle_inside_pet_info.buffs,伤害预估用)
+	// 技能动态元数据(skill_round_data):当前实际能耗、服务器累计使用次数、
+	// 最近一次应对结果(1成功/-1失败/0无),以及本地观测到的应对成功次数。
+	SkillCost      map[int32]int32
+	SkillCastCnt   map[int32]int32
+	SkillRestraint map[int32]int32
+	SkillResponses map[int32]int32
+	SkillPos       map[int32]int32 // 技能 id → 当前技能位(1~4,skill_round_data.pos;机械系槽位/传动用)
+	Buffs          []pvpBuff       // 当前身上 buff(battle_inside_pet_info.buffs,伤害预估用)
 }
 
 // pvpBuff 是一层战场 buff:buff_id 即 BUFF_CONF id,stack 为层数。
@@ -71,6 +79,16 @@ type pvpBuff struct {
 func pvpInt32(pm protoreflect.Message, name string) (int32, bool) {
 	fd := pm.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil || !pm.Has(fd) {
+		return 0, false
+	}
+	return pvpInt32Value(pm, name)
+}
+
+// pvpInt32Value 读字段值,不要求 proto3 标量有 presence:显式下发的 0
+// (如技能能耗被减到 0)与「字段不存在」等价,但调用方需要拿到 0。
+func pvpInt32Value(pm protoreflect.Message, name string) (int32, bool) {
+	fd := pm.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil {
 		return 0, false
 	}
 	v := pm.Get(fd)
@@ -111,41 +129,187 @@ type pvpState struct {
 	spectating bool  // 观战模式:中途进观战收不到 0x1316 ENTER,靠回合末 data_update 建敌方队
 	battleID   int32 // 当前对局标识(0x1316 init_info.battle_id / 0x131a state_info.battle_id)
 	round      int32
+	weather    int32 // 0x1316 weather_id(1晴/3小雨/4大雨/5暴雪/6沙暴/14雷鸣…)
 	mode       int32 // battle_mode 原值(日志与前端透传,判据未依赖)
 	me         pvpTeam
 	foe        pvpTeam
-	meActive   int32           // 我方当前出战宠 pet_id
-	foeActive  int32           // 敌方当前出战宠 pet_id
-	hp         map[int32]int32 // pet_id → 最新血量(pet_sync_info.hp_result)
-	entries    map[int32]int32 // 双方 pet_id → 入场次数(落雷等威力增长类技能预估)
-	entryRound map[int32]int32 // 双方 pet_id → 最近一次入场所属回合(专注力等「入场首回合」特性)
-	casts      map[int32]int32 // 我方 skill_id → 已使用次数(威力增长类技能预估)
-	elemCasts  map[int32]int32 // 我方 系别id → 该系技能已使用次数(其他系触发类)
+	meActive   int32                     // 我方当前出战宠 pet_id
+	foeActive  int32                     // 敌方当前出战宠 pet_id
+	hp         map[int32]int32           // pet_id → 最新血量(pet_sync_info.hp_result)
+	entries    map[int32]int32           // 双方 pet_id → 入场次数(落雷等威力增长类技能预估)
+	entryRound map[int32]int32           // 双方 pet_id → 最近一次入场所属回合(专注力等「入场首回合」特性)
+	casts      map[int32]map[int32]int32 // 双方 pet_id → skill_id → 已使用次数(威力增长类技能预估)
+	elemCasts  map[int32]map[int32]int32 // 双方 pet_id → 系别id → 该系技能已使用次数(其他系触发类)
+	// 机械系传动:skill_round_data.pos 变化即位置变化(齿轮扭矩每回合 +15 威力),
+	// posSnap 保存上一回合的技能位快照,posRound 防止同一回合重复计数。
+	posSnap  map[int32]map[int32]int32
+	posRound map[int32]int32
+	// skillPosChanges 按“技能自身”累计号位变化:齿轮扭矩只在自己的号位变化时 +15,
+	// 其他技能传动导致整排换位但齿轮扭矩没动时不计。
+	skillPosChanges map[int32]map[int32]int32
 	// 迸发(order93):入场后的首次行动有效;active 变化标记,非被动技能施法后清除。
-	burstPending map[int32]bool
-	lastFoeAct   int32 // 上一次敌方出战宠:变化即视为新入场一次
-	kills        int32 // 我方击败敌方宠次数(翻倍类预估)
-	lastFoeDn    bool  // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
-	lastMeAct    int32 // 上一次我方出战宠:变化即视为新入场一次
-	meDown       bool  // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
-	foeDown      bool  // 敌方同上
+	burstPending   map[int32]bool
+	lastSkill      map[int32]int32 // 双方 pet_id → 最近一次非被动施法技能(蓄力展示用)
+	lastSkillRound map[int32]int32 // 双方 pet_id → 最近一次施法所属回合(上回合状态技能条件)
+	lastFoeAct     int32           // 上一次敌方出战宠:变化即视为新入场一次
+	kills          int32           // 我方击败敌方宠次数(翻倍类预估)
+	lastFoeDn      bool            // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
+	lastMeAct      int32           // 上一次我方出战宠:变化即视为新入场一次
+	meDown         bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
+	foeDown        bool            // 敌方同上
 }
 
 // reset 清空观测态并按对局标识重置(battleID=0 表示对局未知或已退出)。
 func (st *pvpState) reset(battleID int32) {
 	st.inBattle, st.spectating = false, false
 	st.battleID = battleID
-	st.round, st.mode = 0, 0
+	st.round, st.weather, st.mode = 0, 0, 0
 	st.me, st.foe = pvpTeam{}, pvpTeam{}
 	st.meActive, st.foeActive = 0, 0
 	st.hp = map[int32]int32{}
 	st.entries = map[int32]int32{}
 	st.entryRound = map[int32]int32{}
-	st.casts = map[int32]int32{}
-	st.elemCasts = map[int32]int32{}
+	st.casts = map[int32]map[int32]int32{}
+	st.elemCasts = map[int32]map[int32]int32{}
+	st.posSnap = map[int32]map[int32]int32{}
+	st.posRound = map[int32]int32{}
+	st.skillPosChanges = map[int32]map[int32]int32{}
 	st.burstPending = map[int32]bool{}
+	st.lastSkill = map[int32]int32{}
+	st.lastSkillRound = map[int32]int32{}
 	st.kills, st.lastFoeDn, st.lastMeAct, st.lastFoeAct = 0, false, 0, 0
 	st.meDown, st.foeDown = false, false
+}
+
+// pvpIsRain 雨天(小雨/大雨):0x1316 weather_id 3/4。
+func pvpIsRain(id int32) bool { return id == 3 || id == 4 }
+
+// pvpWeatherMatch 天气条件匹配:3/4 视为同一种雨天;未知(0)时不排除,避免缺数据漏算。
+func pvpWeatherMatch(cond, cur int32) bool {
+	if cond == 0 || cur == 0 {
+		return true
+	}
+	if (cond == 3 || cond == 4) && (cur == 3 || cur == 4) {
+		return true
+	}
+	return cond == cur
+}
+
+func pvpWeatherOf(st *pvpState) int32 {
+	if st == nil {
+		return 0
+	}
+	return st.weather
+}
+
+// 冻结:每层为最大生命 5% 的斩杀线,冰系精灵免疫;不是每层直接扣血。
+var pvpFreezeBuffIDs = map[int32]bool{20580010: true, 28910337: true}
+
+func pvpFreezeStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if !pvpFreezeBuffIDs[b.ID] {
+			continue
+		}
+		s := b.Stack
+		if s < 1 {
+			s = 1
+		}
+		n += s
+	}
+	return n
+}
+
+var pvpChargeBuffIDs = map[int32]bool{20880010: true, 20880020: true}
+
+func pvpChargeStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if pvpChargeBuffIDs[b.ID] {
+			s := b.Stack
+			if s < 1 {
+				s = 1
+			}
+			n += s
+		}
+	}
+	return n
+}
+
+func pvpRecordCastSkill(st *pvpState, c pvpSkillCast, round int32) {
+	if c.passive || c.skillID == 0 {
+		return
+	}
+	if st.lastSkill == nil {
+		st.lastSkill = map[int32]int32{}
+	}
+	if st.lastSkillRound == nil {
+		st.lastSkillRound = map[int32]int32{}
+	}
+	st.lastSkill[c.caster] = c.skillID
+	if round > 0 {
+		st.lastSkillRound[c.caster] = round
+	}
+}
+
+func pvpTypeIsIce(types []int32) bool {
+	for _, t := range types {
+		if t == 9 {
+			return true
+		}
+	}
+	return false
+}
+
+func pvpFreezeThreshold(maxHp, stacks int32) int32 {
+	if maxHp <= 0 || stacks <= 0 {
+		return 0
+	}
+	pct := stacks * 5
+	if pct > 100 {
+		pct = 100
+	}
+	return maxHp * pct / 100
+}
+
+// pvpWeatherName 天气中文名(WEATHER_CONF);雨天统一显示「雨天」。
+func pvpWeatherName(id int32) string {
+	switch id {
+	case 1:
+		return "晴天"
+	case 2:
+		return "阴天"
+	case 3, 4:
+		return "雨天"
+	case 5:
+		return "暴风雪"
+	case 6:
+		return "沙尘暴"
+	case 7:
+		return "雾天"
+	case 8:
+		return "异常天气"
+	case 9:
+		return "小雪"
+	case 10:
+		return "空白天气"
+	case 11:
+		return "噩梦空间"
+	case 12:
+		return "噩梦领地"
+	case 13:
+		return "雾气噩梦"
+	case 14:
+		return "雷鸣"
+	case 15:
+		return "永夜"
+	case 16:
+		return "流星"
+	case 17:
+		return "流星雨"
+	default:
+		return ""
+	}
 }
 
 // swapSides 把「我方/敌方」两个面板整体对调(同一场对局内换了被观战方时用):
@@ -232,6 +396,9 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		st.inBattle, st.spectating = true, false
 		st.mode = firstInt(pd, "battle_mode")
 		st.round = firstInt(pd, "round")
+		if w := firstInt(pd, "weather_id"); w != 0 {
+			st.weather = w
+		}
 		p.pushPvp(st, m.Time, acc, "inbattle")
 		return
 	}
@@ -242,6 +409,9 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 	}
 	st.mode = firstInt(pd, "battle_mode")
 	st.round = firstInt(pd, "round")
+	if w := firstInt(pd, "weather_id"); w != 0 {
+		st.weather = w
+	}
 	p.pushPvp(st, m.Time, acc, "inbattle")
 }
 
@@ -303,10 +473,15 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	// 所有 state_type 都要处理;按 data_update.uin 归属,避免双方 pet_id 重号串队。
 	pvpMergeDataUpdates(st, pd)
 	st.round = firstInt(pd, "round")
+	if w := firstInt(pd, "weather_id"); w != 0 {
+		st.weather = w
+	}
+	pvpTrackPositions(st)
 	// ROUND 也带 perform_cmd(上回合行动回放):只据施法记录标记行动方为出战宠,
 	// 技能数据一律以服务器下发的 skill_round_data 为准。
 	for _, c := range collectPvpSkillCasts(pd) {
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		pvpRecordCastSkill(st, c, st.round-1) // 0x131a 的 perform_cmd 是上回合回放
 		// 迸发只给入场后的首次行动;被动触发不算行动,不消耗。
 		if !c.passive && st.burstPending != nil {
 			st.burstPending[c.caster] = false
@@ -586,14 +761,28 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 	for _, c := range collectPvpSkillCasts(pd) {
 		meteorLogLine("PVP CAST caster=%d uin=%d target=%d skill=%d", c.caster, c.uin, c.target, c.skillID)
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		pvpRecordCastSkill(st, c, st.round) // 0x1324 实时行动
 		if !c.passive && st.burstPending != nil {
 			st.burstPending[c.caster] = false // 首次行动已用掉,后续技能不再有迸发
 		}
-		// 我方施法计数(「每次使用后威力+N」类预估用;0x131a 的回放不重复计)。
-		if c.skillID != 0 && c.caster == st.meActive {
-			st.casts[c.skillID]++
+		// 双方施法计数(「每次使用后威力+N」「每用其他系技能+N」类预估用;
+		// 0x131a 的回放不重复计,被动触发不算主动使用)。
+		if c.skillID != 0 && !c.passive {
+			if st.casts == nil {
+				st.casts = map[int32]map[int32]int32{}
+			}
+			if st.casts[c.caster] == nil {
+				st.casts[c.caster] = map[int32]int32{}
+			}
+			st.casts[c.caster][c.skillID]++
 			if sb, ok := p.db.SkillBattleOf(c.skillID); ok && sb.Elem != 0 {
-				st.elemCasts[sb.Elem]++ // 分系计数(山火/光能聚集类「其他X系技能」触发)
+				if st.elemCasts == nil {
+					st.elemCasts = map[int32]map[int32]int32{}
+				}
+				if st.elemCasts[c.caster] == nil {
+					st.elemCasts[c.caster] = map[int32]int32{}
+				}
+				st.elemCasts[c.caster][sb.Elem]++ // 分系计数
 			}
 		}
 	}
@@ -785,7 +974,11 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 	}
 	skills := []int32{}
 	sdm := map[int32]int32{}
-	addSkills := func(field protoreflect.Name) {
+	scost := map[int32]int32{}
+	scast := map[int32]int32{}
+	srestraint := map[int32]int32{}
+	spos := map[int32]int32{}
+	addSkills := func(field protoreflect.Name, withPos bool) {
 		f := bi.Descriptor().Fields().ByName(field)
 		if f == nil || !bi.Has(f) {
 			return
@@ -810,20 +1003,60 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 			}
 			if !seen && len(skills) < 4 { // 同一技能可能占多条,去重防重复图标
 				skills = append(skills, id)
+				seen = true // 只有进入当前 4 技能列表的 id 才记录 pos(排除额外 type1 条目)
 			}
 			if dmg := pvpSkillDamage(sm); dmg > 0 {
 				sdm[id] = dmg
 			}
+			// 当前技能列表里的能耗 0 也是有效值(被减到 0),不能因 proto3 缺省而丢掉;
+			// 历史 used_original_skill 不作为当前能耗来源,只收显式非零值。
+			if withPos {
+				if v, ok := pvpInt32Value(sm, "cost_energy"); ok {
+					scost[id] = v
+				}
+			} else if v, ok := pvpInt32(sm, "cost_energy"); ok {
+				scost[id] = v
+			}
+			if v, ok := pvpInt32(sm, "cast_cnt"); ok {
+				scast[id] = v
+			}
+			// 技能位只认当前 skill_round_data 且属于 4 技能列表的条目;
+			// used_original_skill 是历史记录,pos 不可靠。
+			if withPos && seen {
+				if v, ok := pvpInt32(sm, "pos"); ok && v >= 1 && v <= 4 {
+					spos[id] = v
+				}
+			}
+			if rf := sm.Descriptor().Fields().ByName("restraint_types"); rf != nil && sm.Has(rf) {
+				rl := sm.Get(rf).List()
+				for i := 0; i < rl.Len(); i++ {
+					if v, ok := pvpInt32(rl.Get(i).Message(), "restraint_type"); ok {
+						srestraint[id] = v // 单目标 PVP 取最后一个结果
+					}
+				}
+			}
 		}
 	}
-	addSkills("skill_round_data")
+	addSkills("skill_round_data", true)
 	// 敌方 only 下发已用过的技能(used_original_skill),未用技能不会提前出现。
-	addSkills("used_original_skill")
+	addSkills("used_original_skill", false)
 	if len(skills) > 0 {
 		u.Skills = skills
 	}
 	if len(sdm) > 0 {
 		u.SkillDamage = sdm
+	}
+	if len(scost) > 0 {
+		u.SkillCost = scost
+	}
+	if len(scast) > 0 {
+		u.SkillCastCnt = scast
+	}
+	if len(srestraint) > 0 {
+		u.SkillRestraint = srestraint
+	}
+	if len(spos) > 0 {
+		u.SkillPos = spos
 	}
 	// buffs:每层 BattleBuffInfo 带 buff_id(即 BUFF_CONF id)与 stack(层数),
 	// 伤害预估的攻防等级/技能威力/减伤乘区据此结算。
@@ -984,6 +1217,40 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 					}
 					for k, v := range u.SkillDamage {
 						d.SkillDamage[k] = v
+					}
+				}
+				if len(u.SkillCost) > 0 {
+					if d.SkillCost == nil {
+						d.SkillCost = map[int32]int32{}
+					}
+					for k, v := range u.SkillCost {
+						d.SkillCost[k] = v
+					}
+				}
+				if len(u.SkillPos) > 0 { // 技能位是当前 4 技能的完整快照,位置变化须整体替换
+					d.SkillPos = u.SkillPos
+				}
+				if len(u.SkillRestraint) > 0 {
+					if d.SkillRestraint == nil {
+						d.SkillRestraint = map[int32]int32{}
+					}
+					for k, v := range u.SkillRestraint {
+						d.SkillRestraint[k] = v
+					}
+				}
+				if len(u.SkillCastCnt) > 0 {
+					if d.SkillCastCnt == nil {
+						d.SkillCastCnt = map[int32]int32{}
+					}
+					if d.SkillResponses == nil {
+						d.SkillResponses = map[int32]int32{}
+					}
+					for k, v := range u.SkillCastCnt {
+						old := d.SkillCastCnt[k]
+						if v > old && u.SkillRestraint[k] == 1 {
+							d.SkillResponses[k]++
+						}
+						d.SkillCastCnt[k] = v
 					}
 				}
 				found = true
@@ -1199,14 +1466,16 @@ func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 		foeTgt = p.pvpDmgTarget(u, st.hp[u.PetID])
 	}
 	p.srv.Hub().Broadcast("pvp", acc, map[string]any{
-		"ts":    t.Unix(),
-		"state": state, // inbattle | battle | done
-		"in":    st.inBattle,
-		"round": st.round,
-		"mode":  st.mode,
-		"bid":   st.battleID, // 对局标识:前端据此判断是否新的一场
-		"me":    p.pvpTeamPayload(st, st.me, st.hp, st.meActive, meTgt),
-		"foe":   p.pvpTeamPayload(st, st.foe, st.hp, st.foeActive, foeTgt),
+		"ts":      t.Unix(),
+		"state":   state, // inbattle | battle | done
+		"in":      st.inBattle,
+		"round":   st.round,
+		"weather": pvpWeatherName(st.weather),
+		"rain":    pvpIsRain(st.weather),
+		"mode":    st.mode,
+		"bid":     st.battleID, // 对局标识:前端据此判断是否新的一场
+		"me":      p.pvpTeamPayload(st, st.me, st.hp, st.meActive, meTgt),
+		"foe":     p.pvpTeamPayload(st, st.foe, st.hp, st.foeActive, foeTgt),
 	})
 }
 
@@ -1220,11 +1489,13 @@ type pvpDmgTarget struct {
 	hasEnergy bool    // 能量是否已下发(未知时不套用敌方能量条件)
 	// 冰钻(20340060)是服务器放在敌方身上的“对方技能总能耗”层数标记;
 	// 布鲁斯的冰钻特性(20630190/28910052)按这些层数给自己攻击加威力。
-	iceDrill int32
-	curHp    int32     // 当前血量(判斩杀)
-	maxHp    int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
-	buffs    []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
-	mixed    bool      // 防守方是否混血精灵(色散+50%)
+	iceDrill        int32
+	freeze          int32     // 冻结层数(20580010/28910337)
+	freezeThreshold int32     // 冻结斩杀线 HP;冰系免疫时为 0
+	curHp           int32     // 当前血量(判斩杀)
+	maxHp           int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
+	buffs           []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
+	mixed           bool      // 防守方是否混血精灵(色散+50%)
 	// 防守方 buff 折算(万分比,攻防等级分子/分母与最终乘区):
 	pdefUp int32 // 物防提升(分母)
 	mdefUp int32 // 魔防提升(分母)
@@ -1253,6 +1524,11 @@ type pvpBuffStages struct {
 }
 
 func (p *Pipeline) pvpBuffStages(buffs []pvpBuff, first bool) pvpBuffStages {
+	return p.pvpBuffStagesWeather(buffs, first, 0)
+}
+
+// pvpBuffStagesWeather 同 pvpBuffStages,并过滤天气条件 buff(天气未知时不排除)。
+func (p *Pipeline) pvpBuffStagesWeather(buffs []pvpBuff, first bool, weather int32) pvpBuffStages {
 	var s pvpBuffStages
 	for _, b := range buffs {
 		e, ok := p.db.BuffEffectOf(b.ID)
@@ -1261,6 +1537,9 @@ func (p *Pipeline) pvpBuffStages(buffs []pvpBuff, first bool) pvpBuffStages {
 		}
 		if e.First && !first {
 			continue // 顺风/破空等:未先手时不生效
+		}
+		if e.Weather != 0 && weather != 0 && !pvpWeatherMatch(e.Weather, weather) {
+			continue // 冰雪魂魄等:天气不匹配时不生效
 		}
 		n := b.Stack
 		if n < 1 {
@@ -1339,6 +1618,10 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 		if t.mdef == 0 && pc.Sd != 0 {
 			t.mdef = racePanel(pc.Sd)
 		}
+	}
+	t.freeze = pvpFreezeStacks(u.Buffs)
+	if t.freeze > 0 && !pvpTypeIsIce(t.types) {
+		t.freezeThreshold = pvpFreezeThreshold(u.Hp, t.freeze)
 	}
 	return t
 }
@@ -1594,6 +1877,229 @@ func (p *Pipeline) pvpHasBuffEffect(buffs []pvpBuff, id int32) bool {
 	return false
 }
 
+// pvpSkillPos 取技能当前号位(1~4),只认服务器 skill_round_data.pos。
+// 缺失时返回 0(不按列表顺序猜,避免槽位加成算错)。
+func pvpSkillPos(u *pvpPet, id int32) int32 {
+	if u == nil {
+		return 0
+	}
+	if p, ok := u.SkillPos[id]; ok && p >= 1 && p <= 4 {
+		return p
+	}
+	return 0
+}
+
+// pvpSlotVal 按 1~4 号位取槽位修正值,越界返回 0。
+func pvpSlotVal(vals []int32, pos int32) int32 {
+	if pos < 1 || int(pos) > len(vals) {
+		return 0
+	}
+	return vals[pos-1]
+}
+
+// pvpSkillPriority 技能优先级 + 槽位先手修正;数据表未写优先级时按常规 5。
+func pvpSkillPriority(sb gamedata.SkillBattle, pos int32) int32 {
+	prio := sb.Priority
+	if prio == 0 {
+		prio = 5
+	}
+	return prio + pvpSlotVal(sb.SlotPrio, pos)
+}
+
+// pvpTrackPositions 在回合开始快照后统计**每个技能自己**的号位变化
+// (机械系「齿轮扭矩」只在自己的号位变化时 +15;别的技能传动不算)。
+// 同一回合同一只宠最多统计一次;新出现的技能(服务器逐条补技能)不计。
+func pvpTrackPositions(st *pvpState) {
+	if st == nil || st.round <= 0 {
+		return
+	}
+	if st.posSnap == nil {
+		st.posSnap = map[int32]map[int32]int32{}
+	}
+	if st.posRound == nil {
+		st.posRound = map[int32]int32{}
+	}
+	if st.skillPosChanges == nil {
+		st.skillPosChanges = map[int32]map[int32]int32{}
+	}
+	for _, team := range []*pvpTeam{&st.me, &st.foe} {
+		for i := range team.Pets {
+			u := &team.Pets[i]
+			if u.PetID == 0 || len(u.SkillPos) == 0 {
+				continue
+			}
+			old := st.posSnap[u.PetID]
+			if old != nil && st.posRound[u.PetID] != st.round {
+				for id, p := range u.SkillPos {
+					if op, ok := old[id]; ok && op != p {
+						if st.skillPosChanges[u.PetID] == nil {
+							st.skillPosChanges[u.PetID] = map[int32]int32{}
+						}
+						st.skillPosChanges[u.PetID][id]++
+					}
+				}
+				st.posRound[u.PetID] = st.round
+			}
+			cp := make(map[int32]int32, len(u.SkillPos))
+			for k, v := range u.SkillPos {
+				cp[k] = v
+			}
+			st.posSnap[u.PetID] = cp
+		}
+	}
+}
+
+// pvpSkillAtPos 取某号位上的技能 id;位置未下发时返回 0。
+func pvpSkillAtPos(u *pvpPet, pos int32) int32 {
+	if u == nil || pos < 1 || pos > 4 {
+		return 0
+	}
+	for id, p := range u.SkillPos {
+		if p == pos {
+			return id
+		}
+	}
+	return 0
+}
+
+// pvpNearBonus 累加当前技能左右相邻技能上的某个被动值
+// (减压阀 NearPower / 轴承支撑 NearCost)。位置在 1/4 号位时只有一侧。
+func (p *Pipeline) pvpNearBonus(u *pvpPet, pos int32, get func(gamedata.SkillBattle) int32) int32 {
+	if u == nil || pos < 1 || pos > 4 {
+		return 0
+	}
+	var sum int32
+	for _, np := range []int32{pvpAdjacentPos(pos, -1), pvpAdjacentPos(pos, 1)} {
+		nid := pvpSkillAtPos(u, np)
+		if nid == 0 {
+			continue
+		}
+		if sb, ok := p.db.SkillBattleOf(nid); ok {
+			sum += get(sb)
+		}
+	}
+	return sum
+}
+
+// pvpGrowthPower 技能基础威力 + 永久增长类效果(入场/使用/回合/系别/击败/应对)。
+// 两侧技能威力(钢钻/六自由度)取相邻技能的“面板威力”时也用它。
+func pvpGrowthPower(st *pvpState, u *pvpPet, id int32, sb gamedata.SkillBattle) int32 {
+	if st == nil {
+		st = &pvpState{}
+	}
+	power := sb.Power
+	switch sb.GMode {
+	case 1: // 每次入场 +N(首次入场按基础威力)
+		if n := st.entries[u.PetID]; n > 1 {
+			power += (n - 1) * sb.GAdd
+		}
+	case 2: // 每次使用后 +N(已用次数即累计增长)
+		power += st.casts[u.PetID][id] * sb.GAdd
+	case 3: // 每回合结束 +N(第 R 回合按 R-1 次增长)
+		if r := st.round; r > 1 {
+			power += (r - 1) * sb.GAdd
+		}
+	case 4, 6: // 每用 1 次其他 GElem 系技能:4=翻倍 6=+N(计数扣除本技能自身使用)
+		n := st.elemCasts[u.PetID][sb.GElem] - st.casts[u.PetID][id]
+		if n < 0 {
+			n = 0
+		}
+		if sb.GMode == 4 {
+			if n > 12 { // 翻倍上限,防溢出也避免离谱估值
+				n = 12
+			}
+			power <<= uint(n)
+		} else {
+			power += n * sb.GAdd
+		}
+	case 7: // 每使用过 1 个其他系别技能 +N(过曝等,不限具体系别)
+		var n int32
+		for el, cnt := range st.elemCasts[u.PetID] {
+			if el != 0 && el != sb.Elem {
+				n += cnt
+			}
+		}
+		power += n * sb.GAdd
+	case 5: // 每击败敌方 1 次翻倍
+		n := st.kills
+		if n > 12 {
+			n = 12
+		}
+		power <<= uint(n)
+	case 8: // 每应对成功 1 次 +N(能量刃)
+		power += u.SkillResponses[id] * sb.GAdd
+	}
+	return power
+}
+
+// pvpAdjacentPos 技能位的左右邻位(1↔4 环形):1 号位两侧是 4/2,4 号位两侧是 3/1。
+func pvpAdjacentPos(pos, offset int32) int32 {
+	return (pos-1+offset+4)%4 + 1
+}
+
+// pvpRule24Extra 钢钻/六自由度:读取两侧技能“界面显示威力”(含本系/克制/攻防等级),
+// 按规则折算。返回 value(钢钻=最终威力,六自由度=额外威力)、是否替换基础威力、左右显示威力。
+// 相邻技能自身也是钢钻/六自由度时按一层计算,避免递归。
+func (p *Pipeline) pvpRule24Extra(st *pvpState, u *pvpPet, id, pos int32, tgt *pvpDmgTarget) (value float64, replaceBase bool, left, right int32, ok bool) {
+	sb, ok2 := p.db.SkillBattleOf(id)
+	if !ok2 || sb.AdjMode == 0 || pos < 1 || pos > 4 || tgt == nil {
+		return 0, false, 0, 0, false
+	}
+	side := func(np int32) int32 {
+		nid := pvpSkillAtPos(u, np)
+		if nid == 0 {
+			return 0
+		}
+		return p.pvpDisplayPower(st, u, nid, tgt)
+	}
+	left = side(pvpAdjacentPos(pos, -1))
+	right = side(pvpAdjacentPos(pos, 1))
+	div := sb.AdjDiv
+	if div <= 0 {
+		div = 3
+		if sb.AdjMode == 2 {
+			div = 4
+		}
+	}
+	if sb.AdjMode == 1 { // 钢钻:两侧显示威力之和 ÷ 3,替换基础威力
+		return (float64(left) + float64(right)) / float64(div), true, left, right, true
+	}
+	return math.Abs(float64(left-right)) / float64(div), false, left, right, true // 六自由度:差 ÷ 4
+}
+
+// pvpSkillCost 技能当前能耗:服务器 cost_energy 优先;缺失时用
+// 基础能耗 + 槽位能耗 + 相邻轴承支撑 兜底。
+// 轴承支撑的「主动自身 -1」在首次使用后才计入(实战 round1 服务器仍下发 6)。
+func (p *Pipeline) pvpSkillCost(st *pvpState, u *pvpPet, id int32) int32 {
+	if u == nil {
+		return 0
+	}
+	if v, ok := u.SkillCost[id]; ok {
+		return v
+	}
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok {
+		return 0
+	}
+	pos := pvpSkillPos(u, id)
+	cost := sb.EnergyCost + pvpSlotVal(sb.SlotCost, pos)
+	if u.SkillCastCnt[id] > 0 {
+		cost += sb.OwnCost // 轴承支撑:主动使用后自身能耗永久-1
+	}
+	cost += p.pvpNearBonus(u, pos, func(x gamedata.SkillBattle) int32 { return x.NearCost })
+	if cost < 0 {
+		cost = 0
+	}
+	return cost
+}
+
+// pvpDamageParts 是伤害公式中间结果:disp=界面显示威力,per=单段伤害,hits=段数。
+type pvpDamageParts struct {
+	disp float64
+	per  float64
+	hits int32
+}
+
 // pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
 // id 打 tgt 的伤害:
 //
@@ -1608,42 +2114,60 @@ func (p *Pipeline) pvpHasBuffEffect(buffs []pvpBuff, id int32) bool {
 // 各乘区贡献来自双方出战宠身上的 buff(见 pvpBuffStages);
 // 属性技能(非物攻/魔攻)、缺威力或攻防面板时返回 0(不显示)。
 func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget) (int32, int32, bool) {
-	sb, ok := p.db.SkillBattleOf(id)
-	if !ok || (sb.DamType != 2 && sb.DamType != 3) || sb.Power <= 0 {
+	c, ok := p.pvpCalcDamage(st, u, id, tgt, 0)
+	if !ok {
 		return 0, 0, false
 	}
+	out := int32(math.Floor(c.per * float64(c.hits)))
+	if tgt.curHp <= 0 {
+		return out, c.hits, false
+	}
+	// 冻结不是直接伤害:技能结算后若剩余生命落到冻结斩杀线(每层5%,冰系免疫),同样判力竭。
+	if out >= tgt.curHp || (tgt.freezeThreshold > 0 && tgt.curHp-out <= tgt.freezeThreshold) {
+		return out, c.hits, true
+	}
+	return out, c.hits, false
+}
+
+// pvpDisplayPower 返回技能对 tgt 的“界面显示威力”(本系/克制/攻防等级后的结果),
+// 供钢钻/六自由度读取相邻技能威力。depth=1 时不再展开相邻规则,避免递归。
+func (p *Pipeline) pvpDisplayPower(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget) int32 {
+	c, ok := p.pvpCalcDamage(st, u, id, tgt, 1)
+	if !ok {
+		return 0
+	}
+	return int32(math.Round(c.disp))
+}
+
+// pvpCalcDamage 伤害公式中间计算;depth=0 为当前技能,1 为相邻技能(不展开相邻规则)。
+func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget, depth int) (pvpDamageParts, bool) {
+	sb, ok := p.db.SkillBattleOf(id)
+	// 钢钻基础威力为 0,靠两侧技能威力计算,不能按普通 0 威力技能跳过。
+	if !ok || (sb.DamType != 2 && sb.DamType != 3) || (sb.Power <= 0 && sb.AdjMode == 0) {
+		return pvpDamageParts{}, false
+	}
 	// 威力永久增长类技能(落雷/迫近攻击/山火/光能聚集等):按本局可数的触发次数折算当前威力。
-	power := sb.Power
-	switch sb.GMode {
-	case 1: // 每次入场 +N(首次入场按基础威力)
-		if n := st.entries[u.PetID]; n > 1 {
-			power += (n - 1) * sb.GAdd
-		}
-	case 2: // 每次使用后 +N(已用次数即累计增长)
-		power += st.casts[id] * sb.GAdd
-	case 3: // 每回合结束 +N(第 R 回合按 R-1 次增长)
-		if r := st.round; r > 1 {
-			power += (r - 1) * sb.GAdd
-		}
-	case 4, 6: // 每用 1 次其他 GElem 系技能:4=翻倍 6=+N(计数扣除本技能自身使用)
-		n := st.elemCasts[sb.GElem] - st.casts[id]
-		if n < 0 {
-			n = 0
-		}
-		if sb.GMode == 4 {
-			if n > 12 { // 翻倍上限,防溢出也避免离谱估值
-				n = 12
+	power := pvpGrowthPower(st, u, id, sb)
+	pos := pvpSkillPos(u, id)
+	// 机械系槽位加成(BUFFBASE order117):当前技能位对应的固定威力修正。
+	power += pvpSlotVal(sb.SlotPower, pos)
+	// 齿轮扭矩(BUFFBASE order106):每回合技能位发生变化,本技能威力永久 +N。
+	if sb.PosChangePower != 0 && st != nil {
+		power += st.skillPosChanges[u.PetID][id] * sb.PosChangePower
+	}
+	// 减压阀自身 +20;相邻减压阀给两侧技能 +10。
+	power += sb.OwnPower
+	power += p.pvpNearBonus(u, pos, func(x gamedata.SkillBattle) int32 { return x.NearPower })
+	// 钢钻/六自由度:读取两侧技能的界面显示威力(含本系/克制/攻防等级)。
+	// 钢钻用“和÷3”替换自身基础威力;六自由度在基础威力上追加“差÷4”。
+	powerExtra := 0.0
+	if depth == 0 {
+		if v, replace, _, _, ok := p.pvpRule24Extra(st, u, id, pos, tgt); ok {
+			if replace {
+				power -= sb.Power
 			}
-			power <<= uint(n)
-		} else {
-			power += n * sb.GAdd
+			powerExtra = v
 		}
-	case 5: // 每击败敌方 1 次翻倍
-		n := st.kills
-		if n > 12 {
-			n = 12
-		}
-		power <<= uint(n)
 	}
 	// 魔能爆等能量威力技能:按当前能量查 0~10 威力表(超过 10 按 10)。
 	if len(sb.EnergyPower) > 0 {
@@ -1667,6 +2191,13 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 			e = 0
 		}
 		power += e * sb.PerEnergyPower
+	}
+	// 涌泉等:本技能实际能耗低于基础能耗时,每 -1 加威力(服务器能耗优先,
+	// 缺失时按槽位/相邻轴承支撑等静态修正兜底)。
+	if sb.PerCostPower != 0 && sb.EnergyCost > 0 {
+		if cur := p.pvpSkillCost(st, u, id); cur < sb.EnergyCost {
+			power += (sb.EnergyCost - cur) * sb.PerCostPower
+		}
 	}
 	// 闪击/鸣沙陷阱:按速度/物防差,每 30 点一档加威力(不高于对手不加)。
 	if sb.StatTierStat != 0 && len(sb.StatTierPower) > 0 {
@@ -1695,15 +2226,29 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 			power += sb.CondPower
 		}
 	}
+	weatherPower, weatherPct := int32(0), int32(0)
+	if sb.Weather != 0 && pvpWeatherMatch(sb.Weather, pvpWeatherOf(st)) {
+		weatherPower = sb.WeatherPower
+		weatherPct = sb.WeatherPct * 100 // 存的是百分数(50=+50%),折算成万分比
+	}
+	// 见招拆招:上回合使用状态技能时本次固定加威力;只认紧邻的上一回合。
+	if sb.LastStatusPower != 0 && st != nil && st.round > 0 &&
+		st.lastSkillRound[u.PetID] == st.round-1 {
+		if prev, ok := p.db.SkillBattleOf(st.lastSkill[u.PetID]); ok &&
+			prev.DamType != 2 && prev.DamType != 3 {
+			weatherPower += sb.LastStatusPower
+		}
+	}
 	phys := sb.DamType == 2
 	atk, def := u.Patk, tgt.pdef
 	if !phys {
 		atk, def = u.Matk, tgt.mdef
 	}
 	if atk <= 0 || def <= 0 || u.Lv <= 0 {
-		return 0, 0, false
+		return pvpDamageParts{}, false
 	}
-	first := pvpActsFirst(p.pvpEffectiveSpeed(u), tgt.spd, sb.Priority)
+	// 槽位先手修正(拖拉机 1 号位 +1)与技能优先级同表比较。
+	first := pvpActsFirst(p.pvpEffectiveSpeed(u), tgt.spd, pvpSkillPriority(sb, pos))
 	// 「入场首回合」特性(音速犬专注力等):只在入场回合、且该宠尚未行动时补入
 	// (burstPending 在首次非被动行动后清除),服务器快照里还没带同效果 buff 时也能算对;
 	// 用一次即失效,换下再上场才重新触发。
@@ -1751,7 +2296,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 			buffs = append(buffs, pvpBuff{ID: fb[0], Stack: stack})
 		}
 	}
-	as := p.pvpBuffStages(buffs, first)
+	as := p.pvpBuffStagesWeather(buffs, first, pvpWeatherOf(st))
 	// 迸发(order93):入场后的首次行动加威力;技能自带 + 被动授予的两部分都只在 pending 时计。
 	if st.burstPending[u.PetID] {
 		power += sb.BurstPower + as.burstPower
@@ -1761,6 +2306,10 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	}
 	elemPct, elemAdd := as.elemPowPct[sb.Elem], as.elemPowAdd[sb.Elem]
 	powPct := as.powPct + elemPct
+	// 雨天(小雨/大雨):水系技能威力 +75%,与其它威力百分比先相加,再乘本系/克制/等级。
+	if st != nil && sb.Elem == 5 && pvpIsRain(st.weather) {
+		powPct += 7500
+	}
 	if first {
 		powPct += sb.FirstPower * 100 // 扇风/破空类「先于敌方攻击，本次技能威力+N%」(万分比)
 	}
@@ -1771,7 +2320,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if tgt.iceDrill > 0 && (pvpHasBuffID(u.Buffs, 20630190) || pvpHasBuffID(u.Buffs, 28910052)) {
 		powPct += tgt.iceDrill * 1000
 	}
-	eff := float64(power+as.powAdd+elemAdd) * (1 + float64(powPct)/10000)
+	eff := (float64(power+as.powAdd+elemAdd+weatherPower) + powerExtra) * (1 + float64(powPct+weatherPct)/10000)
 	if eff < 0 {
 		eff = 0
 	}
@@ -1824,6 +2373,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if first && sb.FirstHits > 0 {
 		hits = sb.FirstHits // 疾风刺:先手时 1 连击改为 3 连击
 	}
+	hits += pvpSlotVal(sb.SlotHits, pos) // 传感器:1/3 号位连击 +1
 	if as.comboFix > 0 {
 		hits = as.comboFix
 	} else {
@@ -1838,8 +2388,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if hits > 20 { // 异常叠层兜底
 		hits = 20
 	}
-	out := int32(math.Floor(per * float64(hits)))
-	return out, hits, tgt.curHp > 0 && out >= tgt.curHp
+	return pvpDamageParts{disp: disp, per: per, hits: hits}, true
 }
 
 // findPvpPet 按 pet_id 在队伍里找宠。
@@ -1994,7 +2543,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 	if u == nil {
 		return out
 	}
-	skills := p.pvpPetSkills(u)
+	skills := p.pvpPetSkills(st, u, tgt)
 	if tgt != nil {
 		for _, s := range skills {
 			if dmg, hits, kill := p.pvpEstDamage(st, u, s["id"].(int32), tgt); dmg > 0 {
@@ -2006,6 +2555,18 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 	}
 	pet := p.pvpPetBrief(p.pvpEntryBuffPet(st, u), hp)
 	pet["skills"] = skills
+	if pvpChargeStacks(u.Buffs) > 0 {
+		pet["charge"] = true
+		if st != nil {
+			if sid := st.lastSkill[u.PetID]; sid != 0 {
+				if sb, ok := p.db.SkillBattleOf(sid); ok && sb.Charge {
+					if nm := p.db.SkillName(sid); nm != "" {
+						pet["chargeSkill"] = nm
+					}
+				}
+			}
+		}
+	}
 	out["pet"] = pet
 	// 其余精灵(双方都输出):出战宠除外,仅占位未补到名字的未知宠跳过。
 	others := make([]map[string]any, 0, len(team.Pets))
@@ -2015,7 +2576,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 			continue
 		}
 		b := p.pvpPetBrief(o, hp)
-		b["skills"] = p.pvpPetSkills(o)
+		b["skills"] = p.pvpPetSkills(st, o, tgt)
 		others = append(others, b)
 	}
 	if len(others) > 0 {
@@ -2025,21 +2586,88 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 }
 
 // pvpPetSkills 输出一只宠的技能条目(服务器下发的 skill_round_data 4 技能),
-// 前端据此拼图标 + 中文名悬浮提示。
-func (p *Pipeline) pvpPetSkills(u *pvpPet) []map[string]any {
-	out := make([]map[string]any, 0, len(u.Skills))
-	for _, id := range u.Skills {
+// 前端据此拼图标 + 中文名悬浮提示。有 pos 时按 1~4 号位排序,机械系传动后
+// 图标顺序与游戏内技能位一致。
+func (p *Pipeline) pvpPetSkills(st *pvpState, u *pvpPet, tgt *pvpDmgTarget) []map[string]any {
+	ids := append([]int32{}, u.Skills...)
+	allPos := len(ids) > 0
+	for _, id := range ids {
+		if pvpSkillPos(u, id) == 0 {
+			allPos = false
+			break
+		}
+	}
+	if allPos {
+		sort.SliceStable(ids, func(i, j int) bool {
+			return pvpSkillPos(u, ids[i]) < pvpSkillPos(u, ids[j])
+		})
+	}
+	out := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
 		s := map[string]any{
 			"id":   id,
 			"name": p.db.SkillName(id),
 			"icon": p.db.SkillIcon(id),
 			"desc": p.db.SkillDesc(id),
 		}
-		if u.HasEnergy {
-			s["energy"] = u.Energy // 当前能量(魔能爆等按能量查威力)
+		pos := pvpSkillPos(u, id)
+		if pos > 0 {
+			s["pos"] = pos
 		}
 		if dmg := u.SkillDamage[id]; dmg > 0 {
 			s["srv"] = dmg // 服务器下发的 damage_param(技能伤害预览,非实际扣血)
+		}
+		if sb, ok := p.db.SkillBattleOf(id); ok {
+			// 服务器下发的 cost_energy 是当前实际能耗(可能被双方特性加减);
+			// 与基础能耗不同时一并给出,前端标红「+N」。
+			cost := p.pvpSkillCost(st, u, id)
+			s["cost"] = cost
+			if cost != sb.EnergyCost {
+				s["costBase"] = sb.EnergyCost
+			}
+			if v := p.pvpNearBonus(u, pos, func(x gamedata.SkillBattle) int32 { return x.NearPower }); v != 0 {
+				s["nearPow"] = v // 相邻减压阀:本技能威力修正
+			}
+			if v := p.pvpNearBonus(u, pos, func(x gamedata.SkillBattle) int32 { return x.NearCost }); v != 0 {
+				s["nearCost"] = v // 相邻轴承支撑:本技能能耗修正
+			}
+			if sb.AdjMode != 0 && tgt != nil {
+				if value, replace, left, right, ok := p.pvpRule24Extra(st, u, id, pos, tgt); ok {
+					s["adjMode"] = sb.AdjMode
+					s["adjDiv"] = sb.AdjDiv
+					s["adjL"] = left
+					s["adjR"] = right
+					s["adjVal"] = int32(math.Round(value))
+					s["adjReplace"] = replace
+				}
+			}
+			if sb.Charge {
+				s["charge"] = true // 需蓄力:下回合释放,伤害为释放时预估
+			}
+			if sb.Transmit > 0 {
+				s["tr"] = sb.Transmit // 传动:使用后技能位移动 N 格
+			}
+			if sb.Choice {
+				s["choice"] = true // 二选一:威力加成(估算采用)或额外传动
+			}
+			if sb.PosChangePower != 0 {
+				s["gp"] = sb.PosChangePower
+				if st != nil {
+					s["gpN"] = st.skillPosChanges[u.PetID][id] // 本技能自身已观测到的号位变化次数
+				}
+			}
+			if v := pvpSlotVal(sb.SlotPower, pos); v != 0 {
+				s["slotPow"] = v
+			}
+			if v := pvpSlotVal(sb.SlotHits, pos); v != 0 {
+				s["slotHits"] = v
+			}
+			if v := pvpSlotVal(sb.SlotCost, pos); v != 0 {
+				s["slotCost"] = v
+			}
+			if v := pvpSlotVal(sb.SlotPrio, pos); v != 0 {
+				s["slotPrio"] = v
+			}
 		}
 		out = append(out, s)
 	}
@@ -2071,8 +2699,31 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		"energy":    u.Energy,
 		"hasEnergy": u.HasEnergy,
 	}
-	if pc, ok := p.db.PetCombatOf(u.Base); ok && pc.MaxEnergy > 0 {
+	pc, hasPC := p.db.PetCombatOf(u.Base)
+	if hasPC && pc.MaxEnergy > 0 {
 		out["maxEnergy"] = pc.MaxEnergy
+	}
+	// 自身特性名:服务器下发的同名 buff 即使数据表里没标 t(例如该 buff_id 也被敌方效果引用),
+	// 也按特性展示,避免「悼亡」被拆成力增/魔增。
+	featureName := ""
+	if hasPC {
+		featureName = pc.FeatureName
+	}
+	if n := pvpFreezeStacks(u.Buffs); n > 0 {
+		immune := hasPC && pvpTypeIsIce(pc.Types)
+		threshold := int32(0)
+		if !immune {
+			threshold = pvpFreezeThreshold(u.Hp, n)
+		}
+		cur := hp[u.PetID]
+		pct := n * 5
+		if pct > 100 {
+			pct = 100
+		}
+		out["freeze"] = map[string]any{
+			"s": n, "pct": pct, "hp": threshold, "immune": immune,
+			"lethal": !immune && threshold > 0 && cur > 0 && cur <= threshold,
+		}
 	}
 	// 服务器有时不下发敌方实际速度(battle_attr[6]=0),只带 battle_common_pet_info
 	// 的 speed_min/speed_max;此时卡片显示可能范围,不要空成 —。
@@ -2101,12 +2752,21 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		before := len(bf)
 		// 特性/被动技能 buff(爆燃/图书守卫者/淬炼火等)按名字单独出一枚徽章,
 		// 不再拆成力增/魔增;具体效果看 desc,伤害预估仍按各乘区字段照常结算。
-		if e.Trait {
+		if e.Trait || (featureName != "" && e.Name == featureName) {
 			tb := map[string]any{"n": e.Name, "k": "t", "s": stack}
 			if e.Desc != "" {
 				tb["d"] = e.Desc
 			}
 			bf = append(bf, tb)
+			continue
+		}
+		// 蓄力状态(order88):龙系技能蓄力中,单独一枚状态徽章,不做属性拆解。
+		if e.Charge {
+			cb := map[string]any{"n": "蓄力", "k": "ch", "s": stack}
+			if e.Desc != "" {
+				cb["d"] = e.Desc
+			}
+			bf = append(bf, cb)
 			continue
 		}
 		// 技能威力修正(如放晴「光系技能威力+10%/层」):没有四维变化,单独出徽章。

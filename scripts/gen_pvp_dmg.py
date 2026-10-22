@@ -65,6 +65,16 @@ def main():
     # 被动授予的迸发(order93,不限技能)放到 buff 表里按 buff 处理。
     buff_conf_all = {e.get("id"): e for e in rows("BUFF_CONF.json").values() if e.get("id")}
     bb_all = {e.get("id"): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
+    weather_ids = {"晴天": 1, "阴天": 2, "雨天": 3, "小雨": 3, "大雨": 4,
+                   "暴风雪": 5, "沙尘暴": 6, "沙暴": 6, "雾天": 7,
+                   "小雪": 9, "雷鸣": 14, "永夜": 15}
+
+    def weather_id_of(text):
+        for name, wid in weather_ids.items():
+            if name in text:
+                return wid
+        return 0
+
     skills = {}
     # 魔能爆:damage_rule=36 + energy_rule=1,dam_para[1..11] 是 0~10 能量的威力
     # (450000/10000=45 … 2100000/10000=210)。PVE/PVP 两版数值不同(PVP 为 5% 缩放),
@@ -98,9 +108,122 @@ def main():
                     rec["h"] = h
                     break
         desc = re.sub(r"<[^>]+>", "", e.get("desc") or "")
+        # 机械系「技能位」机制(BUFFBASE order117):技能位于指定号位时附加一组标记;
+        # 标记 order108 的效果类型 param[0]:1=威力 2=能耗 3=连击 4=先手,param[3]=数值。
+        # 齿轮扭矩等 order106:每回合技能位变化时永久叠加标记(威力 +15/次)。
+        slot_pow, slot_cost, slot_hits, slot_prio = [0] * 4, [0] * 4, [0] * 4, [0] * 4
+        pos_change_power = 0
+        for sr in (e.get("skill_result") or []):
+            b = buff_conf_all.get(sr.get("effect_id"))
+            if not b:
+                continue
+            for base_id in (b.get("buff_base_ids") or []):
+                base = bb_all.get(base_id)
+                if not base:
+                    continue
+                ps = [(p.get("params") or []) for p in (base.get("buffbase_param") or [])]
+                order = base.get("buffbase_order")
+                if order not in (106, 117):
+                    continue
+                if order == 117:
+                    if len(ps) < 2 or not ps[0] or not ps[1]:
+                        continue
+                    slot = ps[0][0]
+                    if not 1 <= slot <= 4:
+                        continue
+                    marks = ps[1]
+                else:
+                    marks = ps[0] if ps else []
+                for mid in marks:
+                    mb = buff_conf_all.get(mid)
+                    if not mb:
+                        continue
+                    for mbase_id in (mb.get("buff_base_ids") or []):
+                        mbase = bb_all.get(mbase_id)
+                        if not mbase or mbase.get("buffbase_order") != 108:
+                            continue
+                        mps = [(p.get("params") or []) for p in (mbase.get("buffbase_param") or [])]
+                        if len(mps) < 4 or not mps[0] or not mps[3]:
+                            continue
+                        typ, val = mps[0][0], mps[3][0]
+                        if order == 106:
+                            if typ == 1:
+                                pos_change_power += val
+                        elif typ == 1:
+                            slot_pow[slot - 1] += val
+                        elif typ == 2:
+                            slot_cost[slot - 1] += val
+                        elif typ == 3:
+                            slot_hits[slot - 1] += val
+                        elif typ == 4:
+                            slot_prio[slot - 1] += val
+        trm = re.search(r"传动(\d+)", desc)
+        if trm:
+            rec["tr"] = int(trm.group(1))
+        if "选择" in desc and "额外传动" in desc:
+            rec["chc"] = True  # 轮班:号位威力+65 或 额外传动,伤害按前者估算
+        # 基础能耗:所有技能都要(PVP 悬浮提示显示「消耗能量」,并对比服务器当前能耗)。
+        ec = (e.get("energy_cost") or [0])[0]
+        if ec:
+            rec["ec"] = ec
+        # 机械系两侧技能:damage_rule 24 damage_rule 参数=[基础威力, 1和/0差, 百分比]。
+        # 钢钻 [0,1,33]=两邻位威力和×33%;六自由度 [30,0,25]=基础30+两邻位差×25%。
+        if e.get("damage_rule") == 24 and len(dp) >= 3 and dp[2] > 0:
+            rec["adm"] = 1 if dp[1] == 1 else 2
+            rec["adp"] = dp[2]
+            # 数据是百分比写法(33/25),实际规则是 ÷3 / ÷4;保留 adp 供说明。
+            rec["adv"] = 3 if dp[2] in (33, 34) else 4 if dp[2] == 25 else max(1, round(100 / dp[2]))
+        # 减压阀/轴承支撑:主动自身被动、两侧技能被动(描述里是唯一来源,效果链为 order64/120)。
+        for key, pat in (("op", r"本技能被动永久额外([+-]?\d+)威力"),
+                         ("oc", r"本技能被动永久额外([+-]?\d+)能耗"),
+                         ("np", r"两侧技能威力([+-]?\d+)"),
+                         ("nc", r"两侧技能能耗([+-]?\d+)")):
+            pm = re.search(pat, desc)
+            if pm:
+                rec[key] = int(pm.group(1))
+        wm = re.search(r"天气为(.+?)时[，,].*?本次技能威力\+(\d+)(%)?", desc)
+        if wm:
+            wid = weather_id_of(wm.group(1))
+            if wid:
+                rec["w"] = wid
+                if wm.group(3):
+                    rec["wpp"] = int(wm.group(2))
+                else:
+                    rec["wp"] = int(wm.group(2))
+        if re.search(r"蓄力[，,]", desc) and "无需蓄力" not in desc and "可以在蓄力状态下使用" not in desc:
+            rec["ch"] = True  # 需蓄力一回合,下回合释放
+        lsp = re.search(r"若上回合使用状态技能[，,].*?本次技能威力\+(\d+)", desc)
+        if lsp:
+            rec["lsp"] = int(lsp.group(1))  # 见招拆招:上回合状态技能
+        oth = re.search(r"每使用过1个其他系别技能[，,].*?本技能威力永久\+(\d+)", desc)
+        if oth:
+            rec["gm"] = 7  # 过曝:每使用过1个其他系别技能
+            rec["ga"] = int(oth.group(1))
+        resp = re.search(r"每应对成功1次[，,].*?本技能威力永久\+(\d+)", desc)
+        if resp:
+            rec["gm"] = 8  # 能量刃:每应对成功1次
+            rec["ga"] = int(resp.group(1))
+        pcp = re.search(r"本技能能耗每-1[，,]威力\+(\d+)", desc)
+        if pcp:
+            rec["pcp"] = int(pcp.group(1))  # 涌泉:每 -1 能耗加威力
         m = gpat.search(desc)
         mo = other_pat.search(desc)
         if rec["p"] > 0:  # 只给直接伤害技能建模(其余条件类不建模,宁缺毋滥)
+            # 轮班等「选择：1号位威力+65或额外传动」的技能没有 order117 链,
+            # 从描述兜底解析号位威力(按伤害向的 +65 选项估算;额外传动不影响伤害)。
+            if not any(slot_pow):
+                for sm in re.finditer(r"本技能位于(\d+)号位时威力\+(\d+)", desc):
+                    slot_pow[int(sm.group(1)) - 1] += int(sm.group(2))
+            if any(slot_pow):
+                rec["sp"] = slot_pow
+            if any(slot_cost):
+                rec["sc"] = slot_cost
+            if any(slot_hits):
+                rec["sh"] = slot_hits
+            if any(slot_prio):
+                rec["sq"] = slot_prio
+            if pos_change_power:
+                rec["gp"] = pos_change_power
             # 技能自带迸发(order93):天旋地转+30/电弧+40/引雷+20;被动授予的另在 buff 表处理。
             bp = 0
             for sr in (e.get("skill_result") or []):
@@ -132,9 +255,6 @@ def main():
             if fh:
                 rec["fh"] = int(fh.group(1))
             # 当前能量相关:触底强击「使用后能量耗尽 +120」、甜蜜陷阱「每有1能量 +10」。
-            ec = (e.get("energy_cost") or [0])[0]
-            if ec:
-                rec["ec"] = ec
             xp = re.search(r"使用后若能量耗尽，本次技能威力\+(\d+)", desc)
             if xp:
                 rec["xp"] = int(xp.group(1))
@@ -245,11 +365,36 @@ def main():
         elif s.get("type") == 1:
             active_names.add(nm)
     feature_names -= active_names
+    # 特性描述里的天气条件(冰雪魂魄「暴风雪时冰系威力+100%」等),挂到同名特性 buff 上。
+    feature_weather = {}
+    for sk in rows("SKILL_CONF.json").values():
+        if sk.get("type") != 2 or sk.get("target_type") != 9:
+            continue
+        d = re.sub(r"<[^>]+>", "", sk.get("desc") or "")
+        m = re.search(r"天气为(.+?)时", d)
+        wid = weather_id_of(m.group(1)) if m else 0
+        if wid and sk.get("name"):
+            feature_weather[(sk.get("name") or "").strip()] = wid
     # 「先于敌方攻击」类效果:被动的顺风/破空、主动扇风的临时 buff、风起印记等都只在先手时生效。
     # 从技能 skill_result 反查对应 BUFF_CONF id,再补扫 buff 自身描述(如「如果攻击先出手」),
     # 标记后伤害预估才按双方速度决定是否计入。
     buff_conf = {e.get("id"): e for e in rows("BUFF_CONF.json").values() if e.get("id")}
     buff_ids = set(buff_conf)
+    effect_conf = {e.get("id"): e for e in rows("EFFECT_CONF.json").values() if e.get("id")}
+
+    def buff_ids_in_effect(eid):
+        """特性被动技能的 skill_result 可能挂 EFFECT_CONF,真正的自身 buff 在该效果的 params 里。"""
+        ids = set()
+        if eid in buff_conf:
+            ids.add(eid)
+        eff = effect_conf.get(eid)
+        if eff:
+            for para in (eff.get("effect_param") or []):
+                for value in (para.get("params") or []):
+                    if value in buff_conf:
+                        ids.add(value)
+        return ids
+
     first_buff_ids, first_buff_desc = set(), {}
     first_words = ("先于", "先手攻击", "先出手", "先手造成")
     skip_words = ("获得先手", "先手+", "先手-", "先手效果")
@@ -291,10 +436,10 @@ def main():
             continue
         d = re.sub(r"<[^>]+>", "", s.get("desc") or "").strip()
         for sr in (s.get("skill_result") or []):
-            eid = sr.get("effect_id")
-            b = buff_conf.get(eid)
-            if b and (b.get("name") or "").strip() == nm:
-                direct_traits[eid] = d
+            for eid in buff_ids_in_effect(sr.get("effect_id")):
+                b = buff_conf.get(eid)
+                if b and (b.get("name") or "").strip() == nm:
+                    direct_traits[eid] = d
     # 特性固有先手 buff:pet_feature 指向的被动技能 target_type=9(自身),其 skill_result
     # 里的先手 buff 即使服务器尚未下发,也应按先手条件静态计入(顺风/破空;咔咔冲刺的连击
     # 效果 order43 暂未建模)。同 ID/同名去重在 Go 侧做。
@@ -327,12 +472,11 @@ def main():
             return 0
         for base in (b.get("buff_base_ids") or []):
             bb = bbmap0.get(str(base))
-            if not bb:
+            if not bb or bb.get("buffbase_order") != 1:  # 只认属性等级(order1),order93 迸发的固定参数位会误命中 6
                 continue
-            for p in (bb.get("buffbase_param") or []):
-                ps = p.get("params") or []
-                if ps and ps[0] in stat_codes:
-                    return max(1, int(b.get("add_max") or 1))
+            ps = ((bb.get("buffbase_param") or [{}])[0].get("params") or [])
+            if ps and ps[0] in stat_codes:
+                return max(1, int(b.get("add_max") or 1))
         return 0
 
     feature_entry = {}
@@ -358,6 +502,16 @@ def main():
         ids = feature_entry.get(feat)
         if pid and ids and str(pid) in pb:
             pb[str(pid)]["fe"] = ids
+    # 特性技能中文名:前端用「同名 buff = 自身特性」兜底,避免 buff_id 被敌方效果引用时误判成普通增减益。
+    feature_skill_names = {
+        s.get("id"): (s.get("name") or "").strip()
+        for s in rows("SKILL_CONF.json").values() if s.get("type") == 2
+    }
+    for r in rows("PETBASE_CONF.json").values():
+        pid, feat = r.get("id"), r.get("pet_feature")
+        nm = feature_skill_names.get(feat)
+        if pid and nm and str(pid) in pb:
+            pb[str(pid)]["fn"] = nm
     dump("petbase_battle.json", pb)
     bbmap = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
     buffs = {}
@@ -430,10 +584,20 @@ def main():
         direct = bid in direct_traits
         btype = e.get("type")
         is_debuff, is_mark = btype == 2, btype == 4
-        if not eff and not direct and not is_debuff and not is_mark:
+        # 龙系蓄力状态(order88;20880010 物攻侧/20880020 魔攻侧):没有名称和数值,单独入表供 UI 展示。
+        is_charge = bid in {20880010, 20880020}
+        if is_charge:
+            eff["n"] = "蓄力"
+            eff["d"] = "精灵蓄力中,下回合释放蓄力技能"
+            eff["ch"] = True
+        if not eff and not direct and not is_debuff and not is_mark and not is_charge:
             continue  # 无伤害/属性贡献、也不是自身特性/减益/印记的不入表
         if nm:
             eff["n"] = nm  # buff 中文名(PVP 界面徽章用)
+            wcond = feature_weather.get(nm)
+            if wcond and nm in feature_names:
+                eff["w"] = wcond  # 天气条件:不匹配时不生效
+                eff["t"] = True
             # 同名敌方层数(冰钻 20340060)不算特性;被动自身直接 buff(冰钻 20630190)算。
             if direct or (nm in feature_names and bid not in enemy_buff_ids):
                 eff["t"] = True  # 特性/被动技能 buff:前端单独展示,不再拆成力增/魔增
