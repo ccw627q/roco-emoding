@@ -1,5 +1,15 @@
 # 修改记录
 
+## 2026-10-22 前端字体可读性调整
+
+- 去掉 `-webkit-font-smoothing: antialiased`（Windows 上会关掉 ClearType，使 14px 中文发虚），并加 `text-size-adjust: 100%` 防止手机字体放大。
+- 字体栈改为 `Inter` 优先，西文/数字用 Inter，中文回退微软雅黑 UI/微软雅黑。
+- 顶部导航对齐 4937 表头：系统 UI 字体栈、14px/600、22px 行高、85% 白，激活白色；底部 tab 12px/600。
+- 筛选分组标签、checkbox/radio、toggle/type-trigger 统一为 14px/400、`rgba(255,255,255,.85)`、行高 1.5；表格行高 1.5，表头用 `--fg-2`。
+- 与地图图层侧栏（14px/85% 白）和 candymo 参考计算器的排版观感对齐。
+- 宠物列表名称对齐 4937 参考页：`.cards .pet-name, table.pets .pet-name` 使用系统 UI 字体栈、14px/800、22px 行高、85% 白；事件流等复用 `.pet-name` 的区域不受影响。
+- 改动：`web/src/styles/{base,shell,panel,list}.css`，重新构建 `internal/server/web`。
+
 ## 2026-10-22 candymo 离线数据补全
 
 - 新增 `scripts/enrich_candymo.py`：从 candymo 公开接口拉取 `skills/all`、`combat/petbase`、`combat/passive_damage_modifiers/{feature}`（以及可选的逐 buff modifier），缓存到 `tools/tmp/candymo/` 后离线生成；运行时不依赖网络。

@@ -78,8 +78,8 @@
 /* 桌面表格(.table-wrap 调试页亦复用;移动端隐藏,调试页用内联 display:block 盖回) */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 table.pets { width: 100%; border-collapse: collapse; white-space: nowrap; }
-table.pets th, table.pets td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
-table.pets th { color: var(--fg-dim); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--bg-1); }
+table.pets th, table.pets td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; line-height: 1.5; }
+table.pets th { color: var(--fg-2); font-weight: 600; line-height: 1.5; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--bg-1); }
 table.pets th:hover { color: var(--fg); }
 /* 多列排序:表头箭头后的优先级序号(仅两列以上时出现,见 PetTable.arrow) */
 table.pets th .sort-idx {

@@ -8,15 +8,20 @@
   display: flex; align-items: center; gap: 16px;
   padding: 10px 16px; background: var(--bg-1); border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; font-size: 16px; }
+.brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
 .brand-sub { color: var(--fg-dim); font-weight: 400; font-size: 12px; margin-left: 4px; }
 .topnav { display: flex; gap: 4px; }
 .navlink {
-  display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; color: var(--fg-dim);
+  display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  color: rgba(255, 255, 255, .85); font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap;
 }
-.navlink.active { background: var(--bg-3); color: var(--fg); }
+.navlink.active { background: var(--bg-3); color: #fff; font-weight: 600; }
 .navlink:hover { color: var(--fg); }
 .account-select { margin-left: auto; max-width: 220px; }
+@media (max-width: 1000px) {
+  .navlink { padding: 7px 10px; }
+}
 
 /* ---- 底部 tab(移动) ---- */
 .bottomnav { display: none; }
@@ -34,7 +39,7 @@
   .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; color: var(--fg-dim); }
   .tab.active { color: var(--accent); }
   .tab-icon { font-size: 18px; }
-  .tab-label { font-size: 11px; }
+  .tab-label { font-size: 12px; font-weight: 600; }
   .content { padding: 12px; padding-bottom: 70px; }
   /* 地图页占满高度:底部导航为 sticky(在流内),content 的 flex:1 已停在其上方,
      故去掉为滚动页预留的额外 70px 底距,只留与两侧一致的 12px。 */
