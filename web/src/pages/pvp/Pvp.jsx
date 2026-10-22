@@ -98,7 +98,7 @@ function SkillTip({ tip }) {
         </div>
       )}
       {tip.srv > 0 && (
-        <div className="pvp-skill-tip-desc">服务器数值 {tip.srv}（damage_param，非实际扣血）</div>
+        <div className="pvp-skill-tip-desc">服务器数值 {tip.srv}（伤害预览，非实际扣血）</div>
       )}
     </div>
   )
@@ -169,8 +169,7 @@ function FreezeChip({ pet }) {
 
 // 蓄力状态:龙系技能需要蓄力一回合,下回合释放;优先显示正在蓄的技能名。
 function ChargeChip({ pet }) {
-  const charging = pet?.charge || (pet?.buffs || []).some((b) => b.k === 'ch')
-  if (!charging) return null
+  if (!pet?.charge) return null
   const label = pet?.chargeSkill ? `蓄力中:${pet.chargeSkill}` : '蓄力中'
   return <span className="pvp-charge" title="蓄力中:下回合释放蓄力技能,伤害为释放时预估">{label}</span>
 }
@@ -231,7 +230,7 @@ function PetCard({ pet, onTip, onTipHide }) {
               <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
                 title={s.dmg > 0
                   ? `公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`
-                  : `服务器数值 ${s.srv}（damage_param，非实际扣血）`}>
+                  : `服务器数值 ${s.srv}（伤害预览，非实际扣血）`}>
                 {s.dmg > 0
                   ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`))
                   : `伤${s.srv}`}

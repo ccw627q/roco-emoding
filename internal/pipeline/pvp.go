@@ -129,7 +129,7 @@ type pvpState struct {
 	spectating bool  // 观战模式:中途进观战收不到 0x1316 ENTER,靠回合末 data_update 建敌方队
 	battleID   int32 // 当前对局标识(0x1316 init_info.battle_id / 0x131a state_info.battle_id)
 	round      int32
-	weather    int32 // 0x1316 weather_id(1晴/3小雨/4大雨/5暴雪/6沙暴/14雷鸣…)
+	weather    int32 // 0x1316 weather_id(1=默认晴天不显示;3小雨/4大雨/5暴雪/6沙暴/14雷鸣…)
 	mode       int32 // battle_mode 原值(日志与前端透传,判据未依赖)
 	me         pvpTeam
 	foe        pvpTeam
@@ -272,41 +272,18 @@ func pvpFreezeThreshold(maxHp, stacks int32) int32 {
 	return maxHp * pct / 100
 }
 
-// pvpWeatherName 天气中文名(WEATHER_CONF);雨天统一显示「雨天」。
+// pvpWeatherName 天气中文名。PVP 只有落雨/沙涌/冬至/惊雷四种天气技能
+// (雨天/沙暴/暴风雪/雷鸣);晴天是默认状态,其余世界天气不显示。
 func pvpWeatherName(id int32) string {
 	switch id {
-	case 1:
-		return "晴天"
-	case 2:
-		return "阴天"
 	case 3, 4:
 		return "雨天"
 	case 5:
 		return "暴风雪"
 	case 6:
-		return "沙尘暴"
-	case 7:
-		return "雾天"
-	case 8:
-		return "异常天气"
-	case 9:
-		return "小雪"
-	case 10:
-		return "空白天气"
-	case 11:
-		return "噩梦空间"
-	case 12:
-		return "噩梦领地"
-	case 13:
-		return "雾气噩梦"
+		return "沙暴"
 	case 14:
 		return "雷鸣"
-	case 15:
-		return "永夜"
-	case 16:
-		return "流星"
-	case 17:
-		return "流星雨"
 	default:
 		return ""
 	}
@@ -2725,6 +2702,11 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 			"lethal": !immune && threshold > 0 && cur > 0 && cur <= threshold,
 		}
 	}
+	// 蓄力状态统一输出为卡片胶囊(替补没有 lastSkill 时显示通用「蓄力中」),
+	// 不再额外生成 buff 徽章,避免重复。
+	if pvpChargeStacks(u.Buffs) > 0 {
+		out["charge"] = true
+	}
 	// 服务器有时不下发敌方实际速度(battle_attr[6]=0),只带 battle_common_pet_info
 	// 的 speed_min/speed_max;此时卡片显示可能范围,不要空成 —。
 	if u.Spd <= 0 {
@@ -2760,13 +2742,9 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 			bf = append(bf, tb)
 			continue
 		}
-		// 蓄力状态(order88):龙系技能蓄力中,单独一枚状态徽章,不做属性拆解。
+		// 蓄力状态(order88)不在这里出徽章:统一由卡片上的「蓄力中」胶囊展示,
+		// 避免同一只宠同时出现「蓄力」徽章 + 「蓄力中」胶囊。
 		if e.Charge {
-			cb := map[string]any{"n": "蓄力", "k": "ch", "s": stack}
-			if e.Desc != "" {
-				cb["d"] = e.Desc
-			}
-			bf = append(bf, cb)
 			continue
 		}
 		// 技能威力修正(如放晴「光系技能威力+10%/层」):没有四维变化,单独出徽章。

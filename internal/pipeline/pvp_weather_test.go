@@ -36,7 +36,10 @@ func TestPvpRainWeather(t *testing.T) {
 		t.Fatalf("non-water skill changed by rain: %d -> %d", ghostNo, ghostRain)
 	}
 
-	if !pvpIsRain(3) || !pvpIsRain(4) || pvpIsRain(1) || pvpWeatherName(3) != "雨天" || pvpWeatherName(1) != "晴天" {
+	if !pvpIsRain(3) || !pvpIsRain(4) || pvpIsRain(1) ||
+		pvpWeatherName(3) != "雨天" || pvpWeatherName(5) != "暴风雪" ||
+		pvpWeatherName(6) != "沙暴" || pvpWeatherName(14) != "雷鸣" ||
+		pvpWeatherName(1) != "" || pvpWeatherName(2) != "" || pvpWeatherName(9) != "" {
 		t.Fatalf("weather mapping mismatch")
 	}
 }

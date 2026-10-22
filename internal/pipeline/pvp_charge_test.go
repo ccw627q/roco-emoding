@@ -32,15 +32,15 @@ func TestPvpChargeState(t *testing.T) {
 		Skills: []int32{7100130, 7100180},
 	}
 	brief := p.pvpPetBrief(u, map[int32]int32{1: 400})
-	buffs := brief["buffs"].([]map[string]any)
-	found := false
-	for _, b := range buffs {
-		if b["k"] == "ch" && b["n"] == "蓄力" {
-			found = true
-		}
+	if brief["charge"] != true {
+		t.Fatalf("charge flag missing: %+v", brief)
 	}
-	if !found {
-		t.Fatalf("charge badge missing: %+v", buffs)
+	if buffs, ok := brief["buffs"].([]map[string]any); ok {
+		for _, b := range buffs {
+			if b["k"] == "ch" {
+				t.Fatalf("duplicate charge badge: %+v", buffs)
+			}
+		}
 	}
 	skills := p.pvpPetSkills(nil, u, nil)
 	if len(skills) != 2 || skills[0]["charge"] != true || skills[1]["charge"] != nil {

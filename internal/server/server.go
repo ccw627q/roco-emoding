@@ -29,13 +29,13 @@ type Server struct {
 	medalIDs    map[string][]uint32 // 奖牌名 -> id 列表(同名多枚时全含),用于把筛选名解析为 id
 	icons       iconMeta
 
-	posMu    sync.Mutex                // 保护 lastPos / lastWild / lastFlowers
-	lastPos  map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
-	lastWild map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
-	lastHome map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastFlowers   map[string]any        // 账号 -> 最近一次花种稀兽植物标记(同上;点它查炫彩)
-	lastFlowerSeeds map[string]any       // 账号 -> 最近一次花种稀兽植物目录(跨场景累积;供 /flower-seed)
-	lastMeteors     map[string]any       // 账号 -> 最近一次 S4 陨星标记(同上,免得进页面要等下一条 AOI 通知)
+	posMu           sync.Mutex                // 保护 lastPos / lastWild / lastFlowers
+	lastPos         map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
+	lastWild        map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
+	lastHome        map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
+	lastFlowers     map[string]any            // 账号 -> 最近一次花种稀兽植物标记(同上;点它查炫彩)
+	lastFlowerSeeds map[string]any            // 账号 -> 最近一次花种稀兽植物目录(跨场景累积;供 /flower-seed)
+	lastMeteors     map[string]any            // 账号 -> 最近一次 S4 陨星标记(同上,免得进页面要等下一条 AOI 通知)
 
 	paint paintState // 涂地覆盖位图(自带锁,见 paint.go)
 }
@@ -167,9 +167,13 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	if f, err := sub.Open(path); err == nil {
 		f.Close()
+		if path == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache") // 发版后浏览器必须重新取带新 hash 的入口
+		}
 		http.ServeFileFS(w, r, sub, path)
 		return
 	}
 	// SPA fallback
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFileFS(w, r, sub, "index.html")
 }
