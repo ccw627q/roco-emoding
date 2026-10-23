@@ -160,11 +160,119 @@
 }
 .pvp-pet-energy b { color: var(--fg); font-variant-numeric: tabular-nums; }
 
+/* 游戏同款生命条:深色底槽 + 绿色渐变填充 + 居中白字;冻结/引电直接画在条上 */
+.pvp-hpbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1px 0 7px;
+}
+.pvp-hpbar-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  border-radius: 999px;
+  background: #0b1118;
+  border: 1px solid rgba(0, 0, 0, .7);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .05);
+  overflow: hidden;
+}
+.pvp-hpbar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #9af5a3 0%, #4fd164 42%, #27a63c 100%);
+  box-shadow: inset 0 -2px 5px rgba(0, 0, 0, .28), inset 0 2px 2px rgba(255, 255, 255, .38);
+  transition: width .35s ease;
+}
+/* 冻结斩杀区:从左到斩杀线的冰蓝渐变,右缘即冻结线 */
+.pvp-hpbar-frost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(90deg, rgba(110, 205, 255, .58), rgba(200, 242, 255, .24));
+  box-shadow: inset 0 0 10px rgba(170, 238, 255, .65);
+  pointer-events: none;
+}
+.pvp-hpbar-frost-line {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #d9f7ff;
+  box-shadow: 0 0 5px rgba(150, 230, 255, .95);
+  pointer-events: none;
+}
+/* 引电预览:半透明黄覆盖在将被引爆的血量上,1 层也按叠满 2 层显示 */
+.pvp-hpbar-incoming {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .14) 0 3px, transparent 3px 9px),
+    linear-gradient(180deg, rgba(255, 223, 92, .58), rgba(244, 184, 22, .4));
+  border-left: 1px dashed rgba(255, 238, 160, .95);
+  box-shadow: inset 0 0 10px rgba(255, 214, 70, .6), 0 0 7px rgba(255, 205, 50, .35);
+  pointer-events: none;
+}
+.pvp-hpbar-incoming.lethal {
+  border-left-color: rgba(255, 220, 120, .95);
+  box-shadow: inset 0 0 12px rgba(255, 170, 40, .8), 0 0 8px rgba(255, 170, 40, .55);
+}
+.pvp-hpbar-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 4px rgba(0, 0, 0, .65);
+  pointer-events: none;
+}
+.pvp-hpbar-delta {
+  flex: none;
+  min-width: 36px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffd34d;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pvp-hpbar-delta.lethal { color: #ff7b72; }
+.pvp-hpbar.unknown .pvp-hpbar-track {
+  background: repeating-linear-gradient(135deg, #1a222c 0 6px, #141b23 6px 12px);
+}
+.pvp-hpbar.unsynced .pvp-hpbar-track {
+  background: repeating-linear-gradient(135deg, #1a222c 0 6px, #141b23 6px 12px);
+  border-style: dashed;
+}
+.pvp-hpbar.unsynced .pvp-hpbar-text { color: var(--fg-dim); text-shadow: none; font-weight: 700; }
+/* 身上有引电时整条血条带一层淡黄电光,叠伤害区为更实的黄色 */
+.pvp-hpbar.shocked .pvp-hpbar-track {
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 211, 77, .45), 0 0 9px rgba(255, 205, 50, .28);
+}
+.pvp-hpbar.unknown .pvp-hpbar-text { color: var(--fg-dim); text-shadow: none; font-weight: 700; }
+.pvp-hpbar.dead .pvp-hpbar-text { color: #ff9a92; }
+.pvp-hpbar.dead .pvp-hpbar-track { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .7), 0 0 0 1px rgba(248, 81, 73, .25); }
+.pvp-hpbar.sm { margin: 2px 0 3px; gap: 6px; }
+.pvp-hpbar.sm .pvp-hpbar-track { height: 11px; border-width: 1px; }
+.pvp-hpbar.sm .pvp-hpbar-text { font-size: 8px; letter-spacing: .2px; }
+.pvp-hpbar.sm .pvp-hpbar-delta { min-width: 30px; font-size: 9px; }
+
 .pvp-pet-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
+.pvp-pet-grid-3 { grid-template-columns: repeat(3, 1fr); }
 .pvp-pet-cell {
   display: flex;
   flex-direction: column;
@@ -177,22 +285,39 @@
 .pvp-pet-cell span { color: var(--fg-dim); }
 .pvp-pet-cell b { color: var(--fg); font-weight: 600; white-space: nowrap; }
 .pvp-freeze {
-  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;
-  color: #ffb4a8; background: rgba(248, 81, 73, .12); border: 1px solid rgba(248, 81, 73, .35);
+  color: #bdefff; background: rgba(88, 200, 255, .14); border: 1px solid rgba(115, 215, 255, .45);
 }
 .pvp-freeze.lethal { color: #fff; background: var(--red); border-color: var(--red); }
 .pvp-freeze.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
 .pvp-shock {
-  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;
-  color: #8ad7ff; background: rgba(88, 166, 255, .12); border: 1px solid rgba(88, 166, 255, .35);
+  color: #ffe08a; background: rgba(250, 204, 21, .14); border: 1px solid rgba(250, 204, 21, .45);
 }
 .pvp-shock.lethal { color: #fff; background: var(--red); border-color: var(--red); }
 .pvp-shock.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
+.pvp-freeze em, .pvp-shock em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11px;
+  opacity: .88;
+}
+.pvp-chip-ico { width: 12px; height: 12px; flex: none; }
+.pvp-shock-pips { display: inline-flex; align-items: center; gap: 2px; }
+.pvp-shock-pips i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(255, 224, 138, .26);
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 138, .45);
+}
+.pvp-shock-pips i.on { background: #ffd34d; box-shadow: 0 0 4px rgba(255, 211, 77, .9); }
+.pvp-shock.lethal .pvp-shock-pips i.on { background: #fff; box-shadow: 0 0 4px #fff; }
 .pvp-pet-defs {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
   margin-top: 6px;
   font-size: 11px;
   color: var(--fg-dim);

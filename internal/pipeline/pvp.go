@@ -2951,6 +2951,7 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	if typeName == "" && u.Blood == 0 {
 		typeName = "普通"
 	}
+	curHp, hpKnown := hp[u.PetID]
 	out := map[string]any{
 		"petId":     u.PetID,
 		"gid":       u.Gid,
@@ -2958,8 +2959,9 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		"base":      u.Base,
 		"lv":        u.Lv,
 		"typeName":  typeName,
-		"hp":        hp[u.PetID], // 当前血量(pet_sync_info)
-		"maxHp":     u.Hp,        // 生命上限(battle_attr)
+		"hp":        curHp,   // 当前血量(pet_sync_info)
+		"hpKnown":   hpKnown, // 是否已收到当前血量:0 血与「未下发」要区分
+		"maxHp":     u.Hp,    // 生命上限(battle_attr)
 		"spd":       p.pvpEffectiveSpeed(u),
 		"spdBase":   u.Spd,
 		"patk":      u.Patk,
@@ -3063,6 +3065,18 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		// 特性/被动技能 buff(爆燃/图书守卫者/淬炼火等)按名字单独出一枚徽章,
 		// 不再拆成力增/魔增;具体效果看 desc,伤害预估仍按各乘区字段照常结算。
 		if e.Trait || (featureName != "" && e.Name == featureName) {
+			// 同一特性可能由本体 buff + 效果占位 buff 重复下发(如灵魂灼伤
+			// 20230840/20230850),按特性名只展示一次。
+			dup := false
+			for _, b := range bf {
+				if b["k"] == "t" && b["n"] == e.Name {
+					dup = true
+					break
+				}
+			}
+			if dup {
+				continue
+			}
 			tb := map[string]any{"n": e.Name, "k": "t", "s": stack}
 			if e.Desc != "" {
 				tb["d"] = e.Desc
@@ -3076,26 +3090,42 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 			continue
 		}
 		// 技能威力修正(如放晴「光系技能威力+10%/层」):没有四维变化,单独出徽章。
-		if len(e.ElemPowPct) > 0 || len(e.ElemPowAdd) > 0 || e.PowPct != 0 || e.PowAdd != 0 {
+		// 数据里有些特性占位 buff 会带某系威力 0%(如月牙雪糕 20231130),没有实际效果,过滤掉。
+		elemPct := make(map[int32]int32, len(e.ElemPowPct))
+		for el, v := range e.ElemPowPct {
+			if v != 0 {
+				elemPct[el] = v
+			}
+		}
+		elemAdd := make(map[int32]int32, len(e.ElemPowAdd))
+		for el, v := range e.ElemPowAdd {
+			if v != 0 {
+				elemAdd[el] = v
+			}
+		}
+		if len(elemPct) > 0 || len(elemAdd) > 0 || e.PowPct != 0 || e.PowAdd != 0 {
 			pb := map[string]any{"n": e.Name, "k": "e", "s": stack}
 			if e.Desc != "" {
 				pb["d"] = e.Desc
 			}
 			switch {
-			case len(e.ElemPowPct) == 1 && len(e.ElemPowAdd) == 0 && e.PowPct == 0 && e.PowAdd == 0:
-				for el, v := range e.ElemPowPct {
+			case len(elemPct) == 1 && len(elemAdd) == 0 && e.PowPct == 0 && e.PowAdd == 0:
+				for el, v := range elemPct {
 					pb["l"] = fmt.Sprintf("%s系威力+%g%%", p.db.TypeName(el), float64(v*stack)/100)
 				}
-			case len(e.ElemPowAdd) == 1 && len(e.ElemPowPct) == 0 && e.PowPct == 0 && e.PowAdd == 0:
-				for el, v := range e.ElemPowAdd {
+			case len(elemAdd) == 1 && len(elemPct) == 0 && e.PowPct == 0 && e.PowAdd == 0:
+				for el, v := range elemAdd {
 					pb["l"] = fmt.Sprintf("%s系威力+%d", p.db.TypeName(el), v*stack)
 				}
-			case e.PowPct != 0 && len(e.ElemPowPct) == 0 && len(e.ElemPowAdd) == 0 && e.PowAdd == 0:
+			case e.PowPct != 0 && len(elemPct) == 0 && len(elemAdd) == 0 && e.PowAdd == 0:
 				pb["l"] = fmt.Sprintf("威力+%g%%", float64(e.PowPct*stack)/100)
-			case e.PowAdd != 0 && len(e.ElemPowPct) == 0 && len(e.ElemPowAdd) == 0 && e.PowPct == 0:
+			case e.PowAdd != 0 && len(elemPct) == 0 && len(elemAdd) == 0 && e.PowPct == 0:
 				pb["l"] = fmt.Sprintf("威力+%d", e.PowAdd*stack)
 			}
-			bf = append(bf, pb)
+			// 无名且没有可读标签时是内部标记 buff,不要显示成空白徽章。
+			if pb["l"] != nil || e.Name != "" {
+				bf = append(bf, pb)
+			}
 		}
 		if e.AtkU != 0 {
 			bf = append(bf, map[string]any{"n": e.Name, "k": badgeKind("p", e.AtkU), "s": stack})

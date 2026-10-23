@@ -6,6 +6,45 @@ import (
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
 )
 
+func TestZeroElemPowerBadgeHidden(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Pipeline{db: db}
+	// 月牙雪糕的特性占位 buff:ep 普通系威力 0%,没有实际效果,不应出徽章。
+	brief := p.pvpPetBrief(&pvpPet{Buffs: []pvpBuff{{ID: 20231130, Stack: 1}}}, nil)
+	if badges, ok := brief["buffs"].([]map[string]any); ok && len(badges) > 0 {
+		t.Fatalf("zero power badge leaked: %#v", badges)
+	}
+	// 特性本体(20011577)仍按特性名显示,不受影响。
+	trait := p.pvpPetBrief(&pvpPet{Buffs: []pvpBuff{{ID: 20011577, Stack: 1}}}, nil)
+	badges, _ := trait["buffs"].([]map[string]any)
+	if len(badges) != 1 || badges[0]["k"] != "t" || badges[0]["n"] != "月牙雪糕" {
+		t.Fatalf("trait badge = %#v", trait["buffs"])
+	}
+}
+
+func TestDuplicateTraitBadgeDeduped(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Pipeline{db: db}
+	// 尖嘴狐仙:特性本体 20230840 + 效果占位 20230850 同名「灵魂灼伤」,只显示一枚。
+	brief := p.pvpPetBrief(&pvpPet{Buffs: []pvpBuff{{ID: 20230840, Stack: 1}, {ID: 20230850, Stack: 1}}}, nil)
+	badges, _ := brief["buffs"].([]map[string]any)
+	n := 0
+	for _, b := range badges {
+		if b["k"] == "t" && b["n"] == "灵魂灼伤" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("灵魂灼伤 trait badges = %d, want 1: %#v", n, badges)
+	}
+}
+
 func TestComboBadgeAndStages(t *testing.T) {
 	db, err := gamedata.Load()
 	if err != nil {

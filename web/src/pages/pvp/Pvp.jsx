@@ -175,15 +175,89 @@ function BuffBadges({ buffs }) {
   )
 }
 
+// 状态图标:内联 SVG,避免依赖字体/表情符号。
+function SnowIcon() {
+  return (
+    <svg className="pvp-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none">
+        <path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17" />
+        <path d="M12 5.5 9.5 3M12 5.5 14.5 3M12 18.5 9.5 21M12 18.5 14.5 21" />
+      </g>
+    </svg>
+  )
+}
+function BoltIcon() {
+  return (
+    <svg className="pvp-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M13 2 5 14h6l-1 8 8-12h-6l1-8z" fill="currentColor" />
+    </svg>
+  )
+}
+
+// HpBar 游戏同款血条:绿色圆角条 + 居中「当前 / 上限」。
+// 冻结在左侧画出斩杀区与冻结线;引电把即将扣除的血量画成条尾的斜纹预览。
+function HpBar({ pet, compact, assumeFull = true }) {
+  const hp = pet?.hp
+  const max = pet?.maxHp
+  const hasMax = max > 0
+  // hpKnown 区分「当前血量 0」与「还没收到当前血量」。
+  // 出战宠未同步时先按满血占位；场下精灵不补发历史血量，未同步就显示「— / 上限」。
+  const hpKnown = pet?.hpKnown ?? (hp > 0)
+  const assumed = hasMax && !hpKnown && assumeFull
+  const unsynced = hasMax && !hpKnown && !assumeFull
+  const shownHp = hasMax ? (hpKnown ? Math.max(0, hp || 0) : assumed ? max : 0) : 0
+  const dead = hasMax && hpKnown && shownHp <= 0
+  const pct = hasMax ? Math.max(0, Math.min(100, (shownHp / max) * 100)) : 0
+  const f = pet?.freeze
+  const freezePct = hasMax && !unsynced && !dead && f && f.s > 0 && !f.immune ? Math.min(100, f.pct) : 0
+  const s = pet?.shock
+  const shockActive = !!(s && s.s > 0 && !s.immune)
+  const shockDmg = hasMax && !unsynced && !dead && shockActive ? (s.s >= 2 ? s.dmg : s.next) : 0
+  const shockPct = hasMax && shockDmg > 0 ? Math.min(pct, (shockDmg / max) * 100) : 0
+  const lethal = !!(s && s.lethal && !s.immune)
+  const title = hasMax
+    ? unsynced
+      ? `生命上限 ${max}（当前血量未同步；中途加入不会补发历史血量，等该宠下次血量变化或上场后更新）`
+      : [
+        assumed ? `生命上限 ${max}（当前生命尚未下发，先按满血显示）` : `生命 ${shownHp} / ${max}（${Math.round(pct)}%）${dead ? ' · 已力竭' : ''}`,
+        freezePct > 0 ? `冻结线 ${f.pct}%：剩余 ≤ ${f.hp} HP 时力竭` : '',
+        shockDmg > 0 ? `引电${s.s >= 2 ? '引爆' : '叠满 2 层引爆'}将扣 ≈${shockDmg} HP` : '',
+      ].filter(Boolean).join('\n')
+    : '生命上限未下发，等待服务器数据'
+  return (
+    <div className={'pvp-hpbar' + (compact ? ' sm' : '') + (hasMax ? '' : ' unknown') + (unsynced ? ' unsynced' : '') + (assumed ? ' assumed' : '') + (dead ? ' dead' : '') + (shockActive ? ' shocked' : '')}>
+      <div className="pvp-hpbar-track" title={title}>
+        {hasMax && !unsynced && <div className="pvp-hpbar-fill" style={{ width: `${pct}%` }} />}
+        {freezePct > 0 && <div className="pvp-hpbar-frost" style={{ width: `${freezePct}%` }} />}
+        {shockPct > 0 && (
+          <div className={'pvp-hpbar-incoming' + (lethal ? ' lethal' : '')}
+            style={{ left: `${pct - shockPct}%`, width: `${shockPct}%` }} />
+        )}
+        {freezePct > 0 && <div className="pvp-hpbar-frost-line" style={{ left: `${freezePct}%` }} />}
+        <span className="pvp-hpbar-text">{hasMax ? (unsynced ? `— / ${max}` : `${shownHp} / ${max}`) : '— / —'}</span>
+      </div>
+      {shockDmg > 0 && (
+        <span className={'pvp-hpbar-delta' + (lethal ? ' lethal' : '')}
+          title={lethal ? '引电引爆可直接斩杀' : '引电将扣除的血量预览'}>−{shockDmg}</span>
+      )}
+    </div>
+  )
+}
+
 // 冻结:每层 5% 最大生命的斩杀线,不是每层直接扣血;冰系精灵免疫。
 function FreezeChip({ pet }) {
   const f = pet?.freeze
   if (!f || !(f.s > 0)) return null
-  const label = f.immune ? '冻结免疫' : (f.lethal ? '冻结斩杀' : `冻结×${f.s} · ≤${f.pct}%`)
+  const main = f.immune ? '冻结免疫' : f.lethal ? '冻结斩杀' : `冻结 ×${f.s}`
+  const sub = f.immune ? '冰系' : f.lethal ? '已低于斩杀线' : `≤${f.pct}% 力竭`
   const title = f.immune
     ? `冻结 ${f.s} 层(冰系精灵免疫)`
     : `冻结 ${f.s} 层:剩余生命 ≤ ${f.pct}%(${f.hp} HP)时力竭`
-  return <span className={'pvp-freeze' + (f.immune ? ' immune' : f.lethal ? ' lethal' : '')} title={title}>{label}</span>
+  return (
+    <span className={'pvp-freeze' + (f.immune ? ' immune' : f.lethal ? ' lethal' : '')} title={title}>
+      <SnowIcon />{main}<em>{sub}</em>
+    </span>
+  )
 }
 
 // 蓄力状态:龙系技能需要蓄力一回合,下回合释放;优先显示正在蓄的技能名。
@@ -198,11 +272,6 @@ function ShockChip({ pet, weather }) {
   const s = pet?.shock
   if (!s || !(s.s > 0)) return null
   const lethal = s.lethal && !s.immune
-  const label = s.immune
-    ? '引电免疫'
-    : s.s >= 2
-      ? `引电×${s.s} · 引爆≈${s.dmg}`
-      : `引电×${s.s} · 再叠1层≈${s.next}`
   const mult = s.immune ? '电系免疫'
     : s.mult > 1 ? `电系克制×${s.mult}`
       : s.mult < 1 ? `电系抵抗×${s.mult}` : '电系×1'
@@ -211,10 +280,20 @@ function ShockChip({ pet, weather }) {
     ? '；电系精灵免疫引电'
     : s.s >= 2
       ? `；当前引爆≈${s.dmg} HP${s.lethal ? '，可直接斩杀' : ''}`
-      : `；再获得 1 层引爆≈${s.next} HP`
+      : `；再获得 1 层（共 2 层）引爆≈${s.next} HP`
   const thunder = weather === '雷鸣' ? '；雷鸣天气下电系技能会附加引电' : ''
-  return <span className={'pvp-shock' + (s.immune ? ' immune' : lethal ? ' lethal' : '')}
-    title={base + detail + thunder}>{label}</span>
+  return (
+    <span className={'pvp-shock' + (s.immune ? ' immune' : lethal ? ' lethal' : '')}
+      title={base + detail + thunder}>
+      <BoltIcon />引电
+      {!s.immune && (
+        <span className="pvp-shock-pips" aria-label={`${s.s} 层`}>
+          <i className={s.s >= 1 ? 'on' : ''} /><i className={s.s >= 2 ? 'on' : ''} />
+        </span>
+      )}
+      <em>{s.immune ? '免疫' : s.s >= 2 ? `引爆≈${s.dmg}` : `2层≈${s.next}`}</em>
+    </span>
+  )
 }
 
 // 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
@@ -247,10 +326,9 @@ function PetCard({ pet, onTip, onTipHide, weather }) {
           能量 <b>{energyText(pet)}</b>
         </span>
       </div>
+      <HpBar pet={pet} />
       <BuffBadges buffs={pet?.buffs} />
-      <div className="pvp-pet-grid">
-        <div className="pvp-pet-cell"><span>生命</span>
-          <b>{pet?.hp > 0 ? pet.hp : '—'}{pet?.maxHp > 0 ? ` / ${pet.maxHp}` : ''}</b></div>
+      <div className="pvp-pet-grid pvp-pet-grid-3">
         <div className="pvp-pet-cell"><span>速度</span><b title={speedTitle(pet)}>{speedText(pet)}</b></div>
         <div className="pvp-pet-cell"><span>物攻</span><b>{pet?.patk > 0 ? pet.patk : '—'}</b></div>
         <div className="pvp-pet-cell"><span>魔攻</span><b>{pet?.matk > 0 ? pet.matk : '—'}</b></div>
@@ -321,8 +399,8 @@ function PetBrief({ pet, onTip, onTipHide, weather }) {
         <span className="pvp-bench-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-bench-lv">Lv.{pet?.lv || '?'}</span>
       </div>
+      <HpBar pet={pet} compact assumeFull={false} />
       <div className="pvp-bench-line pvp-bench-attrs">
-        <span>生命 <b>{pet?.hp > 0 ? pet.hp : '—'}{pet?.maxHp > 0 ? ` / ${pet.maxHp}` : ''}</b></span>
         <span>速 <b title={speedTitle(pet)}>{speedText(pet)}</b></span>
         <span>物 <b>{pet?.patk > 0 ? pet.patk : '—'}</b></span>
         <span>魔 <b>{pet?.matk > 0 ? pet.matk : '—'}</b></span>
