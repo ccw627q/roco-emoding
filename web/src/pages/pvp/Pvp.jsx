@@ -35,6 +35,9 @@ function SkillTip({ tip }) {
       <div className="pvp-skill-tip-name">{tip.name}</div>
       {tip.desc ? <div className="pvp-skill-tip-desc">{tip.desc}</div>
         : <div className="pvp-skill-tip-desc muted">暂无技能描述</div>}
+      {tip.extra && (
+        <div className="pvp-skill-tip-desc">额外技能：不占 1~4 号位，不参与传动/相邻机制</div>
+      )}
       {tip.charge && (
         <div className="pvp-skill-tip-desc">需蓄力:下回合释放;伤害为释放时预估</div>
       )}
@@ -190,6 +193,30 @@ function ChargeChip({ pet }) {
   return <span className="pvp-charge" title="蓄力中:下回合释放蓄力技能,伤害为释放时预估">{label}</span>
 }
 
+// 引电:2 层自动引爆,造成 25% 最大生命的电系伤害;只吃电系克制/抵抗。
+function ShockChip({ pet, weather }) {
+  const s = pet?.shock
+  if (!s || !(s.s > 0)) return null
+  const lethal = s.lethal && !s.immune
+  const label = s.immune
+    ? '引电免疫'
+    : s.s >= 2
+      ? `引电×${s.s} · 引爆≈${s.dmg}`
+      : `引电×${s.s} · 再叠1层≈${s.next}`
+  const mult = s.immune ? '电系免疫'
+    : s.mult > 1 ? `电系克制×${s.mult}`
+      : s.mult < 1 ? `电系抵抗×${s.mult}` : '电系×1'
+  const base = `引电 ${s.s} 层：每 2 层引爆，造成 25% 最大生命电系伤害（${mult}）`
+  const detail = s.immune
+    ? '；电系精灵免疫引电'
+    : s.s >= 2
+      ? `；当前引爆≈${s.dmg} HP${s.lethal ? '，可直接斩杀' : ''}`
+      : `；再获得 1 层引爆≈${s.next} HP`
+  const thunder = weather === '雷鸣' ? '；雷鸣天气下电系技能会附加引电' : ''
+  return <span className={'pvp-shock' + (s.immune ? ' immune' : lethal ? ' lethal' : '')}
+    title={base + detail + thunder}>{label}</span>
+}
+
 // 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
 function energyText(pet) {
   if (!pet?.hasEnergy) return '—'
@@ -207,8 +234,9 @@ function speedTitle(pet) {
 }
 
 // PetCard 当前出战精灵:头部(名字/类型/等级/能量)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
-function PetCard({ pet, onTip, onTipHide }) {
+function PetCard({ pet, onTip, onTipHide, weather }) {
   const skills = pet?.skills || []
+  const extras = pet?.extraSkills || []
   return (
     <div className="pvp-pet">
       <div className="pvp-pet-top">
@@ -232,6 +260,7 @@ function PetCard({ pet, onTip, onTipHide }) {
         <span>魔防 <b>{pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
         <FreezeChip pet={pet} />
         <ChargeChip pet={pet} />
+        <ShockChip pet={pet} weather={weather} />
       </div>
       <div className="pvp-pet-skills">
         {skills.length ? skills.map((s) => (
@@ -256,13 +285,34 @@ function PetCard({ pet, onTip, onTipHide }) {
         ))
           : <span className="pvp-skill-empty muted">技能获取中…</span>}
       </div>
+      {extras.length > 0 && (
+        <div className="pvp-extra-skills">
+          <span className="pvp-extra-label">额外技能</span>
+          {extras.map((s) => (
+            <div key={s.id} className="pvp-skill pvp-skill-extra">
+              {s.icon
+                ? <img className="pvp-skill-icon pvp-skill-extra-icon" src={imgURL(s.icon)} alt={s.name}
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+                : <div className="pvp-skill-icon pvp-skill-extra-icon pvp-skill-none"
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
+              {(s.dmg > 0 || s.srv > 0) && (
+                <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
+                  title={s.dmg > 0 ? `额外技能 公式预估≈${s.dmg}（血量伤害）` : `额外技能 服务器数值 ${s.srv}`}>
+                  {s.dmg > 0 ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`)) : `伤${s.srv}`}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 // PetBrief 替补精灵一行:名字/类型/等级 + 生命与四维 + 技能图标(出战位变更时自动轮换)。
-function PetBrief({ pet, onTip, onTipHide }) {
+function PetBrief({ pet, onTip, onTipHide, weather }) {
   const skills = pet?.skills || []
+  const extras = pet?.extraSkills || []
   return (
     <div className="pvp-bench-row">
       <div className="pvp-bench-line">
@@ -280,12 +330,27 @@ function PetBrief({ pet, onTip, onTipHide }) {
         <span>能量 <b>{energyText(pet)}</b></span>
         <FreezeChip pet={pet} />
         <ChargeChip pet={pet} />
+        <ShockChip pet={pet} weather={weather} />
       </div>
       {skills.length > 0 && (
         <div className="pvp-bench-skills">
           {skills.map((s) => (
             <span key={s.id} className="pvp-bench-skill">
               {s.pos > 0 && <span className="pvp-skill-pos sm" title={`技能位 ${s.pos}`}>{s.pos}</span>}
+              {s.icon
+                ? <img className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name}
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+                : <div className="pvp-skill-icon pvp-skill-sm pvp-skill-none"
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
+            </span>
+          ))}
+        </div>
+      )}
+      {extras.length > 0 && (
+        <div className="pvp-bench-skills pvp-bench-extra">
+          <span className="pvp-extra-label">额外</span>
+          {extras.map((s) => (
+            <span key={s.id} className="pvp-bench-skill">
               {s.icon
                 ? <img className="pvp-skill-icon pvp-skill-sm" src={imgURL(s.icon)} alt={s.name}
                     onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
@@ -332,7 +397,7 @@ function CopyID({ uin }) {
 }
 
 // TeamPanel 一侧:玩家名 + 当前出战精灵卡片 + 其余精灵(双方都显示,含各自技能)。
-function TeamPanel({ label, team, side, onTip, onTipHide }) {
+function TeamPanel({ label, team, side, onTip, onTipHide, weather }) {
   const others = team?.others || []
   return (
     <div className={'pvp-team' + (side === 'me' ? ' pvp-team-me' : ' pvp-team-foe')}>
@@ -353,12 +418,12 @@ function TeamPanel({ label, team, side, onTip, onTipHide }) {
         ))}
       </div>
       {team?.pet
-        ? <PetCard pet={team.pet} onTip={onTip} onTipHide={onTipHide} />
+        ? <PetCard pet={team.pet} onTip={onTip} onTipHide={onTipHide} weather={weather} />
         : <div className="pvp-team-empty muted">暂无出战精灵</div>}
       {others.length > 0 && (
         <div className="pvp-bench">
           <div className="pvp-bench-title">其余精灵 <b>{others.length}</b></div>
-          {others.map((o) => <PetBrief key={o.petId} pet={o} onTip={onTip} onTipHide={onTipHide} />)}
+          {others.map((o) => <PetBrief key={o.petId} pet={o} onTip={onTip} onTipHide={onTipHide} weather={weather} />)}
         </div>
       )}
     </div>
@@ -377,7 +442,7 @@ export default function Pvp() {
     const below = r.top < 180
     const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
     setTip({
-      name: s.name, desc: s.desc, charge: s.charge, dmg: s.dmg, hits: s.hits, kill: s.kill,
+      name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, kill: s.kill,
       srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, gp: s.gp, gpN: s.gpN,
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
       adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
@@ -409,7 +474,11 @@ export default function Pvp() {
         <h2>PVP 对战</h2>
         <div className="pvp-head-side">
           {live?.weather && (
-            <span className="pvp-weather" title={live.rain ? '雨天:水系技能威力 +75%' : `当前天气:${live.weather}`}>
+            <span className="pvp-weather" title={live.rain
+              ? '雨天:水系技能威力 +75%'
+              : live.weather === '雷鸣'
+                ? '雷鸣:电系技能会叠加引电；2 层引爆 25% 最大生命，伤害吃电系克制/抵抗'
+                : `当前天气:${live.weather}`}>
               {live.weather}
             </span>
           )}
@@ -425,9 +494,9 @@ export default function Pvp() {
 
       {live?.me || live?.foe ? (
         <div className="pvp-arena">
-          <TeamPanel label="我方" team={me} side="me" onTip={showTip} onTipHide={hideTip} />
+          <TeamPanel label="我方" team={me} side="me" onTip={showTip} onTipHide={hideTip} weather={live?.weather} />
           <div className="pvp-vs">VS</div>
-          <TeamPanel label="敌方" team={foe} side="foe" onTip={showTip} onTipHide={hideTip} />
+          <TeamPanel label="敌方" team={foe} side="foe" onTip={showTip} onTipHide={hideTip} weather={live?.weather} />
         </div>
       ) : (
         <div className="meteor-wait">

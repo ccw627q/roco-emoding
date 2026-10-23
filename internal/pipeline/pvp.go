@@ -56,7 +56,9 @@ type pvpPet struct {
 	SpdMax      int32           // battle_common_pet_info.speed_max
 	Energy      int32           // 当前能量(battle_common_pet_info.energy)
 	HasEnergy   bool            // 是否收到 energy 字段
-	Skills      []int32         // 当前 4 个技能 id(skill_round_data type==1)
+	Skills      []int32         // 当前 4 个主技能 id(skill_round_data type==1,pos 1~4)
+	SkillsFull  bool            // Skills 是否来自完整 4 技能快照(借用/隐藏条款换技能时整体替换)
+	ExtraSkills []int32         // 夺目等额外技能(pos 5~7,最多3个;不参与号位/传动/相邻机制)
 	SkillDamage map[int32]int32 // 技能 id → 服务器 damage_param(伤害预览,非实际扣血)
 	// 技能动态元数据(skill_round_data):当前实际能耗、服务器累计使用次数、
 	// 最近一次应对结果(1成功/-1失败/0无),以及本地观测到的应对成功次数。
@@ -223,6 +225,49 @@ func pvpFreezeStacks(buffs []pvpBuff) int32 {
 // 星陨印记(20940010/20940011):受到非幻系技能攻击时引爆,按层数结算额外幻系伤害。
 var pvpStarBuffIDs = map[int32]bool{20940010: true, 20940011: true}
 
+// 条件特性:服务器有时会下发标记 buff 而不是最终属性 buff;以下 ID 用于识别特性本身。
+var pvpCarnivalTraitBuffIDs = map[int32]bool{
+	21450010: true, 20111570: true, 28910198: true, 28910199: true,
+}
+var pvpChordTraitBuffIDs = map[int32]bool{21580030: true, 28910235: true}
+var pvpEyeTraitBuffIDs = map[int32]bool{20401120: true}
+
+func (p *Pipeline) pvpTraitActive(u *pvpPet, name string, buffIDs map[int32]bool) bool {
+	if u == nil {
+		return false
+	}
+	if pc, ok := p.db.PetCombatOf(u.Base); ok && pc.FeatureName == name {
+		return true
+	}
+	for _, b := range u.Buffs {
+		if buffIDs[b.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// pvpMarkKinds 统计双方场上不同种类的印记(BuffEffect.Mark),用于和弦共振。
+func (p *Pipeline) pvpMarkKinds(a, b []pvpBuff) int32 {
+	seen := map[string]bool{}
+	add := func(list []pvpBuff) {
+		for _, x := range list {
+			e, ok := p.db.BuffEffectOf(x.ID)
+			if !ok || !e.Mark {
+				continue
+			}
+			key := e.Name
+			if key == "" {
+				key = fmt.Sprintf("#%d", x.ID)
+			}
+			seen[key] = true
+		}
+	}
+	add(a)
+	add(b)
+	return int32(len(seen))
+}
+
 func pvpStarStacks(buffs []pvpBuff) int32 {
 	var n int32
 	for _, b := range buffs {
@@ -238,6 +283,33 @@ func pvpStarStacks(buffs []pvpBuff) int32 {
 		n = 99
 	}
 	return n
+}
+
+// 引电(20011586):累计 2 层后引爆,造成 25% 最大生命的电系伤害;电系精灵免疫。
+const pvpShockBuffID int32 = 20011586
+
+func pvpShockStacks(buffs []pvpBuff) int32 {
+	for _, b := range buffs {
+		if b.ID == pvpShockBuffID {
+			if b.Stack < 1 {
+				return 1
+			}
+			if b.Stack > 2 {
+				return 2
+			}
+			return b.Stack
+		}
+	}
+	return 0
+}
+
+func pvpTypeHas(types []int32, id int32) bool {
+	for _, t := range types {
+		if t == id {
+			return true
+		}
+	}
+	return false
 }
 
 var pvpChargeBuffIDs = map[int32]bool{20880010: true, 20880020: true}
@@ -970,11 +1042,21 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 		u.Pdef, u.Mdef = at(4), at(5)
 	}
 	skills := []int32{}
+	extras := []int32{}
+	extraPos := map[int32]int32{}
 	sdm := map[int32]int32{}
 	scost := map[int32]int32{}
 	scast := map[int32]int32{}
 	srestraint := map[int32]int32{}
 	spos := map[int32]int32{}
+	hasID := func(list []int32, id int32) bool {
+		for _, v := range list {
+			if v == id {
+				return true
+			}
+		}
+		return false
+	}
 	addSkills := func(field protoreflect.Name, withPos bool) {
 		f := bi.Descriptor().Fields().ByName(field)
 		if f == nil || !bi.Has(f) {
@@ -991,16 +1073,29 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 			if id == 0 {
 				continue
 			}
-			seen := false
-			for _, s := range skills {
-				if s == id {
-					seen = true
-					break
-				}
+			posVal, hasPos := int32(0), false
+			if withPos {
+				posVal, hasPos = pvpInt32(sm, "pos")
 			}
-			if !seen && len(skills) < 4 { // 同一技能可能占多条,去重防重复图标
+			seen := hasID(skills, id)
+			// 夺目等额外技能:当前快照里 pos 5~7(或无 pos 的第 5+ 个 type1),
+			// 单独放 ExtraSkills,不占用 1~4 号位。
+			if withPos && ((hasPos && posVal >= 5 && posVal <= 7) ||
+				(!hasPos && len(skills) >= 4)) {
+				if seen || hasID(extras, id) || len(extras) >= 3 {
+					// 已在主技能/额外列表里,或额外技能已满;继续收集其元数据
+				} else {
+					extras = append(extras, id)
+					if hasPos {
+						extraPos[id] = posVal
+					}
+				}
+			} else if !seen && len(skills) < 4 { // 同一技能可能占多条,去重防重复图标
 				skills = append(skills, id)
-				seen = true // 只有进入当前 4 技能列表的 id 才记录 pos(排除额外 type1 条目)
+				seen = true
+			}
+			if withPos && seen && hasPos && posVal >= 1 && posVal <= 4 {
+				spos[id] = posVal
 			}
 			if dmg := pvpSkillDamage(sm); dmg > 0 {
 				sdm[id] = dmg
@@ -1017,13 +1112,6 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 			if v, ok := pvpInt32(sm, "cast_cnt"); ok {
 				scast[id] = v
 			}
-			// 技能位只认当前 skill_round_data 且属于 4 技能列表的条目;
-			// used_original_skill 是历史记录,pos 不可靠。
-			if withPos && seen {
-				if v, ok := pvpInt32(sm, "pos"); ok && v >= 1 && v <= 4 {
-					spos[id] = v
-				}
-			}
 			if rf := sm.Descriptor().Fields().ByName("restraint_types"); rf != nil && sm.Has(rf) {
 				rl := sm.Get(rf).List()
 				for i := 0; i < rl.Len(); i++ {
@@ -1035,10 +1123,31 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 		}
 	}
 	addSkills("skill_round_data", true)
+	// 当前技能位是完整 4 技能快照时,后续合并按号位整体替换;历史技能只用于
+	// 当前快照不完整(主要敌方的 used_original_skill)时补充。
+	u.SkillsFull = len(skills) >= 4
 	// 敌方 only 下发已用过的技能(used_original_skill),未用技能不会提前出现。
 	addSkills("used_original_skill", false)
+	// 额外技能按 pos 5~7 排序;无 pos 的保持下发顺序。
+	if len(extras) > 1 {
+		allPos := true
+		for _, id := range extras {
+			if extraPos[id] == 0 {
+				allPos = false
+				break
+			}
+		}
+		if allPos {
+			sort.SliceStable(extras, func(i, j int) bool {
+				return extraPos[extras[i]] < extraPos[extras[j]]
+			})
+		}
+	}
 	if len(skills) > 0 {
 		u.Skills = skills
+	}
+	if u.SkillsFull || len(extras) > 0 {
+		u.ExtraSkills = extras
 	}
 	if len(sdm) > 0 {
 		u.SkillDamage = sdm
@@ -1202,7 +1311,20 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 					d.Energy, d.HasEnergy = u.Energy, true
 				}
 				if len(u.Skills) > 0 {
-					d.Skills = mergePvpSkills(d.Skills, u.Skills) // 增量下发,并集累积
+					if u.SkillsFull {
+						// 完整当前技能位:借用/取念/隐藏条款换技能后按新列表整体替换,
+						// 不能与旧列表做并集,否则旧技能会永远留在网页上。
+						d.Skills = append([]int32{}, u.Skills...)
+						d.SkillsFull = true
+						// 夺目额外技能同样以当前快照为准;没有额外技能时清空旧值。
+						d.ExtraSkills = append([]int32{}, u.ExtraSkills...)
+					} else {
+						d.Skills = mergePvpSkills(d.Skills, u.Skills) // 增量下发,并集累积
+						d.SkillsFull = false
+						if len(u.ExtraSkills) > 0 {
+							d.ExtraSkills = mergePvpSkillList(d.ExtraSkills, u.ExtraSkills, 3)
+						}
+					}
 				}
 				// buffs 每回合随 battle_pet_info 全量重发:未下发即当前无 buff(换宠清空)。
 				// 不能只在非空时覆盖,否则回场宠会残留换宠前已失效的力增/魔增。
@@ -1263,15 +1385,23 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 // mergePvpSkills 技能并集合并(去重、上限 4):回合末 data_update 是增量下发,
 // 同一宠的技能分多回合陆续到达,须累积而非覆盖。
 func mergePvpSkills(old, add []int32) []int32 {
+	return mergePvpSkillList(old, add, 4)
+}
+
+// mergePvpSkillList 是技能并集合并的通用版本(limit=4 主技能,3 额外技能)。
+func mergePvpSkillList(old, add []int32, limit int) []int32 {
 	if len(add) == 0 {
 		return old
 	}
 	if len(old) == 0 {
+		if len(add) > limit {
+			return add[:limit]
+		}
 		return add
 	}
 	out := append([]int32{}, old...)
 	for _, s := range add {
-		if len(out) >= 4 {
+		if len(out) >= limit {
 			break
 		}
 		seen := false
@@ -1488,6 +1618,8 @@ type pvpDmgTarget struct {
 	// 布鲁斯的冰钻特性(20630190/28910052)按这些层数给自己攻击加威力。
 	iceDrill        int32
 	star            int32     // 星陨印记层数(20940010/20940011),非幻系攻击时引爆
+	carnival        bool      // 狂欢开始:自身受到的克制伤害 +25%
+	eye             bool      // 宇宙之眼:敌方每层星陨 → 自身物防 +10%
 	freeze          int32     // 冻结层数(20580010/28910337)
 	freezeThreshold int32     // 冻结斩杀线 HP;冰系免疫时为 0
 	curHp           int32     // 当前血量(判斩杀)
@@ -1618,6 +1750,8 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 		}
 	}
 	t.star = pvpStarStacks(u.Buffs)
+	t.carnival = p.pvpTraitActive(u, "狂欢开始", pvpCarnivalTraitBuffIDs)
+	t.eye = p.pvpTraitActive(u, "宇宙之眼", pvpEyeTraitBuffIDs)
 	t.freeze = pvpFreezeStacks(u.Buffs)
 	if t.freeze > 0 && !pvpTypeIsIce(t.types) {
 		t.freezeThreshold = pvpFreezeThreshold(u.Hp, t.freeze)
@@ -2108,6 +2242,7 @@ type pvpDamageParts struct {
 	starMul     float64
 	starRestr   float64
 	starStage   float64
+	starBoost   float64 // 狂欢开始等对克制星陨伤害的最终乘区
 }
 
 // pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
@@ -2151,7 +2286,11 @@ func pvpStarDamageFor(c pvpDamageParts, n int32) float64 {
 	}
 	power := n*n + 24*n - 24
 	disp := math.Round(float64(power) * c.starRestr * c.starStage)
-	return math.Floor(math.Round(float64(c.starAtk)*disp*c.starLf) / float64(c.starDef) * c.starMul)
+	boost := c.starBoost
+	if boost == 0 {
+		boost = 1
+	}
+	return math.Floor(math.Floor(math.Round(float64(c.starAtk)*disp*c.starLf)/float64(c.starDef)*c.starMul) * boost)
 }
 
 // pvpMinStarForKill 反算斩杀所需最低星陨层数:0=技能本身已够,99+false=99 层仍不够。
@@ -2337,6 +2476,15 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 			buffs = append(buffs, pvpBuff{ID: fb[0], Stack: stack})
 		}
 	}
+	// 和弦共振:双方场上每有 1 种不同印记 → 魔攻+50%。服务器已下发
+	// 20011588 时以服务器为准;未下发时按当前双方印记种类补一层。
+	if p.pvpTraitActive(u, "和弦共振", pvpChordTraitBuffIDs) && !pvpHasBuffID(u.Buffs, 20011588) {
+		if n := p.pvpMarkKinds(u.Buffs, tgt.buffs); n > 0 {
+			cp := make([]pvpBuff, len(buffs), len(buffs)+1)
+			copy(cp, buffs)
+			buffs = append(cp, pvpBuff{ID: 20011588, Stack: n})
+		}
+	}
 	as := p.pvpBuffStagesWeather(buffs, first, pvpWeatherOf(st))
 	// 迸发(order93):入场后的首次行动加威力;技能自带 + 被动授予的两部分都只在 pending 时计。
 	if st.burstPending[u.PetID] {
@@ -2381,6 +2529,13 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	} else {
 		atkUp, atkDn, defUp, defDn = as.matkU, as.matkDn, tgt.mdefUp, tgt.mdefDn
 	}
+	// 宇宙之眼:敌方(攻击方)每有 1 层星陨印记,防守方物防+10%;服务器已下发
+	// 20011609 时由其层数结算,避免重复。
+	if phys && tgt.eye && !pvpHasBuffID(tgt.buffs, 20011609) {
+		if n := pvpStarStacks(u.Buffs); n > 0 {
+			defUp += n * 1000
+		}
+	}
 	stage := (1 + float64(atkUp+defDn)/10000) / (1 + float64(defUp+atkDn)/10000)
 	if stage < 0 {
 		stage = 0
@@ -2399,11 +2554,15 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if starAllowed {
 		starRestr = p.db.RestrainMulti(20, tgt.types)
 	}
+	starBoost := 1.0
+	if tgt.carnival && starRestr > 1 {
+		starBoost = 1.25
+	}
 	starDmg, starPower := 0.0, int32(0)
 	if tgt.star > 0 && starAllowed {
 		starPower = tgt.star*tgt.star + 24*tgt.star - 24
 		starDisp := math.Round(float64(starPower) * starRestr * stage)
-		starDmg = math.Floor(math.Round(float64(atk)*starDisp*lf) / float64(def) * mul)
+		starDmg = math.Floor(math.Floor(math.Round(float64(atk)*starDisp*lf)/float64(def)*mul) * starBoost)
 	}
 	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
 	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
@@ -2419,6 +2578,10 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	if sb.MixedPct > 0 && tgt.mixed {
 		per = math.Floor(per * (1 + float64(sb.MixedPct)/100))
+	}
+	// 狂欢开始:本精灵受到的克制伤害 +25%(只对克制倍率 >1 的技能生效)。
+	if tgt.carnival && restr > 1 {
+		per = math.Floor(per * 1.25)
 	}
 	hits := sb.Hits
 	if hits < 1 {
@@ -2446,7 +2609,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		disp: disp, per: per, hits: hits,
 		star: starDmg, starPower: starPower, starStacks: tgt.star,
 		starAllowed: starAllowed, starAtk: atk, starDef: def,
-		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage,
+		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage, starBoost: starBoost,
 	}, true
 }
 
@@ -2603,35 +2766,41 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 		return out
 	}
 	skills := p.pvpPetSkills(st, u, tgt)
+	extraSkills := p.pvpExtraSkills(st, u, tgt)
 	if tgt != nil {
-		for _, s := range skills {
-			c, ok := p.pvpCalcDamage(st, u, s["id"].(int32), tgt, 0)
-			if !ok {
-				continue
-			}
-			dmg, hits, kill := pvpDamageOut(c, tgt)
-			if dmg <= 0 {
-				continue
-			}
-			s["dmg"] = dmg
-			s["hits"] = hits
-			s["kill"] = kill
-			if c.star > 0 {
-				star := int32(math.Floor(c.star))
-				s["star"] = star
-				s["starStacks"] = c.starStacks
-				s["starPower"] = c.starPower
-				s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
-			}
-			if tgt.star > 0 && c.starAllowed {
-				need, ok := pvpMinStarForKill(c, tgt)
-				s["starNeed"] = need
-				s["starNeedOK"] = ok
+		for _, list := range [][]map[string]any{skills, extraSkills} {
+			for _, s := range list {
+				c, ok := p.pvpCalcDamage(st, u, s["id"].(int32), tgt, 0)
+				if !ok {
+					continue
+				}
+				dmg, hits, kill := pvpDamageOut(c, tgt)
+				if dmg <= 0 {
+					continue
+				}
+				s["dmg"] = dmg
+				s["hits"] = hits
+				s["kill"] = kill
+				if c.star > 0 {
+					star := int32(math.Floor(c.star))
+					s["star"] = star
+					s["starStacks"] = c.starStacks
+					s["starPower"] = c.starPower
+					s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
+				}
+				if tgt.star > 0 && c.starAllowed {
+					need, ok := pvpMinStarForKill(c, tgt)
+					s["starNeed"] = need
+					s["starNeedOK"] = ok
+				}
 			}
 		}
 	}
 	pet := p.pvpPetBrief(p.pvpEntryBuffPet(st, u), hp)
 	pet["skills"] = skills
+	if len(extraSkills) > 0 {
+		pet["extraSkills"] = extraSkills
+	}
 	if pvpChargeStacks(u.Buffs) > 0 {
 		pet["charge"] = true
 		if st != nil {
@@ -2654,6 +2823,9 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 		}
 		b := p.pvpPetBrief(o, hp)
 		b["skills"] = p.pvpPetSkills(st, o, tgt)
+		if len(o.ExtraSkills) > 0 {
+			b["extraSkills"] = p.pvpExtraSkills(st, o, tgt)
+		}
 		others = append(others, b)
 	}
 	if len(others) > 0 {
@@ -2662,22 +2834,36 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 	return out
 }
 
-// pvpPetSkills 输出一只宠的技能条目(服务器下发的 skill_round_data 4 技能),
+// pvpPetSkills 输出一只宠的 4 个主技能条目(服务器下发的 skill_round_data),
 // 前端据此拼图标 + 中文名悬浮提示。有 pos 时按 1~4 号位排序,机械系传动后
 // 图标顺序与游戏内技能位一致。
 func (p *Pipeline) pvpPetSkills(st *pvpState, u *pvpPet, tgt *pvpDmgTarget) []map[string]any {
-	ids := append([]int32{}, u.Skills...)
-	allPos := len(ids) > 0
-	for _, id := range ids {
-		if pvpSkillPos(u, id) == 0 {
-			allPos = false
-			break
-		}
+	return p.pvpSkillEntries(st, u, u.Skills, tgt, false)
+}
+
+// pvpExtraSkills 输出夺目等额外技能(pos 5~7);它们不参与号位/传动/相邻机制。
+func (p *Pipeline) pvpExtraSkills(st *pvpState, u *pvpPet, tgt *pvpDmgTarget) []map[string]any {
+	if len(u.ExtraSkills) == 0 {
+		return nil
 	}
-	if allPos {
-		sort.SliceStable(ids, func(i, j int) bool {
-			return pvpSkillPos(u, ids[i]) < pvpSkillPos(u, ids[j])
-		})
+	return p.pvpSkillEntries(st, u, u.ExtraSkills, tgt, true)
+}
+
+func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pvpDmgTarget, extra bool) []map[string]any {
+	ids = append([]int32{}, ids...)
+	if !extra {
+		allPos := len(ids) > 0
+		for _, id := range ids {
+			if pvpSkillPos(u, id) == 0 {
+				allPos = false
+				break
+			}
+		}
+		if allPos {
+			sort.SliceStable(ids, func(i, j int) bool {
+				return pvpSkillPos(u, ids[i]) < pvpSkillPos(u, ids[j])
+			})
+		}
 	}
 	out := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
@@ -2687,9 +2873,14 @@ func (p *Pipeline) pvpPetSkills(st *pvpState, u *pvpPet, tgt *pvpDmgTarget) []ma
 			"icon": p.db.SkillIcon(id),
 			"desc": p.db.SkillDesc(id),
 		}
-		pos := pvpSkillPos(u, id)
-		if pos > 0 {
-			s["pos"] = pos
+		pos := int32(0)
+		if extra {
+			s["extra"] = true // 额外技能:不显示号位,不参与传动/相邻
+		} else {
+			pos = pvpSkillPos(u, id)
+			if pos > 0 {
+				s["pos"] = pos
+			}
 		}
 		if dmg := u.SkillDamage[id]; dmg > 0 {
 			s["srv"] = dmg // 服务器下发的 damage_param(技能伤害预览,非实际扣血)
@@ -2721,29 +2912,31 @@ func (p *Pipeline) pvpPetSkills(st *pvpState, u *pvpPet, tgt *pvpDmgTarget) []ma
 			if sb.Charge {
 				s["charge"] = true // 需蓄力:下回合释放,伤害为释放时预估
 			}
-			if sb.Transmit > 0 {
-				s["tr"] = sb.Transmit // 传动:使用后技能位移动 N 格
-			}
-			if sb.Choice {
-				s["choice"] = true // 二选一:威力加成(估算采用)或额外传动
-			}
-			if sb.PosChangePower != 0 {
-				s["gp"] = sb.PosChangePower
-				if st != nil {
-					s["gpN"] = st.skillPosChanges[u.PetID][id] // 本技能自身已观测到的号位变化次数
+			if !extra {
+				if sb.Transmit > 0 {
+					s["tr"] = sb.Transmit // 传动:使用后技能位移动 N 格
 				}
-			}
-			if v := pvpSlotVal(sb.SlotPower, pos); v != 0 {
-				s["slotPow"] = v
-			}
-			if v := pvpSlotVal(sb.SlotHits, pos); v != 0 {
-				s["slotHits"] = v
-			}
-			if v := pvpSlotVal(sb.SlotCost, pos); v != 0 {
-				s["slotCost"] = v
-			}
-			if v := pvpSlotVal(sb.SlotPrio, pos); v != 0 {
-				s["slotPrio"] = v
+				if sb.Choice {
+					s["choice"] = true // 二选一:威力加成(估算采用)或额外传动
+				}
+				if sb.PosChangePower != 0 {
+					s["gp"] = sb.PosChangePower
+					if st != nil {
+						s["gpN"] = st.skillPosChanges[u.PetID][id] // 本技能自身已观测到的号位变化次数
+					}
+				}
+				if v := pvpSlotVal(sb.SlotPower, pos); v != 0 {
+					s["slotPow"] = v
+				}
+				if v := pvpSlotVal(sb.SlotHits, pos); v != 0 {
+					s["slotHits"] = v
+				}
+				if v := pvpSlotVal(sb.SlotCost, pos); v != 0 {
+					s["slotCost"] = v
+				}
+				if v := pvpSlotVal(sb.SlotPrio, pos); v != 0 {
+					s["slotPrio"] = v
+				}
 			}
 		}
 		out = append(out, s)
@@ -2807,6 +3000,38 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	if pvpChargeStacks(u.Buffs) > 0 {
 		out["charge"] = true
 	}
+	// 引电:2 层自动引爆,25% 最大生命的电系伤害;电系精灵免疫。
+	// 伤害只吃电系克制/抵抗,不吃攻防面板。
+	if n := pvpShockStacks(u.Buffs); n > 0 {
+		types := []int32{}
+		if hasPC {
+			types = pc.Types
+		}
+		immune := pvpTypeHas(types, 11)
+		mult := 0.0
+		if !immune {
+			mult = p.db.RestrainMulti(11, types)
+			if mult <= 0 {
+				immune, mult = true, 0
+			}
+		}
+		per := int32(0)
+		if !immune && u.Hp > 0 {
+			per = int32(math.Floor(float64(u.Hp) * 0.25 * mult))
+		}
+		triggers := n / 2
+		dmg := per * triggers
+		next := int32(0)
+		if n%2 == 1 {
+			next = per
+		}
+		cur := hp[u.PetID]
+		out["shock"] = map[string]any{
+			"s": n, "per": per, "dmg": dmg, "next": next,
+			"mult": mult, "immune": immune,
+			"lethal": triggers > 0 && dmg > 0 && cur > 0 && dmg >= cur,
+		}
+	}
 	// 服务器有时不下发敌方实际速度(battle_attr[6]=0),只带 battle_common_pet_info
 	// 的 speed_min/speed_max;此时卡片显示可能范围,不要空成 —。
 	if u.Spd <= 0 {
@@ -2823,6 +3048,9 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	// 一只宠可叠多个 buff(如「叠加态」同时给力增+魔增),每个受影响属性各出一枚徽章。
 	var bf []map[string]any
 	for _, b := range u.Buffs {
+		if b.ID == pvpShockBuffID {
+			continue // 引电由专用胶囊展示层数与预估引爆伤害
+		}
 		e, ok := p.db.BuffEffectOf(b.ID)
 		if !ok {
 			continue

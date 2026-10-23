@@ -183,6 +183,13 @@
 }
 .pvp-freeze.lethal { color: #fff; background: var(--red); border-color: var(--red); }
 .pvp-freeze.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
+.pvp-shock {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #8ad7ff; background: rgba(88, 166, 255, .12); border: 1px solid rgba(88, 166, 255, .35);
+}
+.pvp-shock.lethal { color: #fff; background: var(--red); border-color: var(--red); }
+.pvp-shock.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
 .pvp-pet-defs {
   display: flex;
   gap: 14px;
@@ -200,6 +207,23 @@
   margin-top: 10px;
   min-height: 48px;
 }
+/* 夺目等额外技能:单独一行,不占 1~4 号位 */
+.pvp-extra-skills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 34px;
+}
+.pvp-extra-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .5px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.pvp-skill-extra-icon { width: 34px; height: 34px; border-radius: 7px; }
+.pvp-bench-extra { margin-top: 4px; }
 .pvp-skill-icon {
   width: 48px;
   height: 48px;
