@@ -220,6 +220,26 @@ func pvpFreezeStacks(buffs []pvpBuff) int32 {
 	return n
 }
 
+// 星陨印记(20940010/20940011):受到非幻系技能攻击时引爆,按层数结算额外幻系伤害。
+var pvpStarBuffIDs = map[int32]bool{20940010: true, 20940011: true}
+
+func pvpStarStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if pvpStarBuffIDs[b.ID] {
+			s := b.Stack
+			if s < 1 {
+				s = 1
+			}
+			n += s
+		}
+	}
+	if n > 99 {
+		n = 99
+	}
+	return n
+}
+
 var pvpChargeBuffIDs = map[int32]bool{20880010: true, 20880020: true}
 
 func pvpChargeStacks(buffs []pvpBuff) int32 {
@@ -1467,6 +1487,7 @@ type pvpDmgTarget struct {
 	// 冰钻(20340060)是服务器放在敌方身上的“对方技能总能耗”层数标记;
 	// 布鲁斯的冰钻特性(20630190/28910052)按这些层数给自己攻击加威力。
 	iceDrill        int32
+	star            int32     // 星陨印记层数(20940010/20940011),非幻系攻击时引爆
 	freeze          int32     // 冻结层数(20580010/28910337)
 	freezeThreshold int32     // 冻结斩杀线 HP;冰系免疫时为 0
 	curHp           int32     // 当前血量(判斩杀)
@@ -1596,6 +1617,7 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 			t.mdef = racePanel(pc.Sd)
 		}
 	}
+	t.star = pvpStarStacks(u.Buffs)
 	t.freeze = pvpFreezeStacks(u.Buffs)
 	if t.freeze > 0 && !pvpTypeIsIce(t.types) {
 		t.freezeThreshold = pvpFreezeThreshold(u.Hp, t.freeze)
@@ -2072,9 +2094,20 @@ func (p *Pipeline) pvpSkillCost(st *pvpState, u *pvpPet, id int32) int32 {
 
 // pvpDamageParts 是伤害公式中间结果:disp=界面显示威力,per=单段伤害,hits=段数。
 type pvpDamageParts struct {
-	disp float64
-	per  float64
-	hits int32
+	disp       float64
+	per        float64
+	hits       int32
+	star       float64 // 星陨引爆的额外伤害(单次,已含减伤)
+	starPower  int32
+	starStacks int32
+	// 星陨斩杀线反算所需系数:星陨伤害 = f(层数),由这些字段固定。
+	starAllowed bool
+	starAtk     int32
+	starDef     int32
+	starLf      float64
+	starMul     float64
+	starRestr   float64
+	starStage   float64
 }
 
 // pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
@@ -2095,7 +2128,12 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 	if !ok {
 		return 0, 0, false
 	}
-	out := int32(math.Floor(c.per * float64(c.hits)))
+	return pvpDamageOut(c, tgt)
+}
+
+// pvpDamageOut 把中间结果合成最终扣血/段数/斩杀,星陨引爆只计一次,不乘连击段数。
+func pvpDamageOut(c pvpDamageParts, tgt *pvpDmgTarget) (int32, int32, bool) {
+	out := int32(math.Floor(c.per*float64(c.hits) + c.star))
 	if tgt.curHp <= 0 {
 		return out, c.hits, false
 	}
@@ -2104,6 +2142,32 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 		return out, c.hits, true
 	}
 	return out, c.hits, false
+}
+
+// pvpStarDamageFor 计算 n 层星陨引爆的额外伤害(与 pvpCalcDamage 内同一套取整)。
+func pvpStarDamageFor(c pvpDamageParts, n int32) float64 {
+	if n <= 0 || !c.starAllowed || c.starDef <= 0 {
+		return 0
+	}
+	power := n*n + 24*n - 24
+	disp := math.Round(float64(power) * c.starRestr * c.starStage)
+	return math.Floor(math.Round(float64(c.starAtk)*disp*c.starLf) / float64(c.starDef) * c.starMul)
+}
+
+// pvpMinStarForKill 反算斩杀所需最低星陨层数:0=技能本身已够,99+false=99 层仍不够。
+// 与 pvpDamageOut 使用相同的整数伤害和冻结阈值判断。
+func pvpMinStarForKill(c pvpDamageParts, tgt *pvpDmgTarget) (int32, bool) {
+	if !c.starAllowed || tgt == nil || tgt.curHp <= 0 {
+		return 0, false
+	}
+	skillTotal := c.per * float64(c.hits)
+	for n := int32(0); n <= 99; n++ {
+		out := int32(math.Floor(skillTotal + pvpStarDamageFor(c, n)))
+		if out >= tgt.curHp || (tgt.freezeThreshold > 0 && tgt.curHp-out <= tgt.freezeThreshold) {
+			return n, true
+		}
+	}
+	return 99, false
 }
 
 // pvpDisplayPower 返回技能对 tgt 的“界面显示威力”(本系/克制/攻防等级后的结果),
@@ -2328,6 +2392,19 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if mul < 0.1 { // 减伤兜底,最多打到 10%
 		mul = 0.1
 	}
+	// 星陨印记:非幻系技能命中时引爆全部层数,额外结算一次幻系伤害。
+	// 公式参考 roco-star-dmg:n²+24n-24,攻防沿用本次技能的物/魔类型与攻防等级。
+	starAllowed := sb.Elem != 20
+	starRestr := 0.0
+	if starAllowed {
+		starRestr = p.db.RestrainMulti(20, tgt.types)
+	}
+	starDmg, starPower := 0.0, int32(0)
+	if tgt.star > 0 && starAllowed {
+		starPower = tgt.star*tgt.star + 24*tgt.star - 24
+		starDisp := math.Round(float64(starPower) * starRestr * stage)
+		starDmg = math.Floor(math.Round(float64(atk)*starDisp*lf) / float64(def) * mul)
+	}
 	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
 	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
 	// 敌方能量条件:穿膛(<=2 造成5倍)、背袭(=0 造成20倍),最终伤害乘区。
@@ -2365,7 +2442,12 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if hits > 20 { // 异常叠层兜底
 		hits = 20
 	}
-	return pvpDamageParts{disp: disp, per: per, hits: hits}, true
+	return pvpDamageParts{
+		disp: disp, per: per, hits: hits,
+		star: starDmg, starPower: starPower, starStacks: tgt.star,
+		starAllowed: starAllowed, starAtk: atk, starDef: def,
+		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage,
+	}, true
 }
 
 // findPvpPet 按 pet_id 在队伍里找宠。
@@ -2523,10 +2605,28 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 	skills := p.pvpPetSkills(st, u, tgt)
 	if tgt != nil {
 		for _, s := range skills {
-			if dmg, hits, kill := p.pvpEstDamage(st, u, s["id"].(int32), tgt); dmg > 0 {
-				s["dmg"] = dmg
-				s["hits"] = hits
-				s["kill"] = kill
+			c, ok := p.pvpCalcDamage(st, u, s["id"].(int32), tgt, 0)
+			if !ok {
+				continue
+			}
+			dmg, hits, kill := pvpDamageOut(c, tgt)
+			if dmg <= 0 {
+				continue
+			}
+			s["dmg"] = dmg
+			s["hits"] = hits
+			s["kill"] = kill
+			if c.star > 0 {
+				star := int32(math.Floor(c.star))
+				s["star"] = star
+				s["starStacks"] = c.starStacks
+				s["starPower"] = c.starPower
+				s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
+			}
+			if tgt.star > 0 && c.starAllowed {
+				need, ok := pvpMinStarForKill(c, tgt)
+				s["starNeed"] = need
+				s["starNeedOK"] = ok
 			}
 		}
 	}

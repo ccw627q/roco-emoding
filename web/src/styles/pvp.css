@@ -301,6 +301,8 @@
 /* 技能当前能耗:被对手增加时标红,被减耗时标绿 */
 .pvp-skill-tip-cost.up { color: #f85149; font-weight: 700; }
 .pvp-skill-tip-cost.down { color: #3fb950; }
+.pvp-skill-tip-star { color: #e3b341; }
+.pvp-skill-tip-star.bad { color: #f85149; }
 
 /* 窄屏:两栏堆叠,VS 居中 */
 @media (max-width: 760px) {
