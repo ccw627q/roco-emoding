@@ -193,6 +193,14 @@ function BoltIcon() {
     </svg>
   )
 }
+function PoisonIcon() {
+  return (
+    <svg className="pvp-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2s6 7.2 6 12a6 6 0 0 1-12 0c0-4.8 6-12 6-12z" fill="currentColor" />
+      <circle cx="10" cy="13" r="1.5" fill="rgba(0,0,0,.35)" />
+    </svg>
+  )
+}
 
 // HpBar 游戏同款血条:绿色圆角条 + 居中「当前 / 上限」。
 // 冻结在左侧画出斩杀区与冻结线;引电把即将扣除的血量画成条尾的斜纹预览。
@@ -215,6 +223,10 @@ function HpBar({ pet, compact, assumeFull = true }) {
   const shockDmg = hasMax && !unsynced && !dead && shockActive ? (s.s >= 2 ? s.dmg : s.next) : 0
   const shockPct = hasMax && shockDmg > 0 ? Math.min(pct, (shockDmg / max) * 100) : 0
   const lethal = !!(s && s.lethal && !s.immune)
+  const poison = pet?.poison
+  const poisonDmg = hasMax && !unsynced && !dead && poison && poison.s > 0 && !poison.immune ? poison.dmg : 0
+  const poisonPct = hasMax && poisonDmg > 0 ? Math.min(pct, (poisonDmg / max) * 100) : 0
+  const dualPreview = shockPct > 0 && poisonPct > 0
   const title = hasMax
     ? unsynced
       ? `生命上限 ${max}（当前血量未同步；中途加入不会补发历史血量，等该宠下次血量变化或上场后更新）`
@@ -222,10 +234,11 @@ function HpBar({ pet, compact, assumeFull = true }) {
         assumed ? `生命上限 ${max}（当前生命尚未下发，先按满血显示）` : `生命 ${shownHp} / ${max}（${Math.round(pct)}%）${dead ? ' · 已力竭' : ''}`,
         freezePct > 0 ? `冻结线 ${f.pct}%：剩余 ≤ ${f.hp} HP 时力竭` : '',
         shockDmg > 0 ? `引电${s.s >= 2 ? '引爆' : '叠满 2 层引爆'}将扣 ≈${shockDmg} HP` : '',
+        poisonDmg > 0 ? `中毒回合末将扣 ≈${poisonDmg} HP${poison.resist ? '（效果抗性 -50% 已计入）' : ''}` : '',
       ].filter(Boolean).join('\n')
     : '生命上限未下发，等待服务器数据'
   return (
-    <div className={'pvp-hpbar' + (compact ? ' sm' : '') + (hasMax ? '' : ' unknown') + (unsynced ? ' unsynced' : '') + (assumed ? ' assumed' : '') + (dead ? ' dead' : '') + (shockActive ? ' shocked' : '')}>
+    <div className={'pvp-hpbar' + (compact ? ' sm' : '') + (hasMax ? '' : ' unknown') + (unsynced ? ' unsynced' : '') + (assumed ? ' assumed' : '') + (dead ? ' dead' : '') + (shockActive ? ' shocked' : '') + (dualPreview ? ' dual-preview' : '')}>
       <div className="pvp-hpbar-track" title={title}>
         {hasMax && !unsynced && <div className="pvp-hpbar-fill" style={{ width: `${pct}%` }} />}
         {freezePct > 0 && <div className="pvp-hpbar-frost" style={{ width: `${freezePct}%` }} />}
@@ -233,12 +246,24 @@ function HpBar({ pet, compact, assumeFull = true }) {
           <div className={'pvp-hpbar-incoming' + (lethal ? ' lethal' : '')}
             style={{ left: `${pct - shockPct}%`, width: `${shockPct}%` }} />
         )}
+        {poisonPct > 0 && (
+          <div className="pvp-hpbar-poison"
+            style={{ left: `${pct - poisonPct}%`, width: `${poisonPct}%` }} />
+        )}
         {freezePct > 0 && <div className="pvp-hpbar-frost-line" style={{ left: `${freezePct}%` }} />}
         <span className="pvp-hpbar-text">{hasMax ? (unsynced ? `— / ${max}` : `${shownHp} / ${max}`) : '— / —'}</span>
       </div>
-      {shockDmg > 0 && (
-        <span className={'pvp-hpbar-delta' + (lethal ? ' lethal' : '')}
-          title={lethal ? '引电引爆可直接斩杀' : '引电将扣除的血量预览'}>−{shockDmg}</span>
+      {(shockDmg > 0 || poisonDmg > 0) && (
+        <span className="pvp-hpbar-deltas">
+          {shockDmg > 0 && (
+            <span className={'pvp-hpbar-delta' + (lethal ? ' lethal' : '')}
+              title={lethal ? '引电引爆可直接斩杀' : '引电将扣除的血量预览'}>−{shockDmg}</span>
+          )}
+          {poisonDmg > 0 && (
+            <span className="pvp-hpbar-delta poison"
+              title={`中毒回合末预计扣血${poison.resist ? '（效果抗性已减半）' : ''}`}>−{poisonDmg}</span>
+          )}
+        </span>
       )}
     </div>
   )
@@ -296,6 +321,23 @@ function ShockChip({ pet, weather }) {
   )
 }
 
+// 中毒:回合结束受到 3% 最大生命 × 层数的毒系伤害;毒系精灵免疫。
+function PoisonChip({ pet }) {
+  const p = pet?.poison
+  if (!p || !(p.s > 0)) return null
+  const main = p.immune ? '中毒免疫' : `中毒 ×${p.s}`
+  const sub = p.immune ? '毒系' : `回合末≈${p.dmg}`
+  const title = p.immune
+    ? `中毒 ${p.s} 层(毒系精灵免疫)`
+    : `中毒 ${p.s} 层:回合结束受到 ${p.pct}% 最大生命(≈${p.dmg} HP)毒系伤害` +
+      (p.resist ? '；效果抗性 -50% 已计入' : '')
+  return (
+    <span className={'pvp-poison' + (p.immune ? ' immune' : '')} title={title}>
+      <PoisonIcon />{main}<em>{sub}</em>
+    </span>
+  )
+}
+
 // 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
 function energyText(pet) {
   if (!pet?.hasEnergy) return '—'
@@ -338,6 +380,7 @@ function PetCard({ pet, onTip, onTipHide, weather }) {
         <span>魔防 <b>{pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
         <FreezeChip pet={pet} />
         <ChargeChip pet={pet} />
+        <PoisonChip pet={pet} />
         <ShockChip pet={pet} weather={weather} />
       </div>
       <div className="pvp-pet-skills">
@@ -408,6 +451,7 @@ function PetBrief({ pet, onTip, onTipHide, weather }) {
         <span>能量 <b>{energyText(pet)}</b></span>
         <FreezeChip pet={pet} />
         <ChargeChip pet={pet} />
+        <PoisonChip pet={pet} />
         <ShockChip pet={pet} weather={weather} />
       </div>
       {skills.length > 0 && (
