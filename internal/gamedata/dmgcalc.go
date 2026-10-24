@@ -56,6 +56,14 @@ type SkillBattle struct {
 	BurstCast bool `json:"bq,omitempty"`
 	// 雷暴(7110240)类迸发:获得所有「生效过的」迸发,每触发 1 次本技能威力+N(能耗+1 不建模)。
 	BurstCopy int32 `json:"bc,omitempty"`
+	// 敌方对位携带光系技能时本次固定加威力(透镜实验 7060260 +50;只看目标那一只的技能)。
+	LightCarryPower int32 `json:"lg,omitempty"`
+	// 自己生命比例大于 Pct% 时本次固定加威力(筛管奔流 80%+75 / 撒花 80%+50)。
+	HpAbovePct   int32 `json:"hga,omitempty"`
+	HpAbovePower int32 `json:"hgp,omitempty"`
+	// 选择技能(描述含「选择：」):黑加尔「一意孤行」会额外释放1次相同效果,
+	// 伤害按完整两次结算;状态类选择技能也计入特性冷却。
+	ForkSkill bool `json:"fc,omitempty"`
 	// 条件加威力(damage_rule 29):ct 0=自己 1/2=敌方;cb=指定 buff;ck=2 减益 26 印记;cpow=加威力。
 	CondTarget int32 `json:"ct,omitempty"`
 	CondBuff   int32 `json:"cb,omitempty"`

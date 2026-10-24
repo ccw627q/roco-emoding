@@ -200,14 +200,17 @@ type pvpState struct {
 	burstUses map[int32]int32
 	// pet_id → skill_id → 上回合未使用攻击技能时该技能已累计的永久加威力次数(绵里藏针)。
 	noAtkGrow map[int32]map[int32]int32
-	lastSkill      map[int32]int32 // 双方 pet_id → 最近一次非被动施法技能(蓄力展示用)
-	lastSkillRound map[int32]int32 // 双方 pet_id → 最近一次施法所属回合(上回合状态技能条件)
-	lastFoeAct     int32           // 上一次敌方出战宠:变化即视为新入场一次
-	kills          int32           // 我方击败敌方宠次数(翻倍类预估)
-	lastFoeDn      bool            // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
-	lastMeAct      int32           // 上一次我方出战宠:变化即视为新入场一次
-	meDown         bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
-	foeDown        bool            // 敌方同上
+	// pet_id → 最近一次触发「一意孤行」额外释放的回合(黑加尔:使用选择技能后
+	// 额外释放1次相同效果,触发后隔 1 回合才能再次触发)。
+	choiceRepeatRound map[int32]int32
+	lastSkill         map[int32]int32 // 双方 pet_id → 最近一次非被动施法技能(蓄力展示用)
+	lastSkillRound    map[int32]int32 // 双方 pet_id → 最近一次施法所属回合(上回合状态技能条件)
+	lastFoeAct        int32           // 上一次敌方出战宠:变化即视为新入场一次
+	kills             int32           // 我方击败敌方宠次数(翻倍类预估)
+	lastFoeDn         bool            // 上一拍敌方出战宠阵亡态:变为 true 即记一次击败
+	lastMeAct         int32           // 上一次我方出战宠:变化即视为新入场一次
+	meDown            bool            // 我方出战宠已阵亡,等待换新宠(死亡换宠常不发 change_pet,用于归队未知宠)
+	foeDown           bool            // 敌方同上
 }
 
 // reset 清空观测态并按对局标识重置(battleID=0 表示对局未知或已退出)。
@@ -228,6 +231,7 @@ func (st *pvpState) reset(battleID int32) {
 	st.burstPending = map[int32]bool{}
 	st.burstUses = map[int32]int32{}
 	st.noAtkGrow = map[int32]map[int32]int32{}
+	st.choiceRepeatRound = map[int32]int32{}
 	st.lastSkill = map[int32]int32{}
 	st.lastSkillRound = map[int32]int32{}
 	st.kills, st.lastFoeDn, st.lastMeAct, st.lastFoeAct = 0, false, 0, 0
@@ -462,6 +466,63 @@ func (p *Pipeline) pvpRecordBurst(st *pvpState, pet, skill int32) {
 	st.burstUses[pet]++
 }
 
+// pvpHpAbove 判断该宠当前血量是否高于上限的 pct%(严格大于)。血量还没同步时按满血
+// 兜底;用于筛管奔流/撒花「自己生命大于 80% 时本次威力+N」。
+func pvpHpAbove(st *pvpState, pet, maxHp, pct int32) bool {
+	if maxHp <= 0 || pct <= 0 {
+		return false
+	}
+	cur := maxHp
+	if st != nil && st.hp != nil {
+		if v, ok := st.hp[pet]; ok {
+			cur = v
+		}
+	}
+	return int64(cur)*100 > int64(maxHp)*int64(pct)
+}
+
+// pvpChoiceRepeatBuffIDs 「一意孤行」特性本体 buff(黑加尔 200305/288198/298056)。
+var pvpChoiceRepeatBuffIDs = map[int32]bool{20150089: true}
+
+// pvpChoiceRepeat 判断下一次施法「选择」技能时是否会触发黑加尔「一意孤行」的
+// 额外释放:特性触发后隔 1 回合才能再次触发。下一次行动所在回合 = 本回合
+// (还没行动)或下一回合(本回合已行动)。
+func (p *Pipeline) pvpChoiceRepeat(st *pvpState, u *pvpPet) bool {
+	if st == nil || u == nil || p.db == nil {
+		return false
+	}
+	if !p.pvpTraitActive(u, "一意孤行", pvpChoiceRepeatBuffIDs) {
+		return false
+	}
+	next := st.round
+	if st.lastSkillRound[u.PetID] == st.round {
+		next++
+	}
+	if r := st.choiceRepeatRound[u.PetID]; r != 0 && next-r < 2 {
+		return false
+	}
+	return true
+}
+
+// pvpChoiceRepeatCastReady 本次实际施法时特性是否已冷却完毕(0x1324 计触发回合用)。
+func (p *Pipeline) pvpChoiceRepeatCastReady(st *pvpState, pet int32) bool {
+	if st == nil {
+		return false
+	}
+	if r := st.choiceRepeatRound[pet]; r != 0 && st.round-r < 2 {
+		return false
+	}
+	return true
+}
+
+// pvpPetOf 在双方队伍里按 pet_id 找宠。
+func pvpPetOf(st *pvpState, pet int32) *pvpPet {
+	if u := findPvpPet(st.me, pet); u != nil {
+		return u
+	}
+	return findPvpPet(st.foe, pet)
+}
+
 // pvpSkillIsAttack 该技能是否为攻击技能(物攻/魔攻直接伤害)。
 func (p *Pipeline) pvpSkillIsAttack(id int32) bool {
 	if p.db == nil || id == 0 {
@@ -568,7 +629,8 @@ func (p *Pipeline) onPvp(m capture.Message, acc string) {
 	switch m.Opcode {
 	case pet.OpBattleEnterNotify, pet.OpBattleRoundStartNotify,
 		pet.OpBattlePerformStartNotify, pet.OpBattlePvpPerformNotify,
-		pet.OpBattleFinishNotify, pet.OpBattlePrePlayNotify:
+		pet.OpBattleFinishNotify, pet.OpBattlePrePlayNotify,
+		pet.OpBattleRoundOpQueryRsp:
 	default:
 		return
 	}
@@ -589,6 +651,8 @@ func (p *Pipeline) onPvp(m capture.Message, acc string) {
 		p.pvpPerform(st, m, acc)
 	case pet.OpBattlePrePlayNotify:
 		p.pvpPrePlay(st, m, acc)
+	case pet.OpBattleRoundOpQueryRsp:
+		p.pvpRoundOpRsp(st, m, acc)
 	case pet.OpBattleFinishNotify:
 		p.pvpFinish(st, m, acc)
 	}
@@ -892,6 +956,209 @@ func (p *Pipeline) pvpPrePlay(st *pvpState, m capture.Message, acc string) {
 	}
 }
 
+// pvpRoundOpRsp 0x1336 战报回包:客户端打开战报(Tab)时服务器下发整场逐回合操作。
+// 实时抓包仍是主数据源;这里只做校正——用 simple_pets 的 owner_uin/side 补全归属,
+// 用 change_pet_op 的 down_pet/up_pet/round 重放漏掉的换宠,修正中途观战时
+// 敌方已经换宠、实时包没有 change_pet/caster 线索导致面板停留在上一只的问题。
+func (p *Pipeline) pvpRoundOpRsp(st *pvpState, m capture.Message, acc string) {
+	if !st.inBattle && !st.spectating {
+		return
+	}
+	pd := p.parseBattle(m.Opcode, m.AppBody)
+	if pd == nil {
+		return
+	}
+	pets, changes := parsePvpRoundReport(pd)
+	meteorLogLine("PVP OPREPORT pets=%d changes=%d", len(pets), len(changes))
+	if len(pets) == 0 && len(changes) == 0 {
+		return
+	}
+	if pvpApplyRoundReport(st, pets, changes) {
+		p.pushPvp(st, m.Time, acc, "battle")
+	}
+}
+
+// pvpReportPet 是 0x1336 simple_pets 里的一只精灵身份(PetID 与战场 pet_id 一致)。
+type pvpReportPet struct {
+	PetID int32
+	Owner int32 // owner_uin:归属玩家
+	Base  int32 // pet_base_id(PETBASE_CONF)
+	Side  int32 // 0=player_team,1=enemy_team
+	Lv    int32
+	Mut   int32
+	Name  string
+}
+
+// pvpReportChange 是 0x1336 items 里的一条换宠记录(按 round 顺序重放)。
+type pvpReportChange struct {
+	Down  int32 // down_pet:换下的 pet_id
+	Up    int32 // up_pet:换上的 pet_id
+	Round int32
+}
+
+// parsePvpRoundReport 提取 0x1336 回包的 simple_pets 与 items(change_pet_op)。
+func parsePvpRoundReport(pd protoreflect.Message) ([]pvpReportPet, []pvpReportChange) {
+	var pets []pvpReportPet
+	if f := pd.Descriptor().Fields().ByName("simple_pets"); f != nil && pd.Has(f) {
+		l := pd.Get(f).List()
+		for i := 0; i < l.Len(); i++ {
+			pm := l.Get(i).Message()
+			id, _ := pvpInt32Value(pm, "pet_id")
+			if id == 0 {
+				continue
+			}
+			owner, _ := pvpInt32Value(pm, "owner_uin")
+			base, _ := pvpInt32Value(pm, "pet_base_id")
+			if base == 0 {
+				base, _ = pvpInt32Value(pm, "pet_conf_id")
+			}
+			side, _ := pvpInt32Value(pm, "side")
+			lv, _ := pvpInt32Value(pm, "level")
+			mut, _ := pvpInt32Value(pm, "mutation")
+			name := ""
+			if nf := pm.Descriptor().Fields().ByName("name"); nf != nil {
+				name = pm.Get(nf).String()
+			}
+			pets = append(pets, pvpReportPet{
+				PetID: id, Owner: owner, Base: base, Side: side, Lv: lv, Mut: mut, Name: name,
+			})
+		}
+	}
+	var changes []pvpReportChange
+	if f := pd.Descriptor().Fields().ByName("items"); f != nil && pd.Has(f) {
+		l := pd.Get(f).List()
+		for i := 0; i < l.Len(); i++ {
+			pm := l.Get(i).Message()
+			cf := pm.Descriptor().Fields().ByName("change_pet_op")
+			if cf == nil || !pm.Has(cf) {
+				continue
+			}
+			op := pm.Get(cf).Message()
+			down, _ := pvpInt32Value(op, "down_pet")
+			up, _ := pvpInt32Value(op, "up_pet")
+			round, _ := pvpInt32Value(op, "round")
+			if up == 0 {
+				continue
+			}
+			changes = append(changes, pvpReportChange{Down: down, Up: up, Round: round})
+		}
+	}
+	return pets, changes
+}
+
+// pvpApplyRoundReport 用战报校正双方队伍与出战宠。归属优先级:
+// 已入册 pet_id(不把宠挪到另一侧)> owner_uin 对应的队伍 uin > 战报 side(0=我方,1=敌方)。
+func pvpApplyRoundReport(st *pvpState, pets []pvpReportPet, changes []pvpReportChange) bool {
+	if st == nil || (len(pets) == 0 && len(changes) == 0) {
+		return false
+	}
+	byID := make(map[int32]pvpReportPet, len(pets))
+	for _, rp := range pets {
+		byID[rp.PetID] = rp
+	}
+	// 战报 items 通常已按回合顺序排列;这里再按 round 稳定排序,保证最后一条
+	// 一定是最近一次换宠(即使服务器顺序变化)。
+	sort.SliceStable(changes, func(i, j int) bool { return changes[i].Round < changes[j].Round })
+	changed := false
+	// 中途观战可能没收到 ENTER,双方 Uin 为空;已入册的 pet_id 用战报 owner 反填,
+	// 后面按 owner 判归属才成立。
+	for _, rp := range pets {
+		if rp.PetID == 0 || rp.Owner == 0 {
+			continue
+		}
+		switch {
+		case pvpTeamHas(st.me, rp.PetID) && st.me.Uin == 0:
+			st.me.Uin = rp.Owner
+			changed = true
+		case pvpTeamHas(st.foe, rp.PetID) && st.foe.Uin == 0:
+			st.foe.Uin = rp.Owner
+			changed = true
+		}
+	}
+	// 战报里的全队身份:补名字/基础ID/等级,未入册的按归属归队(观战中途缺的替补也能显示)。
+	for _, rp := range pets {
+		dst := pvpReportSide(st, rp.PetID, byID)
+		if dst == nil {
+			continue
+		}
+		before := len(dst.Pets)
+		mergePvpTeam(dst, pvpTeam{Pets: []pvpPet{{
+			PetID: rp.PetID, Name: rp.Name, Base: rp.Base, Lv: rp.Lv, Mut: rp.Mut,
+		}}})
+		if len(dst.Pets) != before {
+			meteorLogLine("PVP OPREPORT pet id=%d(%q) owner=%d side=%d → %s",
+				rp.PetID, rp.Name, rp.Owner, rp.Side, pvpReportSideName(st, dst))
+			changed = true
+		}
+	}
+	// 按战报顺序重放换宠:最后一条即当前出战。
+	for _, c := range changes {
+		dst := pvpReportSide(st, c.Up, byID)
+		if dst == nil {
+			dst = pvpReportSide(st, c.Down, byID)
+		}
+		if dst == nil {
+			meteorLogLine("PVP OPREPORT change? round=%d down=%d up=%d(归属未知,跳过)", c.Round, c.Down, c.Up)
+			continue
+		}
+		if !pvpTeamHas(*dst, c.Up) {
+			rp := byID[c.Up]
+			mergePvpTeam(dst, pvpTeam{Pets: []pvpPet{{
+				PetID: c.Up, Name: rp.Name, Base: rp.Base, Lv: rp.Lv, Mut: rp.Mut,
+			}}})
+		}
+		if dst == &st.me {
+			st.meActive = c.Up
+			st.meDown = false
+		} else {
+			st.foeActive = c.Up
+			st.foeDown = false
+		}
+		meteorLogLine("PVP OPREPORT change round=%d down=%d up=%d(%q) → %s 出战",
+			c.Round, c.Down, c.Up, byID[c.Up].Name, pvpReportSideName(st, dst))
+		changed = true
+	}
+	return changed
+}
+
+// pvpReportSide 判断战报 pet_id 属于哪一侧:已入册优先(不跨侧搬迁),
+// 再看 owner_uin 是否等于某侧已知 uin,最后用 side(0=player_team→me,1→foe)。
+func pvpReportSide(st *pvpState, petID int32, byID map[int32]pvpReportPet) *pvpTeam {
+	if st == nil || petID == 0 {
+		return nil
+	}
+	if pvpTeamHas(st.me, petID) {
+		return &st.me
+	}
+	if pvpTeamHas(st.foe, petID) {
+		return &st.foe
+	}
+	rp, ok := byID[petID]
+	if !ok {
+		return nil
+	}
+	if rp.Owner != 0 {
+		switch {
+		case st.me.Uin != 0 && rp.Owner == st.me.Uin:
+			return &st.me
+		case st.foe.Uin != 0 && rp.Owner == st.foe.Uin:
+			return &st.foe
+		}
+	}
+	if rp.Side == 0 {
+		return &st.me
+	}
+	return &st.foe
+}
+
+// pvpReportSideName 日志用:返回队伍在面板上的名称(不打印完整队伍)。
+func pvpReportSideName(st *pvpState, team *pvpTeam) string {
+	if team == &st.me {
+		return "me"
+	}
+	return "foe"
+}
+
 // pvpMergePetInfos 全树扫描消息里的 battle_pet_info 节点:已入册宠补四维/技能;
 // 未入册的 pet_id 不猜号段(实测双方号段每局互换),仅当恰有一侧阵亡时
 // (死亡换宠常不发 change_pet)把新宠归入该侧并设为出战。返回是否有变化。
@@ -997,7 +1264,7 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		pvpRecordCastSkill(st, c, st.round) // 0x1324 实时行动
 		if !c.passive && st.burstPending != nil && st.burstPending[c.caster] {
 			p.pvpRecordBurst(st, c.caster, c.skillID) // 累计一次已生效的迸发(雷暴全队计数用)
-			st.burstPending[c.caster] = false // 首次行动已用掉,后续技能不再有迸发
+			st.burstPending[c.caster] = false         // 首次行动已用掉,后续技能不再有迸发
 		}
 		// 永久成长类(绵里藏针 gm=9):本次施法满足条件即累计 1 次加大永久威力。
 		if sb, ok := p.db.SkillBattleOf(c.skillID); ok && sb.GMode == 9 && !c.passive && noAtk {
@@ -1008,6 +1275,18 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 				st.noAtkGrow[c.caster] = map[int32]int32{}
 			}
 			st.noAtkGrow[c.caster][c.skillID]++
+		}
+		// 黑加尔「一意孤行」:本次用了「选择」技能且不在冷却中 → 额外释放一次,
+		// 记录触发回合(下一回合不触发,隔一回合后才能再次触发)。
+		if sb, ok := p.db.SkillBattleOf(c.skillID); ok && sb.ForkSkill && !c.passive &&
+			p.pvpChoiceRepeatCastReady(st, c.caster) {
+			if u := pvpPetOf(st, c.caster); u != nil &&
+				p.pvpTraitActive(u, "一意孤行", pvpChoiceRepeatBuffIDs) {
+				if st.choiceRepeatRound == nil {
+					st.choiceRepeatRound = map[int32]int32{}
+				}
+				st.choiceRepeatRound[c.caster] = st.round
+			}
 		}
 		// 双方施法计数(「每次使用后威力+N」「每用其他系技能+N」类预估用;
 		// 0x131a 的回放不重复计,被动触发不算主动使用)。
@@ -1825,6 +2104,9 @@ type pvpDmgTarget struct {
 	maxHp           int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
 	buffs           []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
 	mixed           bool      // 防守方是否混血精灵(色散+50%)
+	// lightSkill 防守方(对位)当前携带光系技能;透镜实验(7060260)+50 的条件。
+	// 只统计这一只精灵的技能(主 4 + 额外),不看敌方全队。
+	lightSkill bool
 	// 防守方 buff 折算(万分比,攻防等级分子/分母与最终乘区):
 	pdefUp int32 // 物防提升(分母)
 	mdefUp int32 // 魔防提升(分母)
@@ -1957,6 +2239,22 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 	for _, b := range u.Buffs {
 		if b.ID == 20340060 { // 敌方身上的冰钻层数=对方技能总能耗
 			t.iceDrill += b.Stack
+		}
+	}
+	// 透镜实验(7060260):只按对位这一只精灵当前携带的技能判断(主 4 + 额外 3),
+	// 不看敌方全队。
+	for _, sid := range u.Skills {
+		if sb, ok := p.db.SkillBattleOf(sid); ok && sb.Elem == 6 {
+			t.lightSkill = true
+			break
+		}
+	}
+	if !t.lightSkill {
+		for _, sid := range u.ExtraSkills {
+			if sb, ok := p.db.SkillBattleOf(sid); ok && sb.Elem == 6 {
+				t.lightSkill = true
+				break
+			}
 		}
 	}
 	// 敌方 battle_attr 常把双防抹成 0;优先用 attribute_info 的实际面板,
@@ -2558,6 +2856,14 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	// 威力永久增长类技能(落雷/迫近攻击/山火/光能聚集等):按本局可数的触发次数折算当前威力。
 	power := p.pvpGrowthPower(st, u, id, sb)
+	// 透镜实验(7060260):对位当前携带光系技能时本次固定 +N(只看对位那一只的技能)。
+	if sb.LightCarryPower != 0 && tgt != nil && tgt.lightSkill {
+		power += sb.LightCarryPower
+	}
+	// 自己生命大于 X% 时威力+N(筛管奔流/撒花):按当前血量,未同步时按满血兜底。
+	if sb.HpAbovePower != 0 && pvpHpAbove(st, u.PetID, u.Hp, sb.HpAbovePct) {
+		power += sb.HpAbovePower
+	}
 	pos := pvpSkillPos(u, id)
 	// 机械系槽位加成(BUFFBASE order117):当前技能位对应的固定威力修正。
 	power += pvpSlotVal(sb.SlotPower, pos)
@@ -2841,6 +3147,11 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	if hits > 20 { // 异常叠层兜底
 		hits = 20
+	}
+	// 黑加尔「一意孤行」:使用选择技能后额外释放1次相同效果,伤害按完整两次结算;
+	// 触发后隔 1 回合才能再次触发。星陨引爆等命中后附加只算一次,不随第二次释放重复。
+	if sb.ForkSkill && p.pvpChoiceRepeat(st, u) {
+		per *= 2
 	}
 	return pvpDamageParts{
 		disp: disp, per: per, hits: hits,

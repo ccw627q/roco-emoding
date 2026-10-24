@@ -169,6 +169,10 @@ def main():
         ec = (e.get("energy_cost") or [0])[0]
         if ec:
             rec["ec"] = ec
+        # 选择技能(描述含「选择：」):黑加尔「一意孤行」会额外释放1次相同效果,
+        # 伤害按完整两次结算(含状态类选择技能,状态技能也要计入特性冷却)。
+        if "选择：" in desc:
+            rec["fc"] = True
         # 机械系两侧技能:damage_rule 24 damage_rule 参数=[基础威力, 1和/0差, 百分比]。
         # 钢钻 [0,1,33]=两邻位威力和×33%;六自由度 [30,0,25]=基础30+两邻位差×25%。
         if e.get("damage_rule") == 24 and len(dp) >= 3 and dp[2] > 0:
@@ -260,6 +264,16 @@ def main():
             mm = re.search(r"对混血精灵造成伤害\+(\d+)%", desc)
             if mm:
                 rec["mp"] = int(mm.group(1))
+            # 透镜实验(7060260):敌方对位当前携带光系技能时本次威力+N(只看对位那一只)。
+            lg = re.search(r"敌方携带光系技能时威力\+(\d+)", desc)
+            if lg:
+                rec["lg"] = int(lg.group(1))
+            # 自己生命大于X%时本次威力+N:筛管奔流(damage_rule 37,80%+75)/撒花(选择分支,80%+50)。
+            hg = re.search(r"自己生命大于(\d+)%时[，,]?(?:本次技能)?威力\+(\d+)", desc)
+            if hg:
+                rec["hga"], rec["hgp"] = int(hg.group(1)), int(hg.group(2))
+            elif e.get("damage_rule") == 37 and len(dp) >= 7 and dp[4] and dp[6]:
+                rec["hga"], rec["hgp"] = dp[4], dp[6]
             # 先手条件:优先级决定行动顺序,同优先级再比速度(PVP 界面按双方当前速度判)。
             pr = e.get("skill_priority") or 5
             if pr != 5:
