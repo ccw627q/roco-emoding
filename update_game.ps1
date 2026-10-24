@@ -163,6 +163,11 @@ if ($script:cmdOutput -ne "OK") {
 Write-Host ""
 Write-Host "[5/7] 生成游戏数据..." -ForegroundColor Yellow
 
+# 生成器(gen_gamedata/gen_images/gen_icons/gen_bigmap)都用相对输出路径 internal/gamedata/data,
+# 必须以仓库根为 CWD 运行,否则产物会落到启动目录(如 E:\internal\...),仓库内数据不更新,
+# 新图标不会被 go:embed 打进 exe(表现为前端 404 破图)。
+Push-Location $GO_DIR
+
 Write-Host "  - gen_gamedata.py (名称表/配置)" -ForegroundColor Gray
 $code = Run-Cmd { & python "$SCRIPTS_DIR\gen_gamedata.py" }
 if ($code -ne 0) { Write-Host "  [WARN] gen_gamedata 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
@@ -226,6 +231,8 @@ if (Test-Path $allPb) {
 } else {
     Write-Host "  [SKIP] 未找到 all.pb,跳过协议生成" -ForegroundColor DarkGray
 }
+
+Pop-Location
 
 # Step 6: 构建前端
 Write-Host ""

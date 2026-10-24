@@ -195,7 +195,11 @@ type pvpState struct {
 	// 其他技能传动导致整排换位但齿轮扭矩没动时不计。
 	skillPosChanges map[int32]map[int32]int32
 	// 迸发(order93):入场后的首次行动有效;active 变化标记,非被动技能施法后清除。
-	burstPending   map[int32]bool
+	burstPending map[int32]bool
+	// pet_id → 本场已触发过的迸发次数;雷暴(7110240)按该宠所在全队累计次数加威力。
+	burstUses map[int32]int32
+	// pet_id → skill_id → 上回合未使用攻击技能时该技能已累计的永久加威力次数(绵里藏针)。
+	noAtkGrow map[int32]map[int32]int32
 	lastSkill      map[int32]int32 // 双方 pet_id → 最近一次非被动施法技能(蓄力展示用)
 	lastSkillRound map[int32]int32 // 双方 pet_id → 最近一次施法所属回合(上回合状态技能条件)
 	lastFoeAct     int32           // 上一次敌方出战宠:变化即视为新入场一次
@@ -222,6 +226,8 @@ func (st *pvpState) reset(battleID int32) {
 	st.posRound = map[int32]int32{}
 	st.skillPosChanges = map[int32]map[int32]int32{}
 	st.burstPending = map[int32]bool{}
+	st.burstUses = map[int32]int32{}
+	st.noAtkGrow = map[int32]map[int32]int32{}
 	st.lastSkill = map[int32]int32{}
 	st.lastSkillRound = map[int32]int32{}
 	st.kills, st.lastFoeDn, st.lastMeAct, st.lastFoeAct = 0, false, 0, 0
@@ -424,6 +430,79 @@ func pvpRecordCastSkill(st *pvpState, c pvpSkillCast, round int32) {
 	if round > 0 {
 		st.lastSkillRound[c.caster] = round
 	}
+}
+
+// pvpRecordBurst 记录一次「已生效的迸发」:入场后的首次行动,只要本次技能自身带迸发
+// (电弧/双联脉冲/雷暴 等任意形态)或该宠身上有「攻击技能获得迸发」的被动(电流刺激/
+// 蓄电印记/生物电 等),就算触发 1 次。雷暴(7110240)「获得所有生效过的迸发,每获得
+// 1 种威力+10」按全队累计次数加威力,队友触发的迸发同样计入。
+func (p *Pipeline) pvpRecordBurst(st *pvpState, pet, skill int32) {
+	if p.db == nil || st == nil || pet == 0 {
+		return
+	}
+	sb, ok := p.db.SkillBattleOf(skill)
+	elem := int32(0)
+	if ok {
+		elem = sb.Elem
+	}
+	has := ok && sb.BurstCast
+	if !has {
+		u := findPvpPet(st.me, pet)
+		if u == nil {
+			u = findPvpPet(st.foe, pet)
+		}
+		has = p.pvpHasBurstBuff(u, elem)
+	}
+	if !has {
+		return
+	}
+	if st.burstUses == nil {
+		st.burstUses = map[int32]int32{}
+	}
+	st.burstUses[pet]++
+}
+
+// pvpSkillIsAttack 该技能是否为攻击技能(物攻/魔攻直接伤害)。
+func (p *Pipeline) pvpSkillIsAttack(id int32) bool {
+	if p.db == nil || id == 0 {
+		return false
+	}
+	sb, ok := p.db.SkillBattleOf(id)
+	return ok && (sb.DamType == 2 || sb.DamType == 3)
+}
+
+// pvpNoAtkThisRound 本次施法对应的「上回合」是否未使用攻击技能(绵里藏针计次用)。
+// 必须在 pvpRecordCastSkill 覆盖 lastSkill/lastSkillRound 之前调用。
+func (p *Pipeline) pvpNoAtkThisRound(st *pvpState, pet int32) bool {
+	if st == nil || p.db == nil {
+		return false
+	}
+	if st.round <= 1 {
+		return true
+	}
+	if st.lastSkillRound[pet] == st.round-1 && p.pvpSkillIsAttack(st.lastSkill[pet]) {
+		return false
+	}
+	return true
+}
+
+// pvpHasBurstBuff 判断该宠身上是否有「攻击技能获得迸发」的被动 buff;
+// 限定系别的(生物电 仅电系)需与本次技能系别一致。
+func (p *Pipeline) pvpHasBurstBuff(u *pvpPet, elem int32) bool {
+	if u == nil {
+		return false
+	}
+	for _, b := range u.Buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok || !e.BurstOn {
+			continue
+		}
+		if e.BurstElem != 0 && elem != 0 && e.BurstElem != elem {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 func pvpTypeIsIce(types []int32) bool {
@@ -634,7 +713,8 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
 		pvpRecordCastSkill(st, c, st.round-1) // 0x131a 的 perform_cmd 是上回合回放
 		// 迸发只给入场后的首次行动;被动触发不算行动,不消耗。
-		if !c.passive && st.burstPending != nil {
+		if !c.passive && st.burstPending != nil && st.burstPending[c.caster] {
+			p.pvpRecordBurst(st, c.caster, c.skillID) // 累计一次已生效的迸发(雷暴全队计数用)
 			st.burstPending[c.caster] = false
 		}
 	}
@@ -912,9 +992,22 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 	for _, c := range p.collectPvpSkillCasts(pd) {
 		meteorLogLine("PVP CAST caster=%d uin=%d target=%d skill=%d", c.caster, c.uin, c.target, c.skillID)
 		p.pvpMarkActor(st, c.caster, c.uin, c.target)
+		// 绵里藏针:上回合未用攻击技能时永久+20。条件必须在本次施法覆盖 lastSkill 前判断。
+		noAtk := p.pvpNoAtkThisRound(st, c.caster)
 		pvpRecordCastSkill(st, c, st.round) // 0x1324 实时行动
-		if !c.passive && st.burstPending != nil {
+		if !c.passive && st.burstPending != nil && st.burstPending[c.caster] {
+			p.pvpRecordBurst(st, c.caster, c.skillID) // 累计一次已生效的迸发(雷暴全队计数用)
 			st.burstPending[c.caster] = false // 首次行动已用掉,后续技能不再有迸发
+		}
+		// 永久成长类(绵里藏针 gm=9):本次施法满足条件即累计 1 次加大永久威力。
+		if sb, ok := p.db.SkillBattleOf(c.skillID); ok && sb.GMode == 9 && !c.passive && noAtk {
+			if st.noAtkGrow == nil {
+				st.noAtkGrow = map[int32]map[int32]int32{}
+			}
+			if st.noAtkGrow[c.caster] == nil {
+				st.noAtkGrow[c.caster] = map[int32]int32{}
+			}
+			st.noAtkGrow[c.caster][c.skillID]++
 		}
 		// 双方施法计数(「每次使用后威力+N」「每用其他系技能+N」类预估用;
 		// 0x131a 的回放不重复计,被动触发不算主动使用)。
@@ -1829,6 +1922,27 @@ func (p *Pipeline) pvpBuffStagesWeather(buffs []pvpBuff, first bool, weather int
 	return s
 }
 
+// pvpBurstCount 统计该宠所在全队「已生效过的迸发次数」:雷暴(7110240)「获得所有
+// 生效过的迸发,每获得 1 种威力+10」按次数累加,队友触发的迸发同样计入。
+func (p *Pipeline) pvpBurstCount(st *pvpState, u *pvpPet) int32 {
+	if st == nil || u == nil || st.burstUses == nil {
+		return 0
+	}
+	team := &st.foe
+	if pvpTeamHas(st.me, u.PetID) {
+		team = &st.me
+	}
+	var n int32
+	if pvpTeamHas(*team, u.PetID) {
+		for _, t := range team.Pets {
+			n += st.burstUses[t.PetID]
+		}
+		return n
+	}
+	// 不在已登记的队伍里(单测/临时快照):只算它自己触发的次数。
+	return st.burstUses[u.PetID]
+}
+
 // pvpDmgTarget 从防守宠构建预估输入。防御为 0 时用种族值公式兜底
 // (面板防 = round(1.1x(种族+3x个体))+10+50,按个体 10、无性格修正估)。
 func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
@@ -2230,7 +2344,7 @@ func (p *Pipeline) pvpNearBonus(u *pvpPet, pos int32, get func(gamedata.SkillBat
 
 // pvpGrowthPower 技能基础威力 + 永久增长类效果(入场/使用/回合/系别/击败/应对)。
 // 两侧技能威力(钢钻/六自由度)取相邻技能的“面板威力”时也用它。
-func pvpGrowthPower(st *pvpState, u *pvpPet, id int32, sb gamedata.SkillBattle) int32 {
+func (p *Pipeline) pvpGrowthPower(st *pvpState, u *pvpPet, id int32, sb gamedata.SkillBattle) int32 {
 	if st == nil {
 		st = &pvpState{}
 	}
@@ -2275,6 +2389,8 @@ func pvpGrowthPower(st *pvpState, u *pvpPet, id int32, sb gamedata.SkillBattle) 
 		power <<= uint(n)
 	case 8: // 每应对成功 1 次 +N(能量刃)
 		power += u.SkillResponses[id] * sb.GAdd
+	case 9: // 上回合未使用攻击技能时永久 +N(绵里藏针;本次施法结束后才加,下一次起生效)
+		power += st.noAtkGrow[u.PetID][id] * sb.GAdd
 	}
 	return power
 }
@@ -2441,7 +2557,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		return pvpDamageParts{}, false
 	}
 	// 威力永久增长类技能(落雷/迫近攻击/山火/光能聚集等):按本局可数的触发次数折算当前威力。
-	power := pvpGrowthPower(st, u, id, sb)
+	power := p.pvpGrowthPower(st, u, id, sb)
 	pos := pvpSkillPos(u, id)
 	// 机械系槽位加成(BUFFBASE order117):当前技能位对应的固定威力修正。
 	power += pvpSlotVal(sb.SlotPower, pos)
@@ -2607,6 +2723,11 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		power += sb.BurstPower + as.burstPower
 		if as.burstElem != nil {
 			power += as.burstElem[elem]
+		}
+		// 雷暴(7110240):获得所有已生效过的迸发,每触发 1 次威力+10(能耗+1 不建模);
+		// 计数是全队累计的,队友触发的迸发也算(双联脉冲 7110350 等)。
+		if sb.BurstCopy > 0 {
+			power += sb.BurstCopy * p.pvpBurstCount(st, u)
 		}
 	}
 	elemPct, elemAdd := as.elemPowPct[elem], as.elemPowAdd[elem]

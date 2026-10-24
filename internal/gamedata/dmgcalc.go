@@ -22,7 +22,7 @@ type SkillBattle struct {
 	DamType int32 `json:"d"`            // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
 	Elem    int32 `json:"t"`            // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
 	Hits    int32 `json:"h,omitempty"`  // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
-	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N
+	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N 7=每用过其他系技能+N 8=每应对成功+N 9=上回合未用攻击技能+N(绵里藏针)
 	GAdd    int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
 	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
 	// 能量威力表(魔能爆):索引=当前能量 0..10,值=威力;有表时不再用 Power。
@@ -51,6 +51,11 @@ type SkillBattle struct {
 	HpTarget    int32 `json:"ht,omitempty"`
 	// 迸发(order93):入场后的首次行动加威力(电弧+40/天旋地转+30/引雷+20)。
 	BurstPower int32 `json:"bp,omitempty"`
+	// 技能自身带迸发(任意形态,含不加威力的 超导 能耗-2/双联脉冲 使用次数+1/雷暴 复制):
+	// 首次行动触发即算一次「生效过的迸发」,供雷暴(7110240)全队累计。
+	BurstCast bool `json:"bq,omitempty"`
+	// 雷暴(7110240)类迸发:获得所有「生效过的」迸发,每触发 1 次本技能威力+N(能耗+1 不建模)。
+	BurstCopy int32 `json:"bc,omitempty"`
 	// 条件加威力(damage_rule 29):ct 0=自己 1/2=敌方;cb=指定 buff;ck=2 减益 26 印记;cpow=加威力。
 	CondTarget int32 `json:"ct,omitempty"`
 	CondBuff   int32 `json:"cb,omitempty"`
@@ -137,6 +142,9 @@ type BuffEffect struct {
 	// 迸发(order93,被动授予):入场后的首次行动加威力;be=限定系别(0=全部)。
 	BurstPower int32 `json:"bp,omitempty"`
 	BurstElem  int32 `json:"be,omitempty"`
+	// 该 buff 让攻击技能获得迸发(任意形态,含不加威力的 生物电 能耗-2 等);
+	// 首次行动触发时算一次「生效过的迸发」(雷暴累计用)。
+	BurstOn bool `json:"bq,omitempty"`
 	// 状态分类(BUFF_CONF.type):2=减益(萌化/冻结/中毒等) 4=印记/标记。
 	Debuff bool  `json:"db,omitempty"`
 	Mark   bool  `json:"mk,omitempty"`

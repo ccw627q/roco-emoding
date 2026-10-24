@@ -57,7 +57,7 @@ func TestPvpCastIDNormalizedAndGrowth(t *testing.T) {
 		t.Fatal("吹火 data missing")
 	}
 	st := &pvpState{casts: map[int32]map[int32]int32{7: {7040200: 3}}}
-	if got := pvpGrowthPower(st, &pvpPet{PetID: 7}, 7040200, blow); got != blow.Power+60 {
+	if got := p.pvpGrowthPower(st, &pvpPet{PetID: 7}, 7040200, blow); got != blow.Power+60 {
 		t.Fatalf("吹火 power = %d, want %d", got, blow.Power+60)
 	}
 	// 山火:每用 1 次其他火系技能翻倍(4 次 → x16)。
@@ -66,7 +66,7 @@ func TestPvpCastIDNormalizedAndGrowth(t *testing.T) {
 		t.Fatal("山火 data missing")
 	}
 	st2 := &pvpState{elemCasts: map[int32]map[int32]int32{7: {4: 4}}}
-	if got := pvpGrowthPower(st2, &pvpPet{PetID: 7}, 7040250, mountain); got != mountain.Power<<4 {
+	if got := p.pvpGrowthPower(st2, &pvpPet{PetID: 7}, 7040250, mountain); got != mountain.Power<<4 {
 		t.Fatalf("山火 power = %d, want %d", got, mountain.Power<<4)
 	}
 }

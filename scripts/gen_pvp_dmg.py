@@ -9,6 +9,8 @@
 #     st/tb:变威力技能(闪击/鸣沙陷阱)的属性下标(4物防/6速度)与 30 点一档的威力加成表
 #     hsp/hpw/ht:每失去 hsp/10000 生命,威力 ±hpw;ht 0=自己 1=敌方(damage_rule 10)
 #     bp:迸发(order93)加威力,只在入场后的首次行动生效(电弧+40/天旋地转+30/引雷+20)
+#     bq:技能自身带迸发(任意形态):首次行动触发算一次「生效过的迸发」(雷暴全队累计用)
+#     bc:雷暴类迸发,获得所有生效过的迸发,每触发 1 次加威力(7110240: +10/次;能耗+1 不建模)
 #     ct/cb/ck/cpow:条件加威力(damage_rule 29;ct 0自己 1/2敌方;cb 指定 buff;ck 2减益 26印记)
 #     mp:对混血精灵最终伤害%(色散 +50)
 #   type_data.json      {names: 系别id->短名, restraint: {攻系: {守系: 倍率}}}
@@ -21,6 +23,7 @@
 #     pf:固定加威力(有效威力层)  dr:受到伤害降低万分比(最终乘区)  n:buff 中文名
 #     ep/ea:限定系别的技能威力%/固定加威力(元素id→万分比/固定值,按层数累计)
 #     f:仅先手时生效(顺风/破空/扇风类「若先于敌方攻击」buff)
+#     bq:攻击技能获得迸发(任意形态,含生物电 能耗-2 等;雷暴计数用)
 # 语义来自 BUFFBASE_CONF.buffbase_order:
 #   1 属性等级提升(param[0] 属性码 29物攻/30魔攻/31物防/32魔防/33物攻降/34魔攻降/35物防降/36魔防降,param[2] 万分比)
 #   21 本次技能威力%(param[3])  23 威力(param[4]=1 百分比 > 万分比,=2 固定值 > param[5])
@@ -203,6 +206,10 @@ def main():
         if resp:
             rec["gm"] = 8  # 能量刃:每应对成功1次
             rec["ga"] = int(resp.group(1))
+        na = re.search(r"若自己上回合未使用攻击技能[，,].*?本技能威力永久\+(\d+)", desc)
+        if na:
+            rec["gm"] = 9  # 绵里藏针:上回合未使用攻击技能,威力永久+N(可累计)
+            rec["ga"] = int(na.group(1))
         pcp = re.search(r"本技能能耗每-1[，,]威力\+(\d+)", desc)
         if pcp:
             rec["pcp"] = int(pcp.group(1))  # 涌泉:每 -1 能耗加威力
@@ -238,8 +245,17 @@ def main():
                     v = lambda i: ps[i][0] if i < len(ps) and ps[i] else 0
                     if v(4) == 1 and v(5) and v(3) in (0, sid):
                         bp += v(5)
+                    # 技能自身带迸发(任意形态:加威力/减能耗/使用次数+1/复制):
+                    # 首次行动触发即算一次「生效过的迸发」,供雷暴(7110240)累计。
+                    if v(3) == sid and v(4):
+                        rec["bq"] = True
             if bp:
                 rec["bp"] = bp
+            # 雷暴(7110240):迸发「获得所有生效过的迸发,每获得1种…威力+10」——
+            # 按全队已触发的迸发次数累加(队友触发的也算,能耗+1 不建模)。
+            mb = re.search(r"获得所有生效过的迸发.*?威力\+(\d+)", desc)
+            if mb:
+                rec["bc"] = int(mb.group(1))
             # 色散:对混血精灵(非本系血脉/首领/污染等)造成伤害+50%,按最终伤害乘区。
             mm = re.search(r"对混血精灵造成伤害\+(\d+)%", desc)
             if mm:
@@ -576,10 +592,14 @@ def main():
                     eff["cf"] = max(eff.get("cf", 0), int(mm.group(1)))
             elif order == 93:  # 迸发:被动授予攻击技能“入场首次行动”加威力(p3=0 不限技能)
                 elem, skill_id, mode, v = val(0), val(3), val(4), val(5)
-                if skill_id == 0 and mode == 1 and v:
-                    eff["bp"] = eff.get("bp", 0) + v
-                    if elem:
-                        eff["be"] = elem
+                if skill_id == 0:
+                    # 任意形态的「攻击技能获得迸发」(含生物电 能耗-2 / 超负荷 敌方能耗+1 等),
+                    # 触发时算一次生效过的迸发(雷暴累计用)。
+                    eff["bq"] = True
+                    if mode == 1 and v:
+                        eff["bp"] = eff.get("bp", 0) + v
+                        if elem:
+                            eff["be"] = elem
         nm = (e.get("name") or "").strip()
         direct = bid in direct_traits
         btype = e.get("type")
