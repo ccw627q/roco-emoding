@@ -50,7 +50,10 @@ function SkillTip({ tip }) {
       )}
       {tip.pos > 0 && (
         <div className="pvp-skill-tip-desc">
-          技能位：{tip.pos} 号位{tip.tr > 0 ? ` · 使用后传动 ${tip.tr} 格` : ''}
+          技能位：{tip.pos} 号位{tip.tr > 0
+            ? ` · 回合开始传动 ${tip.tr} 格${tip.trTrait > 0
+              ? `（技能 ${tip.trSkill || 0} + 特性 ${tip.trTrait}）` : ''}`
+            : ''}
         </div>
       )}
       {tip.adjMode > 0 && (
@@ -364,6 +367,11 @@ function PetCard({ pet, onTip, onTipHide, weather }) {
         <b className="pvp-pet-name">{pet?.name || '未知'}</b>
         <span className="pvp-pet-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-pet-lv">Lv.{pet?.lv || '?'}</span>
+        {pet?.posStale && (
+          <span className="pvp-pet-sim" title="换观战方向后该侧技能位断流，当前顺序是按传动规则本地模拟的">
+            技能位模拟
+          </span>
+        )}
         <span className="pvp-pet-energy" title="当前能量(魔能爆、触底强击等技能威力与它有关)">
           能量 <b>{energyText(pet)}</b>
         </span>
@@ -565,7 +573,7 @@ export default function Pvp() {
     const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
     setTip({
       name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, kill: s.kill,
-      srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, gp: s.gp, gpN: s.gpN,
+      srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, trTrait: s.trTrait, trSkill: s.trSkill, gp: s.gp, gpN: s.gpN,
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
       adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
       nearPow: s.nearPow, nearCost: s.nearCost, choice: s.choice,

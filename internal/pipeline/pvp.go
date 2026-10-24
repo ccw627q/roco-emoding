@@ -37,31 +37,33 @@ import (
 // Pos/Hp/Patk/Matk/Spd/Skills 来自 battle_inside_pet_info,须 protoreflect 直读
 // (collectLeaves 展平会丢 repeated 下标,且 pos 与 skill_round_data.pos 同名易混)。
 type pvpPet struct {
-	PetID       int32
-	Gid         int32
-	Name        string
-	Base        int32
-	Mut         int32
-	Blood       int32
-	Lv          int32
-	Pos         int32           // 出战站位:>=0 出战位,-1 替补席
-	HasPos      bool            // 是否已收到 pos 字段
-	Hp          int32           // battle_attr[1] 生命上限
-	Patk        int32           // battle_attr[2] 物攻
-	Matk        int32           // battle_attr[3] 魔攻
-	Pdef        int32           // battle_attr[4] 物防(伤害预估用)
-	Mdef        int32           // battle_attr[5] 魔防(伤害预估用)
-	PdefAttr    int32           // attribute_info.defense.base_value+effort_add(敌方隐藏面板时的实际双防)
-	MdefAttr    int32           // attribute_info.special_defense.base_value+effort_add
-	Spd         int32           // battle_attr[6] 速度
-	SpdMin      int32           // battle_common_pet_info.speed_min(实际速度未下发时的可能范围)
-	SpdMax      int32           // battle_common_pet_info.speed_max
-	Energy      int32           // 当前能量(battle_common_pet_info.energy)
-	HasEnergy   bool            // 是否收到 energy 字段
-	Skills      []int32         // 当前 4 个主技能 id(skill_round_data type==1,pos 1~4)
-	SkillsFull  bool            // Skills 是否来自完整 4 技能快照(借用/隐藏条款换技能时整体替换)
-	ExtraSkills []int32         // 夺目等额外技能(pos 5~7,最多3个;不参与号位/传动/相邻机制)
-	SkillDamage map[int32]int32 // 技能 id → 服务器 damage_param(伤害预览,非实际扣血)
+	PetID         int32
+	Gid           int32
+	Name          string
+	Base          int32
+	Mut           int32
+	Blood         int32
+	Lv            int32
+	Pos           int32           // 出战站位:>=0 出战位,-1 替补席
+	HasPos        bool            // 是否已收到 pos 字段
+	Hp            int32           // battle_attr[1] 生命上限
+	Patk          int32           // battle_attr[2] 物攻
+	Matk          int32           // battle_attr[3] 魔攻
+	Pdef          int32           // battle_attr[4] 物防(伤害预估用)
+	Mdef          int32           // battle_attr[5] 魔防(伤害预估用)
+	PdefAttr      int32           // attribute_info.defense.base_value+effort_add(敌方隐藏面板时的实际双防)
+	MdefAttr      int32           // attribute_info.special_defense.base_value+effort_add
+	Spd           int32           // battle_attr[6] 速度
+	SpdMin        int32           // battle_common_pet_info.speed_min(实际速度未下发时的可能范围)
+	SpdMax        int32           // battle_common_pet_info.speed_max
+	Energy        int32           // 当前能量(battle_common_pet_info.energy)
+	HasEnergy     bool            // 是否收到 energy 字段
+	Skills        []int32         // 当前 4 个主技能 id(skill_round_data type==1,pos 1~4)
+	SkillsFull    bool            // Skills 是否来自完整 4 技能快照(借用/隐藏条款换技能时整体替换)
+	SkillPosFresh bool            // 本回合是否收到服务器新的技能位(skill_round_data.pos);false=该侧转观战后断流
+	PosStale      bool            // 技能位是否为断流后本地模拟值(前端可标“模拟”)
+	ExtraSkills   []int32         // 夺目等额外技能(pos 5~7,最多3个;不参与号位/传动/相邻机制)
+	SkillDamage   map[int32]int32 // 技能 id → 服务器 damage_param(伤害预览,非实际扣血)
 	// 技能动态元数据(skill_round_data):当前实际能耗、服务器累计使用次数、
 	// 最近一次应对结果(1成功/-1失败/0无),以及本地观测到的应对成功次数。
 	SkillCost      map[int32]int32
@@ -734,6 +736,17 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	if st.battleID == 0 {
 		st.battleID = bid
 	}
+	// 技能位「新鲜」标记按回合清空:同一回合内 0x131a 会下发多次(选宠/选招),
+	// 只在回合变化时清空,避免把已收到的技能位误判成断流后重复模拟。
+	// 清空放在合并之前,转观战方向后另一侧不再下发 skill_round_data,保持 false,
+	// 交给 pvpTrackPositions 用冻结布局继续模拟。
+	if rd := firstInt(pd, "round"); rd != 0 && rd != st.round {
+		for _, team := range []*pvpTeam{&st.me, &st.foe} {
+			for i := range team.Pets {
+				team.Pets[i].SkillPosFresh = false
+			}
+		}
+	}
 	switch {
 	case st.inBattle:
 		// 进场时敌方可能只带出战宠,其余队员随回合逐步下发,按 pet_id/gid 合并。
@@ -770,7 +783,6 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	if w := firstInt(pd, "weather_id"); w != 0 {
 		st.weather = w
 	}
-	pvpTrackPositions(st)
 	// ROUND 也带 perform_cmd(上回合行动回放):只据施法记录标记行动方为出战宠,
 	// 技能数据一律以服务器下发的 skill_round_data 为准。
 	for _, c := range p.collectPvpSkillCasts(pd) {
@@ -782,6 +794,9 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 			st.burstPending[c.caster] = false
 		}
 	}
+	// 传动结算放在回放之后:先让 change_pet/施法把当前出战宠定下来,再按在场宠
+	// 的号码变化计数(场下宠不结算)。
+	p.pvpTrackPositions(st)
 	p.pushPvp(st, m.Time, acc, "battle")
 }
 
@@ -1215,8 +1230,15 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 	if pd == nil {
 		return
 	}
-	if r := firstInt(pd, "round"); r != 0 {
+	if r := firstInt(pd, "round"); r != 0 && r != st.round {
 		st.round = r // PVP 回合数随 0x13fc 行动结算下发
+		// 行动结算先于下一条 0x131a 推进回合时,上一回合的技能位新鲜标记作废,
+		// 否则下一回合会误把断流侧当成服务器仍有技能位。
+		for _, team := range []*pvpTeam{&st.me, &st.foe} {
+			for i := range team.Pets {
+				team.Pets[i].SkillPosFresh = false
+			}
+		}
 	}
 	changed := false
 	for _, s := range collectPvpHpSync(pd) {
@@ -1629,6 +1651,7 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 	}
 	if len(spos) > 0 {
 		u.SkillPos = spos
+		u.SkillPosFresh = true
 	}
 	// buffs:每层 BattleBuffInfo 带 buff_id(即 BUFF_CONF id)与 stack(层数),
 	// 伤害预估的攻防等级/技能威力/减伤乘区据此结算。
@@ -1748,6 +1771,9 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 				}
 				if u.HasPos {
 					d.Pos, d.HasPos = u.Pos, true
+				}
+				if u.SkillPosFresh {
+					d.SkillPosFresh = true
 				}
 				if u.Hp != 0 {
 					d.Hp = u.Hp
@@ -2565,10 +2591,205 @@ func pvpSkillPriority(sb gamedata.SkillBattle, pos int32) int32 {
 	return prio + pvpSlotVal(sb.SlotPrio, pos)
 }
 
-// pvpTrackPositions 在回合开始快照后统计**每个技能自己**的号位变化
+// copyPvpPos 复制 技能id→号位 快照(posSnap 不能与宠共用同一个 map)。
+func copyPvpPos(pos map[int32]int32) map[int32]int32 {
+	out := make(map[int32]int32, len(pos))
+	for k, v := range pos {
+		out[k] = v
+	}
+	return out
+}
+
+// pvpLayoutComplete 判断 1~4 号位是否都有技能且互不重复(传动结算需要完整布局)。
+func pvpLayoutComplete(lay [4]int32) bool {
+	seen := map[int32]bool{}
+	for _, id := range lay {
+		if id == 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// pvpLayoutFromMap 把 技能id→号位 的快照转成号位数组。
+func pvpLayoutFromMap(pos map[int32]int32) ([4]int32, bool) {
+	var lay [4]int32
+	n := 0
+	for id, p := range pos {
+		if id == 0 || p < 1 || p > 4 || lay[p-1] != 0 {
+			continue
+		}
+		lay[p-1] = id
+		n++
+	}
+	return lay, n > 0
+}
+
+// pvpMapFromLayout 把号位数组转成 技能id→号位。
+func pvpMapFromLayout(lay [4]int32) map[int32]int32 {
+	out := map[int32]int32{}
+	for i, id := range lay {
+		if id != 0 {
+			out[id] = int32(i + 1)
+		}
+	}
+	return out
+}
+
+// pvpCountPosChanges 统计本次结算里每个技能自己的号位变化(每技能每回合最多 +1)。
+// 服务器逐回合补入的新技能不计(旧快照里没有该技能)。
+func pvpCountPosChanges(st *pvpState, petID int32, old, cur map[int32]int32) {
+	for id, p := range cur {
+		if p < 1 || p > 4 {
+			continue
+		}
+		if before, ok := old[id]; ok && before != p {
+			if st.skillPosChanges[petID] == nil {
+				st.skillPosChanges[petID] = map[int32]int32{}
+			}
+			st.skillPosChanges[petID][id]++
+		}
+	}
+}
+
+// pvpTraitTransmit 特性按号位提供的额外传动:贪心算法/翼轴 1 号位 +1,
+// 向心力 1、2 号位 +1;机械变式不提供传动(只降低位置变化后的能耗)。
+func (p *Pipeline) pvpTraitTransmit(u *pvpPet, pos int32) int32 {
+	if u == nil || pos < 1 || pos > 4 {
+		return 0
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	if !ok {
+		return 0
+	}
+	switch pc.FeatureName {
+	case "贪心算法":
+		if pos == 1 {
+			return 1
+		}
+	case "向心力":
+		if pos <= 2 {
+			return 1
+		}
+	case "翼轴":
+		if pos == 1 {
+			return 1
+		}
+	}
+	return 0
+}
+
+// pvpEffectiveTransmit 技能当前传动层数 = 技能自身传动 + 特性按号位额外传动(可叠加)。
+func (p *Pipeline) pvpEffectiveTransmit(u *pvpPet, id int32, pos int32) int32 {
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok {
+		return 0
+	}
+	return sb.Transmit + p.pvpTraitTransmit(u, pos)
+}
+
+// pvpFixedSlots 标记位置固定的技能(主轴/锁芯:描述「此技能位置不会改变」)。
+func (p *Pipeline) pvpFixedSlots(lay [4]int32) [4]bool {
+	var fix [4]bool
+	for i, id := range lay {
+		if id == 0 {
+			continue
+		}
+		if sb, ok := p.db.SkillBattleOf(id); ok && sb.FixedPos {
+			fix[i] = true
+		}
+	}
+	return fix
+}
+
+// pvpResolveTransmission 结算一次回合开始的传动(规则见 roco-showdown 传动指南):
+//   - 层数 = 技能自身传动 + 特性传动,两者叠加;
+//   - 每结算 1 层:单个有传动的技能与下一个技能交换,相邻有传动的技能视为整体交换
+//     (4 号位的下一个是 1 号位);
+//   - 主轴/锁芯固定,剩余号位按同样的循环规则单独结算。
+//
+// 层数跟着技能走(不是跟着号位),所以每层按结算前的布局确定哪些技能参与。
+func (p *Pipeline) pvpResolveTransmission(lay [4]int32, layers map[int32]int32) [4]int32 {
+	fix := p.pvpFixedSlots(lay)
+	cycle := make([]int, 0, 4)
+	for i := 0; i < 4; i++ {
+		if !fix[i] {
+			cycle = append(cycle, i)
+		}
+	}
+	n := len(cycle)
+	out := lay
+	if n < 2 {
+		return out
+	}
+	for {
+		active := make([]bool, n)
+		any := false
+		for k, slot := range cycle {
+			if id := out[slot]; id != 0 && layers[id] > 0 {
+				active[k], any = true, true
+			}
+		}
+		if !any {
+			break
+		}
+		all := true
+		for _, a := range active {
+			if !a {
+				all = false
+				break
+			}
+		}
+		if all { // 全部传动:整体右旋 1 格
+			last := out[cycle[n-1]]
+			for k := n - 1; k > 0; k-- {
+				out[cycle[k]] = out[cycle[k-1]]
+			}
+			out[cycle[0]] = last
+			for _, slot := range cycle {
+				layers[out[slot]]--
+			}
+			continue
+		}
+		// 本层参与交换的连续块(按循环顺序,跨尾首相邻视为同一块)。
+		blocks := make([][]int, 0, n)
+		for k := 0; k < n; k++ {
+			if !active[k] || active[(k-1+n)%n] {
+				continue
+			}
+			blk := []int{k}
+			for j := (k + 1) % n; j != k && active[j]; j = (j + 1) % n {
+				blk = append(blk, j)
+			}
+			blocks = append(blocks, blk)
+		}
+		// 每个块与紧跟其后的下一个技能一起右旋 1 格:块内技能各后移一位,
+		// 下一个技能移到块首;块内每个技能各消耗 1 层。
+		for _, blk := range blocks {
+			start, end := blk[0], blk[len(blk)-1]
+			next := (end + 1) % n
+			last := out[cycle[next]]
+			for k := next; k != start; k = (k - 1 + n) % n {
+				out[cycle[k]] = out[cycle[(k-1+n)%n]]
+			}
+			out[cycle[start]] = last
+			for _, k := range blk {
+				if id := out[cycle[(k+1)%n]]; id != 0 { // 右旋后该技能落在下一个号位
+					layers[id]--
+				}
+			}
+		}
+	}
+	return out
+}
+
+// pvpTrackPositions 在回合开始时结算传动并统计**每个技能自己**的号位变化
 // (机械系「齿轮扭矩」只在自己的号位变化时 +15;别的技能传动不算)。
-// 同一回合同一只宠最多统计一次;新出现的技能(服务器逐条补技能)不计。
-func pvpTrackPositions(st *pvpState) {
+// 服务器只给当前观战方出战宠下发 skill_round_data(带 pos),换观战方向后另一侧
+// 技能位断流;断流侧从最后已知布局出发,只有上场回合才按传动规则本地模拟。
+// 同一回合同一只宠最多统计一次;服务器新补入的技能没有旧号位,不计变化。
+func (p *Pipeline) pvpTrackPositions(st *pvpState) {
 	if st == nil || st.round <= 0 {
 		return
 	}
@@ -2581,29 +2802,60 @@ func pvpTrackPositions(st *pvpState) {
 	if st.skillPosChanges == nil {
 		st.skillPosChanges = map[int32]map[int32]int32{}
 	}
+	// 只有出战宠在回合开始时结算传动;场下宠技能位保持不变。
+	active := map[int32]bool{}
+	if id := pickPvpActive(st.me, st.meActive); id != 0 {
+		active[id] = true
+	}
+	if id := pickPvpActive(st.foe, st.foeActive); id != 0 {
+		active[id] = true
+	}
 	for _, team := range []*pvpTeam{&st.me, &st.foe} {
 		for i := range team.Pets {
 			u := &team.Pets[i]
-			if u.PetID == 0 || len(u.SkillPos) == 0 {
+			if u.PetID == 0 {
 				continue
 			}
-			old := st.posSnap[u.PetID]
-			if old != nil && st.posRound[u.PetID] != st.round {
-				for id, p := range u.SkillPos {
-					if op, ok := old[id]; ok && op != p {
-						if st.skillPosChanges[u.PetID] == nil {
-							st.skillPosChanges[u.PetID] = map[int32]int32{}
-						}
-						st.skillPosChanges[u.PetID][id]++
-					}
+			prev := st.posSnap[u.PetID]
+			if u.SkillPosFresh {
+				// 服务器新鲜下发:以服务器为准,按技能逐个比较号位变化并清除模拟标记。
+				u.PosStale = false
+				if prev != nil && st.posRound[u.PetID] != st.round {
+					pvpCountPosChanges(st, u.PetID, prev, u.SkillPos)
+					st.posRound[u.PetID] = st.round
 				}
-				st.posRound[u.PetID] = st.round
+				if len(u.SkillPos) > 0 {
+					st.posSnap[u.PetID] = copyPvpPos(u.SkillPos)
+				}
+				continue
 			}
-			cp := make(map[int32]int32, len(u.SkillPos))
-			for k, v := range u.SkillPos {
-				cp[k] = v
+			// 断流侧:只有当前出战宠在回合开始时结算传动,且同一回合只结算一次。
+			lay, hasLay := pvpLayoutFromMap(prev)
+			if !active[u.PetID] || !hasLay || !pvpLayoutComplete(lay) ||
+				st.posRound[u.PetID] == st.round {
+				continue
 			}
-			st.posSnap[u.PetID] = cp
+			layers := map[int32]int32{}
+			for slot, id := range lay {
+				if id == 0 {
+					continue
+				}
+				if n := p.pvpEffectiveTransmit(u, id, int32(slot+1)); n > 0 {
+					layers[id] = n
+				}
+			}
+			if len(layers) == 0 {
+				continue
+			}
+			next := p.pvpResolveTransmission(lay, layers)
+			if next == lay {
+				continue
+			}
+			pvpCountPosChanges(st, u.PetID, pvpMapFromLayout(lay), pvpMapFromLayout(next))
+			st.posRound[u.PetID] = st.round
+			u.SkillPos = pvpMapFromLayout(next)
+			u.PosStale = true
+			st.posSnap[u.PetID] = pvpMapFromLayout(next)
 		}
 	}
 }
@@ -3478,8 +3730,14 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 				s["charge"] = true // 需蓄力:下回合释放,伤害为释放时预估
 			}
 			if !extra {
-				if sb.Transmit > 0 {
-					s["tr"] = sb.Transmit // 传动:使用后技能位移动 N 格
+				if tr := p.pvpEffectiveTransmit(u, id, pos); tr > 0 {
+					s["tr"] = tr // 回合开始传动层数(技能自身 + 特性叠加)
+					if tb := p.pvpTraitTransmit(u, pos); tb > 0 {
+						s["trTrait"] = tb
+						if sb.Transmit > 0 {
+							s["trSkill"] = sb.Transmit
+						}
+					}
 				}
 				if sb.Choice {
 					s["choice"] = true // 二选一:威力加成(估算采用)或额外传动
@@ -3546,6 +3804,10 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	pc, hasPC := p.db.PetCombatOf(u.Base)
 	if hasPC && pc.MaxEnergy > 0 {
 		out["maxEnergy"] = pc.MaxEnergy
+	}
+	// 换观战方向后该侧技能位断流:当前顺序是按传动规则本地模拟的(非服务器数据)。
+	if u.PosStale {
+		out["posStale"] = true
 	}
 	// 自身特性名:服务器下发的同名 buff 即使数据表里没标 t(例如该 buff_id 也被敌方效果引用),
 	// 也按特性展示,避免「悼亡」被拆成力增/魔增。

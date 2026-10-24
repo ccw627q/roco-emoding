@@ -80,36 +80,37 @@ func TestPvpMechanicalSlots(t *testing.T) {
 
 // 位置变化按回合计:同一回合最多一次,位置未变不计;payload 输出技能位/传动/槽位加成。
 func TestPvpTrackSkillPositions(t *testing.T) {
-	st := &pvpState{round: 1, me: pvpTeam{Pets: []pvpPet{{PetID: 1,
+	p := &Pipeline{}
+	st := &pvpState{round: 1, me: pvpTeam{Pets: []pvpPet{{PetID: 1, SkillPosFresh: true,
 		Skills:   []int32{7070010, 7070120},
 		SkillPos: map[int32]int32{7070010: 1, 7070120: 2},
 	}}}}
-	pvpTrackPositions(st)
+	p.pvpTrackPositions(st)
 	if got := st.skillPosChanges[1][7070010]; got != 0 {
 		t.Fatalf("first snapshot changes = %d, want 0", got)
 	}
 	st.round = 2
 	st.me.Pets[0].SkillPos = map[int32]int32{7070010: 2, 7070120: 3}
-	pvpTrackPositions(st)
-	pvpTrackPositions(st) // 同一回合重复消息不重复计
+	p.pvpTrackPositions(st)
+	p.pvpTrackPositions(st) // 同一回合重复消息不重复计
 	if got := st.skillPosChanges[1][7070010]; got != 1 {
 		t.Fatalf("round2 changes = %d, want 1", got)
 	}
 	st.round = 3
-	pvpTrackPositions(st) // 位置未变
+	p.pvpTrackPositions(st) // 位置未变
 	if got := st.skillPosChanges[1][7070010]; got != 1 {
 		t.Fatalf("round3 changes = %d, want 1", got)
 	}
 	st.round = 4
 	st.me.Pets[0].SkillPos = map[int32]int32{7070010: 3, 7070120: 4}
-	pvpTrackPositions(st)
+	p.pvpTrackPositions(st)
 	if got := st.skillPosChanges[1][7070010]; got != 2 {
 		t.Fatalf("round4 changes = %d, want 2", got)
 	}
 	// 服务器补入新技能:新技能不计变化,已有技能位置未动也不计。
 	st.round = 5
 	st.me.Pets[0].SkillPos = map[int32]int32{7070010: 3, 7070120: 4, 7070040: 2}
-	pvpTrackPositions(st)
+	p.pvpTrackPositions(st)
 	if got := st.skillPosChanges[1][7070010]; got != 2 {
 		t.Fatalf("skill-set growth counted as position change: %d", got)
 	}
@@ -118,31 +119,31 @@ func TestPvpTrackSkillPositions(t *testing.T) {
 	}
 	st.round = 6
 	st.me.Pets[0].SkillPos = map[int32]int32{7070010: 2, 7070120: 3, 7070040: 4}
-	pvpTrackPositions(st)
+	p.pvpTrackPositions(st)
 	if got := st.skillPosChanges[1][7070010]; got != 3 {
 		t.Fatalf("round6 changes = %d, want 3", got)
 	}
 	// 齿轮扭矩只看自己:其他技能换位、自己还在 1 号位时不计。
-	st2 := &pvpState{round: 1, me: pvpTeam{Pets: []pvpPet{{PetID: 2,
+	st2 := &pvpState{round: 1, me: pvpTeam{Pets: []pvpPet{{PetID: 2, SkillPosFresh: true,
 		Skills:   []int32{7070020, 7070010, 7070150, 7070040},
 		SkillPos: map[int32]int32{7070020: 1, 7070010: 2, 7070150: 3, 7070040: 4},
 	}}}}
-	pvpTrackPositions(st2)
+	p.pvpTrackPositions(st2)
 	st2.round = 2
 	st2.me.Pets[0].SkillPos = map[int32]int32{7070020: 1, 7070010: 3, 7070150: 4, 7070040: 2}
-	pvpTrackPositions(st2)
+	p.pvpTrackPositions(st2)
 	if got := st2.skillPosChanges[2][7070020]; got != 0 {
 		t.Fatalf("齿轮扭矩在其他技能换位时被计为变化: %d", got)
 	}
 	st2.round = 3
 	st2.me.Pets[0].SkillPos = map[int32]int32{7070020: 2, 7070010: 1, 7070150: 3, 7070040: 4}
-	pvpTrackPositions(st2)
+	p.pvpTrackPositions(st2)
 	if got := st2.skillPosChanges[2][7070020]; got != 1 {
 		t.Fatalf("齿轮扭矩自身换位计数 = %d, want 1", got)
 	}
 
 	st.me.Pets[0].SkillPos = map[int32]int32{7070120: 2, 7070010: 1}
-	p := &Pipeline{db: mustDB(t)}
+	p.db = mustDB(t)
 	team := pvpTeam{Uin: 1, Pets: []pvpPet{st.me.Pets[0]}}
 	payload := p.pvpTeamPayload(st, team, map[int32]int32{1: 500}, 1, nil)
 	skills := payload["pet"].(map[string]any)["skills"].([]map[string]any)

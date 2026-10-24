@@ -85,8 +85,10 @@ type SkillBattle struct {
 	SlotCost  []int32 `json:"sc,omitempty"`
 	SlotHits  []int32 `json:"sh,omitempty"`
 	SlotPrio  []int32 `json:"sq,omitempty"`
-	// 传动:使用后技能位移动 N 格(服务器 skill_round_data.pos 为准,仅展示)。
+	// 传动:回合开始时按层结算,带有传动 X 的技能与后面技能交换 X 层(可叠加)。
 	Transmit int32 `json:"tr,omitempty"`
+	// 位置固定(主轴/锁芯):此技能位置不会改变,传动结算时保持原号位。
+	FixedPos bool `json:"fx,omitempty"`
 	// 二选一:号位威力加成或额外传动(轮班);伤害预估按威力加成,额外传动另选则更低。
 	Choice bool `json:"chc,omitempty"`
 	// 齿轮扭矩等(BUFFBASE order106):每回合技能位发生变化时,本技能永久 +N 威力。
