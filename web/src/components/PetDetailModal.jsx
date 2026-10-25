@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { toPng } from 'html-to-image'
 import { getPet, getMedals, getEvolution, subscribe } from '../api'
 import { InlineIcon, ImgAvatar } from './icons'
 import { Types, Marks, Gender, Form, Blood, EggGroups } from './badges'
@@ -43,16 +42,18 @@ export function PetDetailModal({ gid, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const exportImg = () => {
+  const exportImg = async () => {
     if (!cardRef.current) return
-    toPng(cardRef.current, { pixelRatio: 2, backgroundColor: '#0e1116', cacheBust: true })
-      .then((url) => {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `${pet.name || pet.species}_${pet.gid}.png`
-        a.click()
-      })
-      .catch(() => alert('导出失败'))
+    try {
+      const { toPng } = await import('html-to-image')
+      const url = await toPng(cardRef.current, { pixelRatio: 2, backgroundColor: '#0e1116', cacheBust: true })
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${pet.name || pet.species}_${pet.gid}.png`
+      a.click()
+    } catch {
+      alert('导出失败')
+    }
   }
 
   // 点击卡片与工具栏之外的区域 → 关闭

@@ -5,11 +5,14 @@ import App from './App'
 import PetList from './pages/pet-list/PetList'
 import Events from './pages/events/Events'
 import PetDetail from './pages/PetDetail'
-import Debug from './pages/Debug'
-import MapPage from './pages/map/MapPage'
 import EggList from './pages/eggs/EggList'
-import Meteor from './pages/meteor/Meteor'
-import Pvp from './pages/pvp/Pvp'
+
+// 首屏只保留宠物/事件/精灵蛋;地图、陨石、PVP、调试按路由懒加载,
+// OpenSeadragon 等重依赖只在真正进入对应页面时下载。
+const MapPage = React.lazy(() => import('./pages/map/MapPage'))
+const Meteor = React.lazy(() => import('./pages/meteor/Meteor'))
+const Pvp = React.lazy(() => import('./pages/pvp/Pvp'))
+const Debug = React.lazy(() => import('./pages/Debug'))
 // 样式按「基础 → 壳 → 共用面板/部件 → 各页」顺序引入(同名选择器的层叠顺序有意义)。
 import './styles/base.css'
 import './styles/shell.css'

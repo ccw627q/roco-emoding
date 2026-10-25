@@ -548,6 +548,13 @@
 - SSE 订阅提升到 `pages/pvp/live.js` 模块级,按账号缓存最近一条 pvp;切到其它页面再回来立即恢复当前对局并继续接收后续回合。
 - 切换账号时重连 SSE(`setCurrentAccount` 调用 `syncStream`),避免继续接收旧账号消息。
 
+## 2026-10-26 首屏路由懒加载
+
+- 地图、陨石、PVP、调试改为 `React.lazy` 路由；首屏只加载宠物/事件/精灵蛋相关代码。Vite 产物拆为 PVP/地图/调试/陨石独立 chunk。
+- `PetDetailModal` 的 `html-to-image` 改为点击导出时动态加载；`App` 的 `Outlet` 外包 `Suspense`，首次进入懒加载页显示轻量占位。
+- 生产构建实测：首屏 JS 655KB → 221.6KB（gzip 188KB → 72.3KB）；地图 chunk 389KB（gzip 102KB）仅在进图时下载；PVP 21.6KB（gzip 7.6KB）；html-to-image 13.7KB 仅在导出时下载。
+- `vite.config.js` 增加 `preview` 代理到 4939，可用临时构建目录预览生产拆包，不覆盖 embed 产物。
+
 ## 工程约定
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。

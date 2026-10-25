@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons } from './api'
 import { AccountContext, IconsContext } from './context'
@@ -82,7 +82,9 @@ export default function App() {
         </header>
 
         <main className="content" key={account}>
-          <Outlet />
+          <Suspense fallback={<div className="page-loading"><span className="page-loading-dot" />加载中…</div>}>
+            <Outlet />
+          </Suspense>
         </main>
 
         <nav className="bottomnav">{navLinks('tab')}</nav>

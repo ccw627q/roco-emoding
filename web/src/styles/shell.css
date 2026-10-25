@@ -27,6 +27,16 @@
 .bottomnav { display: none; }
 
 .content { flex: 1; padding: 16px; }
+/* 懒加载路由 chunk 首次下载时的轻量占位,避免白屏。 */
+.page-loading {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 160px; color: var(--fg-dim); font-size: 14px;
+}
+.page-loading-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  animation: page-loading-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes page-loading-pulse { from { opacity: 0.35; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
 /* 地图页:去掉 padding + 禁止浏览器滚动,地图占满整个区域 */
 .content:has(.map-page) { padding: 0; overflow: hidden; }
 
