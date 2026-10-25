@@ -8,6 +8,7 @@ export function setCurrentAccount(a) {
   currentAccount = a || ''
   if (currentAccount) localStorage.setItem('account', currentAccount)
   else localStorage.removeItem('account')
+  syncStream() // 账号变了:按新账号重连 SSE,否则仍会收到旧账号(被前端过滤掉)的消息
 }
 
 // buildQuery 把参数对象拼成查询串并附加当前 account。

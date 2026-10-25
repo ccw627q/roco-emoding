@@ -547,6 +547,43 @@ def main():
             pb[str(pid)]["fn"] = nm
     dump("petbase_battle.json", pb)
     bbmap = {str(e.get("id")): e for e in rows("BUFFBASE_CONF.json").values() if e.get("id")}
+    # 特性被动技能的 effect_id 常常是无名内部 buff(目空 20230910、夺目 20230911 等),
+    # 数据表没有 name/desc,前端只能从乘区猜出错误的「普通系威力+25%」。
+    # 这里按「该 effect_id 只被一个特性引用」补上特性名/描述,让徽章显示真实特性。
+    feature_effect_meta = {}
+    feature_ids = {r.get("pet_feature") for r in rows("PETBASE_CONF.json").values() if r.get("pet_feature")}
+    feature_skills = [s for s in rows("SKILL_CONF.json").values() if s.get("id") in feature_ids]
+    # 第一轮:特性技能直接挂的 buff 优先(目空 200075 -> 20230910);
+    # 第二轮才展开复合效果,且不覆盖第一轮,避免「夺目」通过通用效果间接引用时抢走名字。
+    for s in feature_skills:
+        nm = (s.get("name") or "").strip()
+        if not nm:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "").strip()
+        for sr in (s.get("skill_result") or []):
+            eid = sr.get("effect_id")
+            if eid in buff_conf:
+                feature_effect_meta.setdefault(eid, (nm, d))
+    for s in feature_skills:
+        nm = (s.get("name") or "").strip()
+        if not nm:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "").strip()
+        for sr in (s.get("skill_result") or []):
+            for eid in buff_ids_in_effect(sr.get("effect_id")):
+                feature_effect_meta.setdefault(eid, (nm, d))
+    # 其余被动技能也补名,但只填空缺,不能覆盖上面 pet_feature 的直接归属
+    # (夺目通过通用效果间接引用 20230910 时不能把「目空」改名)。
+    for s in rows("SKILL_CONF.json").values():
+        if s.get("type") != 2 or s.get("target_type") != 9:
+            continue
+        nm = (s.get("name") or "").strip()
+        if not nm:
+            continue
+        d = re.sub(r"<[^>]+>", "", s.get("desc") or "").strip()
+        for sr in (s.get("skill_result") or []):
+            for eid in buff_ids_in_effect(sr.get("effect_id")):
+                feature_effect_meta.setdefault(eid, (nm, d))
     buffs = {}
     for e in rows("BUFF_CONF.json").values():
         bid = e.get("id")
@@ -576,18 +613,21 @@ def main():
                     eff[skey] = eff.get(skey, 0) + val2
             elif order == 21:  # 本次技能威力%
                 eff["pp"] = eff.get("pp", 0) + val(3)
-            elif order == 23:  # 威力:mode1 百分比 / mode2 固定值;param[0]=限定系别(0=全部)
-                elem, mode, v = val(0), val(4), val(5)
+            elif order == 23:  # 威力:mode1 百分比 / mode2 固定值;param[0]=限定系别(可为多系列表,0/空=全部)
+                elems = [x for x in (ps[0] if ps else []) if isinstance(x, int) and 1 <= x <= 21 and x != 0]
+                mode, v = val(4), val(5)
                 if mode == 1:
-                    if elem:
+                    if elems:
                         ep = eff.setdefault("ep", {})
-                        ep[str(elem)] = ep.get(str(elem), 0) + v
+                        for elem in elems:
+                            ep[str(elem)] = ep.get(str(elem), 0) + v
                     else:
                         eff["pp"] = eff.get("pp", 0) + v
                 elif mode == 2:
-                    if elem:
+                    if elems:
                         ea = eff.setdefault("ea", {})
-                        ea[str(elem)] = ea.get(str(elem), 0) + v
+                        for elem in elems:
+                            ea[str(elem)] = ea.get(str(elem), 0) + v
                     else:
                         eff["pf"] = eff.get("pf", 0) + v
             elif order == 11:  # 受到的伤害降低
@@ -618,6 +658,8 @@ def main():
                         if elem:
                             eff["be"] = elem
         nm = (e.get("name") or "").strip()
+        if not nm and bid in feature_effect_meta:
+            nm = feature_effect_meta[bid][0]
         direct = bid in direct_traits
         btype = e.get("type")
         is_debuff, is_mark = btype == 2, btype == 4
@@ -652,6 +694,8 @@ def main():
             desc = first_buff_desc.get(bid, "")
         if not desc and direct:
             desc = direct_traits.get(bid, "")
+        if not desc and bid in feature_effect_meta:
+            desc = feature_effect_meta[bid][1]
         if desc:
             eff["d"] = desc
         buffs[str(bid)] = eff

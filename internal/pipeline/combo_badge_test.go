@@ -12,10 +12,15 @@ func TestZeroElemPowerBadgeHidden(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &Pipeline{db: db}
-	// 月牙雪糕的特性占位 buff:ep 普通系威力 0%,没有实际效果,不应出徽章。
+	// 月牙雪糕的特性占位 buff:ep 普通系威力 0%,没有实际效果,不应出「威力」徽章;
+	// 数据修正后它带上了真实特性名,按特性展示即可。
 	brief := p.pvpPetBrief(&pvpPet{Buffs: []pvpBuff{{ID: 20231130, Stack: 1}}}, nil)
-	if badges, ok := brief["buffs"].([]map[string]any); ok && len(badges) > 0 {
-		t.Fatalf("zero power badge leaked: %#v", badges)
+	if badges, ok := brief["buffs"].([]map[string]any); ok {
+		for _, b := range badges {
+			if b["k"] == "e" {
+				t.Fatalf("zero power element badge leaked: %#v", badges)
+			}
+		}
 	}
 	// 特性本体(20011577)仍按特性名显示,不受影响。
 	trait := p.pvpPetBrief(&pvpPet{Buffs: []pvpBuff{{ID: 20011577, Stack: 1}}}, nil)

@@ -29,6 +29,10 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
    - 目标被打死：`hp_change` 被剩余血量截断，只能判断「预估是否足够斩杀」，不能拿实际值反推原始伤害。
    - 同一包若混入星陨/毒/灼烧/其他效果，先按 `group_id`/`source_id` 拆开；不要把全部扣血算给一次技能。
 6. 服务器 `damage_param` 是预览值，不是实际伤害；以 `pet_sync_info.hp_change` 为准。
+7. **取念/复写替换技能**：同一 `pos` 会同时下发「原技能(禁用)」和复制技能，复制条目的 `change_src_skill=源技能×100`（如 `702085000`）。按 `change_src_skill` 剔除原技能，技能栏显示复制技能；`cost_energy` 已含取念 -2，不要再减。实现见 `enrichPvpPet` 的 `replaced/copiedFrom`。
+8. **中毒 ≠ 中毒印记**：`20070010/28810018` 是中毒，毒系免疫且吃效果抗性；`20070011/20070012` 是印记，毒系照常掉血（不要套用中毒免疫）。两者回合末都按 3%×层数；「侵蚀」(20910010/28910128，厉毒修萝 base 3420) 实测按中毒+印记层数追加连击（bid=14738 r11 目标只有 M2、无中毒，仍打出 4 段）。印记可单独 tick（`BPT_DAMAGE.source_id=20070011`）。
+9. **中毒 tick 不总是 3%**：bid=14738 实测 0.17×~2× 浮动（蟹老板 5 层 125 vs 公式 62，伊贝粉粉 2 印记 58 vs 29，绒光优优 2 印记 11 vs 23）。隐藏减伤/易伤未解析，优先展示/回填服务器实际 `damage_result`，不要硬编码全局倍率。
+10. **游戏内 Tab 战报（0x1335→0x1336）不能覆盖实时出战**：`change_pet_op` 是历史换宠链表（服务器按 round 倒序，同 round 内顺序也不等于实时顺序）。旧逻辑无条件重放最后一条并改 active，会把面板切回上一只/切到无当前数据的宠。现在只有该侧 active 未知或实时 HP=0/已阵亡时才采用战报换宠；实时存活时战报只补身份。
 
 ### 已知的字段/公式坑
 
@@ -82,6 +86,7 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
 
 ## 6. 当前未完成
 
+- 中毒/印记 tick 的隐藏减伤/易伤乘区未解析（见 §2.9）；下一步优先把 `BPT_DAMAGE.source_id=20070010/11` 的实际值回填到面板。
 - PVP wrapper buff（`BUFF_CONF.buff_base_ids` → `BUFFBASE_CONF`）和 `buff_data` 还没有进入伤害乘区；这是 r33 天光 +30% 最可疑的来源。
 - `20860020` 随机池（示弱/赤子之心/甜心护盾/萌化/撒娇/生日蛋糕/超级糖果）的实际选中项未暴露，无法判断是否降低目标魔防。
 - 陨石内精灵在「无突变、无血统、已有旧名字」时的刷新边界未修。

@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { subscribe } from '../../api'
+import React, { useContext, useEffect, useRef, useState } from 'react'
+import { AccountContext } from '../../context'
+import { getLivePvp, subscribeLivePvp, clearLivePvp } from './live'
 import { imgURL } from '../../components/icons'
 
 // PVP 对战 —— 实时显示敌我双方当前出战精灵。
@@ -93,6 +94,16 @@ function SkillTip({ tip }) {
         <div className="pvp-skill-tip-desc">
           齿轮扭矩：位置变化 {tip.gpN || 0} 次 × +{tip.gp} 威力
           {tip.gpN > 0 ? `（已 +${tip.gp * tip.gpN}）` : ''}
+        </div>
+      )}
+      {tip.copiedFrom > 0 && (
+        <div className="pvp-skill-tip-desc pvp-skill-tip-trait">
+          由「{tip.copiedName || '取念'}」复制，能耗已按服务器下发值显示
+        </div>
+      )}
+      {tip.hitsExtra > 0 && (
+        <div className="pvp-skill-tip-desc pvp-skill-tip-trait">
+          侵蚀：目标中毒/印记 +{tip.hitsExtra} 段连击（已计入段数与总伤害）
         </div>
       )}
       {tip.dmg > 0 && (
@@ -227,7 +238,11 @@ function HpBar({ pet, compact, assumeFull = true }) {
   const shockPct = hasMax && shockDmg > 0 ? Math.min(pct, (shockDmg / max) * 100) : 0
   const lethal = !!(s && s.lethal && !s.immune)
   const poison = pet?.poison
-  const poisonDmg = hasMax && !unsynced && !dead && poison && poison.s > 0 && !poison.immune ? poison.dmg : 0
+  const poisonStacks = (poison?.s || 0) + (poison?.m || 0)
+  const poisonDmg = hasMax && !unsynced && !dead && poisonStacks > 0 ? poison.dmg : 0
+  const poisonParts = []
+  if (poison?.s > 0) poisonParts.push(poison.immune ? `中毒${poison.s}层免疫` : `中毒${poison.s}层≈${poison.pdmg}`)
+  if (poison?.m > 0) poisonParts.push(`印记${poison.m}层≈${poison.mdmg}`)
   const poisonPct = hasMax && poisonDmg > 0 ? Math.min(pct, (poisonDmg / max) * 100) : 0
   const dualPreview = shockPct > 0 && poisonPct > 0
   const title = hasMax
@@ -237,7 +252,7 @@ function HpBar({ pet, compact, assumeFull = true }) {
         assumed ? `生命上限 ${max}（当前生命尚未下发，先按满血显示）` : `生命 ${shownHp} / ${max}（${Math.round(pct)}%）${dead ? ' · 已力竭' : ''}`,
         freezePct > 0 ? `冻结线 ${f.pct}%：剩余 ≤ ${f.hp} HP 时力竭` : '',
         shockDmg > 0 ? `引电${s.s >= 2 ? '引爆' : '叠满 2 层引爆'}将扣 ≈${shockDmg} HP` : '',
-        poisonDmg > 0 ? `中毒回合末将扣 ≈${poisonDmg} HP${poison.resist ? '（效果抗性 -50% 已计入）' : ''}` : '',
+        poisonDmg > 0 ? `中毒/印记回合末将扣 ≈${poisonDmg} HP（${poisonParts.join(' + ')}${poison.resist && !poison.immune ? '，中毒部分效果抗性 -50% 已计入' : ''}）` : '',
       ].filter(Boolean).join('\n')
     : '生命上限未下发，等待服务器数据'
   return (
@@ -264,7 +279,7 @@ function HpBar({ pet, compact, assumeFull = true }) {
           )}
           {poisonDmg > 0 && (
             <span className="pvp-hpbar-delta poison"
-              title={`中毒回合末预计扣血${poison.resist ? '（效果抗性已减半）' : ''}`}>−{poisonDmg}</span>
+              title={`中毒/印记回合末预计扣血${poison.immune ? '（中毒对毒系无效，仅印记结算）' : poison.resist ? '（中毒部分效果抗性已减半）' : ''}`}>−{poisonDmg}</span>
           )}
         </span>
       )}
@@ -324,18 +339,25 @@ function ShockChip({ pet, weather }) {
   )
 }
 
-// 中毒:回合结束受到 3% 最大生命 × 层数的毒系伤害;毒系精灵免疫。
+// 中毒/印记:回合结束受到 3% 最大生命 × 层数;中毒对毒系无效,印记对毒系照常结算。
 function PoisonChip({ pet }) {
   const p = pet?.poison
-  if (!p || !(p.s > 0)) return null
-  const main = p.immune ? '中毒免疫' : `中毒 ×${p.s}`
-  const sub = p.immune ? '毒系' : `回合末≈${p.dmg}`
-  const title = p.immune
-    ? `中毒 ${p.s} 层(毒系精灵免疫)`
-    : `中毒 ${p.s} 层:回合结束受到 ${p.pct}% 最大生命(≈${p.dmg} HP)毒系伤害` +
-      (p.resist ? '；效果抗性 -50% 已计入' : '')
+  const ps = p?.s || 0
+  const ms = p?.m || 0
+  if (!p || ps + ms <= 0) return null
+  const pdmg = p.pdmg ?? (p.immune ? 0 : p.dmg)
+  const mdmg = p.mdmg ?? 0
+  const immunePoison = !!p.immune
+  const label = ps > 0 && ms > 0 ? `中毒${ps}·印记${ms}` : ps > 0 ? `中毒 ×${ps}` : `印记 ×${ms}`
+  const main = immunePoison ? (ms > 0 ? `印记 ×${ms}` : '中毒免疫') : label
+  const sub = immunePoison && ms === 0 ? '毒系' : `回合末≈${pdmg + mdmg}`
+  const parts = []
+  if (ps > 0) parts.push(immunePoison ? `中毒 ${ps} 层(毒系免疫)` : `中毒 ${ps} 层≈${pdmg}`)
+  if (ms > 0) parts.push(`中毒印记 ${ms} 层≈${mdmg}`)
+  const title = parts.join(' + ') + ';回合结束结算' +
+    (!immunePoison && p.resist ? '(中毒部分效果抗性 -50% 已计入)' : '')
   return (
-    <span className={'pvp-poison' + (p.immune ? ' immune' : '')} title={title}>
+    <span className={'pvp-poison' + (immunePoison && ms === 0 ? ' immune' : '')} title={title}>
       <PoisonIcon />{main}<em>{sub}</em>
     </span>
   )
@@ -561,7 +583,8 @@ function TeamPanel({ label, team, side, onTip, onTipHide, weather }) {
 }
 
 export default function Pvp() {
-  const [live, setLive] = useState(null) // 最近一条 pvp 状态
+  const account = useContext(AccountContext)
+  const [live, setLive] = useState(null) // 最近一条 pvp 状态(切 tab 后从缓存恢复)
   const [swapped, setSwapped] = useState(false) // 手动对调两侧面板(仅换位置,不动数据)
   const [tip, setTip] = useState(null) // 技能悬浮提示卡 {name, desc, x, y, below}
   const bidRef = useRef(null) // 上一场的对局标识:变化即视为换了对局
@@ -572,7 +595,8 @@ export default function Pvp() {
     const below = r.top < 180
     const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
     setTip({
-      name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, kill: s.kill,
+      name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, hitsExtra: s.hitsExtra, kill: s.kill,
+      copiedFrom: s.copiedFrom, copiedName: s.copiedName,
       srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, trTrait: s.trTrait, trSkill: s.trSkill, gp: s.gp, gpN: s.gpN,
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
       adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
@@ -585,14 +609,18 @@ export default function Pvp() {
   const hideTip = () => setTip(null)
 
   useEffect(() => {
-    const unsub = subscribe((m) => {
-      if (m.type !== 'pvp' || !m.data) return
-      if (bidRef.current !== null && bidRef.current !== m.data.bid) setSwapped(false)
-      bidRef.current = m.data.bid ?? null
-      setLive(m.data)
+    const cached = getLivePvp(account)
+    if (cached) {
+      bidRef.current = cached.bid ?? null
+      setLive(cached)
+    }
+    const unsub = subscribeLivePvp(account, (data) => {
+      if (bidRef.current !== null && bidRef.current !== data.bid) setSwapped(false)
+      bidRef.current = data.bid ?? null
+      setLive(data)
     })
     return unsub
-  }, [])
+  }, [account])
 
   const active = !!live?.in
   const me = swapped ? live?.foe : live?.me
@@ -615,7 +643,7 @@ export default function Pvp() {
           {live && <span className="pvp-round">回合 <b>{live.round || 0}</b></span>}
           <button className="btn btn-icon" onClick={() => setSwapped((v) => !v)}
             title="对调我方/敌方面板(只换位置,不刷新已积累的精灵数据,便于对比)">⇄</button>
-          <button className="btn btn-icon" onClick={() => setLive(null)} title="清除当前展示(等待下一场对战)">↻</button>
+          <button className="btn btn-icon" onClick={() => { clearLivePvp(account); bidRef.current = null; setLive(null) }} title="清除当前展示(等待下一场对战)">↻</button>
           <span className={'meteor-listen' + (active ? ' on' : '')}>
             <span className="meteor-listen-dot" />{active ? '对战中' : '监听中'}
           </span>

@@ -66,12 +66,13 @@ type pvpPet struct {
 	SkillDamage   map[int32]int32 // 技能 id → 服务器 damage_param(伤害预览,非实际扣血)
 	// 技能动态元数据(skill_round_data):当前实际能耗、服务器累计使用次数、
 	// 最近一次应对结果(1成功/-1失败/0无),以及本地观测到的应对成功次数。
-	SkillCost      map[int32]int32
-	SkillCastCnt   map[int32]int32
-	SkillRestraint map[int32]int32
-	SkillResponses map[int32]int32
-	SkillPos       map[int32]int32 // 技能 id → 当前技能位(1~4,skill_round_data.pos;机械系槽位/传动用)
-	Buffs          []pvpBuff       // 当前身上 buff(battle_inside_pet_info.buffs,伤害预估用)
+	SkillCost       map[int32]int32
+	SkillCastCnt    map[int32]int32
+	SkillRestraint  map[int32]int32
+	SkillResponses  map[int32]int32
+	SkillPos        map[int32]int32 // 技能 id → 当前技能位(1~4,skill_round_data.pos;机械系槽位/传动用)
+	SkillCopiedFrom map[int32]int32 // 复制技能 id → 源技能 id(取念/复写/借用,PVP 技能栏展示用)
+	Buffs           []pvpBuff       // 当前身上 buff(battle_inside_pet_info.buffs,伤害预估用)
 }
 
 // pvpBuff 是一层战场 buff:buff_id 即 BUFF_CONF id,stack 为层数。
@@ -382,10 +383,32 @@ func pvpShockStacks(buffs []pvpBuff) int32 {
 // 中毒(20070010/28810018):回合结束受到「3% 最大生命 × 层数」的毒系伤害;毒系精灵免疫。
 var pvpPoisonBuffIDs = map[int32]bool{20070010: true, 28810018: true}
 
+// 中毒印记(20070011/20070012):印记形态的中毒效果,回合末同样按 3% 生命 × 层数结算;
+// 「侵蚀」「每 2 层中毒转 1 层印记」等特性都把它算进中毒效果层数。
+var pvpPoisonMarkBuffIDs = map[int32]bool{20070011: true, 20070012: true}
+
+// 侵蚀(20910010/28910128):敌方每有 1 层中毒效果,自身连击数+1。
+var pvpErosionTraitBuffIDs = map[int32]bool{20910010: true, 28910128: true}
+
 func pvpPoisonStacks(buffs []pvpBuff) int32 {
 	var n int32
 	for _, b := range buffs {
 		if !pvpPoisonBuffIDs[b.ID] {
+			continue
+		}
+		s := b.Stack
+		if s < 1 {
+			s = 1
+		}
+		n += s
+	}
+	return n
+}
+
+func pvpPoisonMarkStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if !pvpPoisonMarkBuffIDs[b.ID] {
 			continue
 		}
 		s := b.Stack
@@ -1107,6 +1130,18 @@ func pvpApplyRoundReport(st *pvpState, pets []pvpReportPet, changes []pvpReportC
 		}
 	}
 	// 按战报顺序重放换宠:最后一条即当前出战。
+	// 实时包已经给出该侧出战宠时不要回放:Tab 战报是历史快照,按 Tab 的时机会把
+	// 面板切回上一只(表现为当前状态被清掉)。只有该侧还没有出战宠、或实时出战宠
+	// 已经阵亡等待换新时,才采用战报的换宠结果。
+	deadActive := func(id int32) bool {
+		if id == 0 {
+			return false
+		}
+		hp, ok := st.hp[id]
+		return ok && hp == 0
+	}
+	allowMe := st.meActive == 0 || st.meDown || deadActive(st.meActive)
+	allowFoe := st.foeActive == 0 || st.foeDown || deadActive(st.foeActive)
 	for _, c := range changes {
 		dst := pvpReportSide(st, c.Up, byID)
 		if dst == nil {
@@ -1114,6 +1149,10 @@ func pvpApplyRoundReport(st *pvpState, pets []pvpReportPet, changes []pvpReportC
 		}
 		if dst == nil {
 			meteorLogLine("PVP OPREPORT change? round=%d down=%d up=%d(归属未知,跳过)", c.Round, c.Down, c.Up)
+			continue
+		}
+		if (dst == &st.me && !allowMe) || (dst == &st.foe && !allowFoe) {
+			meteorLogLine("PVP OPREPORT change round=%d up=%d(实时已出战,跳过)", c.Round, c.Up)
 			continue
 		}
 		if !pvpTeamHas(*dst, c.Up) {
@@ -1537,6 +1576,31 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 	scast := map[int32]int32{}
 	srestraint := map[int32]int32{}
 	spos := map[int32]int32{}
+	// 取念/复写等会同时下发「原技能(禁用)+ 复制出的技能」,两者占同一个 pos;
+	// 按 change_src_skill 找出被替换的原技能,技能栏显示复制后的技能。
+	replaced := map[int32]int32{}
+	copiedFrom := map[int32]int32{}
+	if f := bi.Descriptor().Fields().ByName("skill_round_data"); f != nil && bi.Has(f) {
+		l := bi.Get(f).List()
+		for i := 0; i < l.Len(); i++ {
+			sm := l.Get(i).Message()
+			if tf := sm.Descriptor().Fields().ByName("type"); tf != nil && int32(sm.Get(tf).Uint()) != 1 {
+				continue
+			}
+			src, _ := pvpInt32(sm, "change_src_skill")
+			if src == 0 {
+				continue
+			}
+			if src%100 == 0 {
+				src /= 100 // change_src_skill 与 skill_id 一样可能带 ×100 后缀
+			}
+			dst := pvpSkillID(sm)
+			if src != 0 && dst != 0 {
+				replaced[src] = dst
+				copiedFrom[dst] = src
+			}
+		}
+	}
 	hasID := func(list []int32, id int32) bool {
 		for _, v := range list {
 			if v == id {
@@ -1560,6 +1624,9 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 			id := pvpSkillID(sm)
 			if id == 0 {
 				continue
+			}
+			if dst, ok := replaced[id]; ok && dst != id {
+				continue // 原技能被复制技能替换,同 pos 的复制条目稍后加入
 			}
 			posVal, hasPos := int32(0), false
 			if withPos {
@@ -1652,6 +1719,9 @@ func enrichPvpPet(u *pvpPet, pm protoreflect.Message) {
 	if len(spos) > 0 {
 		u.SkillPos = spos
 		u.SkillPosFresh = true
+	}
+	if len(copiedFrom) > 0 {
+		u.SkillCopiedFrom = copiedFrom
 	}
 	// buffs:每层 BattleBuffInfo 带 buff_id(即 BUFF_CONF id)与 stack(层数),
 	// 伤害预估的攻防等级/技能威力/减伤乘区据此结算。
@@ -1814,11 +1884,21 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 						// 不能与旧列表做并集,否则旧技能会永远留在网页上。
 						d.Skills = append([]int32{}, u.Skills...)
 						d.SkillsFull = true
+						// 取念/复写每回合可能换复制对象:随完整快照整体替换(无复制时清空旧映射)。
+						d.SkillCopiedFrom = u.SkillCopiedFrom
 						// 夺目额外技能同样以当前快照为准;没有额外技能时清空旧值。
 						d.ExtraSkills = append([]int32{}, u.ExtraSkills...)
 					} else {
 						d.Skills = mergePvpSkills(d.Skills, u.Skills) // 增量下发,并集累积
 						d.SkillsFull = false
+						if len(u.SkillCopiedFrom) > 0 {
+							if d.SkillCopiedFrom == nil {
+								d.SkillCopiedFrom = map[int32]int32{}
+							}
+							for k, v := range u.SkillCopiedFrom {
+								d.SkillCopiedFrom[k] = v
+							}
+						}
 						if len(u.ExtraSkills) > 0 {
 							d.ExtraSkills = mergePvpSkillList(d.ExtraSkills, u.ExtraSkills, 3)
 						}
@@ -2128,6 +2208,8 @@ type pvpDmgTarget struct {
 	freezeThreshold int32     // 冻结斩杀线 HP;冰系免疫时为 0
 	curHp           int32     // 当前血量(判斩杀)
 	maxHp           int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
+	poison          int32     // 目标中毒层数(20070010/28810018)
+	mark            int32     // 目标中毒印记层数(20070011/20070012;侵蚀、回合末毒伤都按中毒效果统计)
 	buffs           []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
 	mixed           bool      // 防守方是否混血精灵(色散+50%)
 	// lightSkill 防守方(对位)当前携带光系技能;透镜实验(7060260)+50 的条件。
@@ -2305,6 +2387,8 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 	t.carnival = p.pvpTraitActive(u, "狂欢开始", pvpCarnivalTraitBuffIDs)
 	t.eye = p.pvpTraitActive(u, "宇宙之眼", pvpEyeTraitBuffIDs)
 	t.freeze = pvpFreezeStacks(u.Buffs)
+	t.poison = pvpPoisonStacks(u.Buffs)
+	t.mark = pvpPoisonMarkStacks(u.Buffs)
 	if t.freeze > 0 && !pvpTypeIsIce(t.types) {
 		t.freezeThreshold = pvpFreezeThreshold(u.Hp, t.freeze)
 	}
@@ -3011,6 +3095,7 @@ type pvpDamageParts struct {
 	disp       float64
 	per        float64
 	hits       int32
+	hitsExtra  int32   // 侵蚀等按目标中毒效果层数追加的连击段数
 	star       float64 // 星陨引爆的额外伤害(单次,已含减伤)
 	starPower  int32
 	starStacks int32
@@ -3394,6 +3479,12 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 			hits = int32(math.Round(float64(hits) * (1 + float64(as.comboPct)/100)))
 		}
 	}
+	// 侵蚀:敌方每 1 层中毒效果(中毒+中毒印记),自身连击数+1。
+	hitsExtra := int32(0)
+	if tgt.poison+tgt.mark > 0 && p.pvpTraitActive(u, "侵蚀", pvpErosionTraitBuffIDs) {
+		hitsExtra = tgt.poison + tgt.mark
+		hits += hitsExtra
+	}
 	if hits < 1 {
 		hits = 1
 	}
@@ -3406,7 +3497,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		per *= 2
 	}
 	return pvpDamageParts{
-		disp: disp, per: per, hits: hits,
+		disp: disp, per: per, hits: hits, hitsExtra: hitsExtra,
 		star: starDmg, starPower: starPower, starStacks: tgt.star,
 		starAllowed: starAllowed, starAtk: atk, starDef: def,
 		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage, starBoost: starBoost,
@@ -3597,6 +3688,9 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 				}
 				s["dmg"] = dmg
 				s["hits"] = hits
+				if c.hitsExtra > 0 {
+					s["hitsExtra"] = c.hitsExtra
+				}
 				s["kill"] = kill
 				if c.star > 0 {
 					star := int32(math.Floor(c.star))
@@ -3689,6 +3783,14 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 			"name": p.db.SkillName(id),
 			"icon": p.db.SkillIcon(id),
 			"desc": p.db.SkillDesc(id),
+		}
+		if !extra {
+			if src := u.SkillCopiedFrom[id]; src != 0 {
+				s["copiedFrom"] = src
+				if nm := p.db.SkillName(src); nm != "" {
+					s["copiedName"] = nm
+				}
+			}
 		}
 		pos := int32(0)
 		if extra {
@@ -3836,27 +3938,34 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 	if pvpChargeStacks(u.Buffs) > 0 {
 		out["charge"] = true
 	}
-	// 中毒:回合结束受到「3% 最大生命 × 层数」的毒系伤害;毒系精灵免疫,效果抗性减半。
-	if n := pvpPoisonStacks(u.Buffs); n > 0 {
+	// 中毒/中毒印记是两种效果:中毒(20070010/28810018)对毒系无效;印记(20070011/20070012)
+	// 是印记伤害,毒系照常结算。两者都按 3% 最大生命 × 层数,但免疫/抗性只作用于中毒。
+	pn, mn := pvpPoisonStacks(u.Buffs), pvpPoisonMarkStacks(u.Buffs)
+	if pn+mn > 0 {
 		types := []int32{}
 		if hasPC {
 			types = pc.Types
 		}
-		immune := pvpTypeHas(types, 12)
-		pct := n * 3
+		poisonImmune := pvpTypeHas(types, 12)
+		resist := pvpHasBuffID(u.Buffs, 21660020)
+		pdmg, mdmg := int32(0), int32(0)
+		if u.Hp > 0 {
+			if !poisonImmune && pn > 0 {
+				pdmg = int32(math.Floor(float64(u.Hp) * float64(pn) * 0.03))
+				if resist {
+					pdmg /= 2
+				}
+			}
+			mdmg = int32(math.Floor(float64(u.Hp) * float64(mn) * 0.03))
+		}
+		pct := (pn + mn) * 3
 		if pct > 100 {
 			pct = 100
 		}
-		resist := pvpHasBuffID(u.Buffs, 21660020)
-		dmg := int32(0)
-		if !immune && u.Hp > 0 {
-			dmg = int32(math.Floor(float64(u.Hp) * float64(pct) / 100))
-			if resist {
-				dmg /= 2
-			}
-		}
 		out["poison"] = map[string]any{
-			"s": n, "pct": pct, "dmg": dmg, "immune": immune, "resist": resist,
+			"s": pn, "m": mn, "pct": pct, "dmg": pdmg + mdmg,
+			"pdmg": pdmg, "mdmg": mdmg,
+			"immune": poisonImmune, "resist": resist,
 		}
 	}
 	// 引电:2 层自动引爆,25% 最大生命的电系伤害;电系精灵免疫。
@@ -3912,6 +4021,9 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		}
 		if pvpPoisonBuffIDs[b.ID] {
 			continue // 中毒由专用胶囊展示层数与回合末预计毒伤
+		}
+		if pvpPoisonMarkBuffIDs[b.ID] {
+			continue // 中毒印记并入中毒胶囊,避免重复徽章
 		}
 		e, ok := p.db.BuffEffectOf(b.ID)
 		if !ok {

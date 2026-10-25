@@ -59,7 +59,7 @@ func TestPvpApplyRoundReport(t *testing.T) {
 	st := &pvpState{
 		spectating: true,
 		foe:        pvpTeam{Pets: []pvpPet{{PetID: 1, Name: "旧宠"}}},
-		foeActive:  1,
+		foeActive:  0, // 中途观战:实时包还没给出出战宠
 		hp:         map[int32]int32{},
 	}
 	pets := []pvpReportPet{
@@ -104,7 +104,7 @@ func TestPvpApplyRoundReport(t *testing.T) {
 	st3 := &pvpState{
 		spectating: true,
 		foe:        pvpTeam{Uin: 222, Pets: []pvpPet{{PetID: 1}}},
-		foeActive:  1,
+		foeActive:  0,
 	}
 	pets3 := []pvpReportPet{
 		{PetID: 1, Owner: 222, Side: 1},
@@ -117,6 +117,39 @@ func TestPvpApplyRoundReport(t *testing.T) {
 	}
 	if !pvpApplyRoundReport(st3, pets3, changes3) || st3.foeActive != 3 {
 		t.Fatalf("乱序战报应按 round 以最后一次换宠为准: active=%d", st3.foeActive)
+	}
+
+	// 实时包已给出该侧出战宠时,战报历史换宠不能把面板切回上一只(Tab 不应清状态)。
+	st4 := &pvpState{
+		spectating: true,
+		foe:        pvpTeam{Uin: 222, Pets: []pvpPet{{PetID: 1}, {PetID: 2}}},
+		foeActive:  2,
+	}
+	pvpApplyRoundReport(st4, pets3, changes3)
+	if st4.foeActive != 2 {
+		t.Fatalf("实时出战宠被战报覆盖: active=%d", st4.foeActive)
+	}
+
+	// 实时出战宠已阵亡等待换新时,战报的换宠仍然有效。
+	st5 := &pvpState{
+		spectating: true,
+		foe:        pvpTeam{Uin: 222, Pets: []pvpPet{{PetID: 1}, {PetID: 2}}},
+		foeActive:  1,
+		foeDown:    true,
+	}
+	if !pvpApplyRoundReport(st5, pets3, changes3) || st5.foeActive != 3 {
+		t.Fatalf("阵亡换宠未采用战报: active=%d", st5.foeActive)
+	}
+
+	// state_bits 未标阵亡、但实时血量已同步为 0 时同样允许战报补换宠。
+	st6 := &pvpState{
+		spectating: true,
+		foe:        pvpTeam{Uin: 222, Pets: []pvpPet{{PetID: 1}, {PetID: 2}}},
+		foeActive:  1,
+		hp:         map[int32]int32{1: 0},
+	}
+	if !pvpApplyRoundReport(st6, pets3, changes3) || st6.foeActive != 3 {
+		t.Fatalf("零血换宠未采用战报: active=%d", st6.foeActive)
 	}
 }
 
