@@ -8,13 +8,13 @@ import { useOSD } from './useOSD'
 import { usePois } from './usePois'
 import { useWildPets } from './useWildPets'
 
-import { useMeteors, METEOR_LAYERS } from './useMeteors'
+import { useMeteors, METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF, METEOR_DEFAULT_SEASON } from './useMeteors'
 import { useHomeNests, nestTitle } from './useHomeNests'
 import { usePaint } from './usePaint'
 import { usePiP } from './usePiP'
 import { PetDetailModal } from '../../components/PetDetailModal'
 import LayerPanel from './LayerPanel'
-import { useStoredFlag } from '../../hooks/useStoredState'
+import { useStoredFlag, useStoredState } from '../../hooks/useStoredState'
 
 // 实时地图页(OpenSeadragon 版):
 // 底图用 OpenSeadragon 的 simpleImage 模式渲染(原生缩放/平移/捏合)。
@@ -63,6 +63,11 @@ export default function MapPage() {
   const [imgError, setImgError] = useState(false)
   const [layerError, setLayerError] = useState(false)
   const [collapsed, setCollapsed] = useStoredFlag(localStorage, 'mapCollapsed', false)
+  const [meteorSeason, setMeteorSeason] = useStoredState(
+    localStorage, 'map.meteor.season.v1',
+    (s) => (s === METEOR_OFF || METEOR_SEASONS.some((x) => x.id === s) ? s : METEOR_DEFAULT_SEASON),
+    (v) => v,
+  )
   const sceneRef = useRef(null)
   const layerRef = useRef(null)
 
@@ -79,7 +84,7 @@ export default function MapPage() {
   const userZoomedRef = useRef(false) // 用户是否手动调整过缩放
   const pois = usePois(account, pos && pos.sceneResId)
   const wilds = useWildPets(account)
-  const meteors = useMeteors(account)
+  const meteors = useMeteors(account, meteorSeason !== METEOR_OFF)
   const home = useHomeNests(account)
   const paint = usePaint(account, pos && pos.sceneResId, pos && pos.layer && pos.layer.id, pos && pos.paintable)
 
@@ -474,7 +479,9 @@ export default function MapPage() {
   return (
     <div className="map-page">
       <div className="map-layout">
-        <LayerPanel pois={pois} wilds={wilds} meteors={meteors} paint={paint} collapsed={collapsed} onClose={() => setCollapsed(true)} />
+        <LayerPanel pois={pois} wilds={wilds} meteors={meteors} paint={paint} collapsed={collapsed}
+          meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
+          onClose={() => setCollapsed(true)} />
 
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 

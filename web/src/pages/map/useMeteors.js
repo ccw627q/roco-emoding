@@ -20,6 +20,14 @@ export const METEOR_LAYERS = [
   { k: 2, n: '紫月陨星', color: '#b98cff', icon: 'static/meteor_purple.webp' },
 ]
 
+// 陨星玩法按赛季下线/换代:侧栏用赛季下拉选择当前要显示的玩法。
+// 目前后端只下发 S4 陨星;以后新赛季需要在这里加一项,并在后端 payload 带 season 后再按赛季过滤。
+export const METEOR_SEASONS = [
+  { id: 'S4', n: 'S4 赛季' },
+]
+export const METEOR_OFF = 'off'
+export const METEOR_DEFAULT_SEASON = METEOR_SEASONS[0].id
+
 const allKinds = () => METEOR_LAYERS.map((l) => l.k)
 
 const loadOn = () => {
@@ -31,8 +39,8 @@ const loadOn = () => {
 }
 
 // useMeteors 管理陨星图层。后端每次成员/状态变化都推全量列表(实体进出 AOI 低频),直接替换。
-// 开关持久化到 localStorage;两类默认都开。
-export function useMeteors(account) {
+// 开关持久化到 localStorage;两类默认都开。enabled=false 时保留数据和 SSE,但地图不画标记。
+export function useMeteors(account, enabled = true) {
   const [meteors, setMeteors] = useState([])
   const [on, setOn] = useState(() => new Set(loadOn()))
 
@@ -59,8 +67,10 @@ export function useMeteors(account) {
     })
   }
 
-  // 图层关掉时不画(数据仍留着,开图层瞬间无需等下一次推送)。
-  const marks = useMemo(() => meteors.filter((m) => on.has(m.kind)), [meteors, on])
+  // 图层关掉/赛季收起时不画(数据仍留着,开图层瞬间无需等下一次推送)。
+  const marks = useMemo(() => (
+    enabled ? meteors.filter((m) => on.has(m.kind)) : []
+  ), [meteors, on, enabled])
 
   // 侧栏每行计数:该类型当前在地图上画出的标记数(与图上一致,含已离开视野的最后所见)。
   const { num, numActed } = useMemo(() => {

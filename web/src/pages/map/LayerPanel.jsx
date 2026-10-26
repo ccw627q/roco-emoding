@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { imgURL } from '../../components/icons'
 import { WILD_LAYERS, MEDALS } from './useWildPets'
-import { METEOR_LAYERS } from './useMeteors'
+import { METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF } from './useMeteors'
+import { useStoredFlag } from '../../hooks/useStoredState'
 
 // LayerPanel 图层侧栏:POI 图层开关;可收集图层行右侧另有收集模式小开关
 // (开 = 隐藏该图层已收集的点,判定来源见 usePois.js)。
@@ -13,10 +14,11 @@ import { METEOR_LAYERS } from './useMeteors'
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onClose }) {
+export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   const [speciesOpen, setSpeciesOpen] = useState(false)
   const [speciesQ, setSpeciesQ] = useState('')
+  const [meteorOpen, setMeteorOpen] = useStoredFlag(localStorage, 'map.meteor.open.v1', true)
   const hiddenCount = wilds.hidden.size
   const q = speciesQ.trim().toLowerCase()
   const speciesList = q
@@ -168,10 +170,24 @@ export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onC
             )
           })}
         </div>
-        <div className="filter-group">
-          <label>陨星</label>
+        <div className="filter-group map-meteor-group">
+          <div className="map-section-head">
+            <button className="map-section-toggle" type="button"
+              onClick={() => setMeteorOpen((o) => !o)} aria-expanded={meteorOpen}
+              title={meteorOpen ? '收起奇遇图层' : '展开奇遇图层'}>
+              <span className={'map-section-arrow' + (meteorOpen ? ' open' : '')}>▶</span>
+              <span className="map-section-title">奇遇</span>
+              <span className="map-season-tag">{meteorSeason === METEOR_OFF ? '已关闭' : meteorSeason}</span>
+            </button>
+            <select className="map-season-select" value={meteorSeason}
+              onChange={(e) => onMeteorSeasonChange(e.target.value)}
+              title="选择要显示的奇遇版本;赛季结束后可切换到「不显示」">
+              {METEOR_SEASONS.map((s) => <option key={s.id} value={s.id}>{s.n}</option>)}
+              <option value={METEOR_OFF}>不显示</option>
+            </select>
+          </div>
           {/* S4 陨星(白月/紫月)在捕捉精灵时随机出现;碰过之后地图上的图标置暗(见 useMeteors)。 */}
-          {METEOR_LAYERS.map(({ k, n, icon }) => {
+          {meteorOpen && meteorSeason !== METEOR_OFF && METEOR_LAYERS.map(({ k, n, icon }) => {
             const num = meteors.num[k] || 0
             const acted = meteors.numActed[k] || 0
             return (
@@ -186,6 +202,9 @@ export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onC
               </div>
             )
           })}
+          {meteorOpen && meteorSeason === METEOR_OFF && (
+            <div className="map-section-empty muted">奇遇图层已关闭；在右侧选择 S4 赛季可重新显示。</div>
+          )}
         </div>
         <div className="filter-group">
           <label>涂色模式</label>

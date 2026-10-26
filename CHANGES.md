@@ -555,6 +555,12 @@
 - 生产构建实测：首屏 JS 655KB → 221.6KB（gzip 188KB → 72.3KB）；地图 chunk 389KB（gzip 102KB）仅在进图时下载；PVP 21.6KB（gzip 7.6KB）；html-to-image 13.7KB 仅在导出时下载。
 - `vite.config.js` 增加 `preview` 代理到 4939，可用临时构建目录预览生产拆包，不覆盖 embed 产物。
 
+## 2026-10-26 地图奇遇赛季收纳
+
+- 地图左侧「奇遇」分组改为可折叠标题，折叠状态存 `localStorage`；收起后只保留标题与当前赛季标签。
+- 分组右侧新增赛季下拉：当前 `S4 赛季`，另有「不显示」。选择「不显示」会同时隐藏地图上的白月/紫月陨星标记；选择会持久化。
+- 赛季列表在 `METEOR_SEASONS` 中扩展，后续赛季只需增加一项；后端若下发赛季字段，再按赛季过滤标记。
+
 ## 工程约定
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。
