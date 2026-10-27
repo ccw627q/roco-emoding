@@ -118,7 +118,7 @@ function SkillTip({ tip }) {
       )}
       {tip.star > 0 && (
         <div className="pvp-skill-tip-desc pvp-skill-tip-star">
-          星陨引爆：{tip.starStacks} 层 · 威力 {tip.starPower} · 额外幻系伤害≈{tip.star}（已计入总伤害与斩杀）
+          星陨引爆：{tip.starStacks} 层{tip.starCake > 0 ? `（含雪糕 +${tip.starCake}）` : ''} · 威力 {tip.starPower} · 额外幻系伤害≈{tip.star}（已计入总伤害与斩杀）
         </div>
       )}
       {tip.starNeed != null && (
@@ -127,7 +127,7 @@ function SkillTip({ tip }) {
             ? '星陨 99 层仍不足以斩杀'
             : tip.starNeed === 0
               ? '技能本身即可斩杀，无需星陨'
-              : `星陨斩杀线：至少 ${tip.starNeed} 层（当前 ${tip.starStacks} 层，${tip.starNeed <= tip.starStacks ? '已满足' : `还差 ${tip.starNeed - tip.starStacks} 层`}）`}
+              : `星陨斩杀线：至少 ${tip.starNeed} 层（当前 ${tip.starStacks} 层${tip.starCake > 0 ? `，含雪糕 +${tip.starCake}` : ''}，${tip.starNeed <= tip.starStacks ? '已满足' : `还差 ${tip.starNeed - tip.starStacks} 层`}）`}
         </div>
       )}
       {tip.srv > 0 && (
@@ -601,7 +601,7 @@ export default function Pvp() {
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
       adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
       nearPow: s.nearPow, nearCost: s.nearCost, choice: s.choice,
-      star: s.star, starStacks: s.starStacks, starPower: s.starPower, skillDmg: s.skillDmg,
+      star: s.star, starStacks: s.starStacks, starPower: s.starPower, starCake: s.starCake, skillDmg: s.skillDmg,
       starNeed: s.starNeed, starNeedOK: s.starNeedOK,
       x, y: below ? r.bottom + 8 : r.top - 8, below,
     })

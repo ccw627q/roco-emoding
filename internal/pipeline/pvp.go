@@ -309,6 +309,9 @@ var pvpCarnivalTraitBuffIDs = map[int32]bool{
 var pvpChordTraitBuffIDs = map[int32]bool{21580030: true, 28910235: true}
 var pvpEyeTraitBuffIDs = map[int32]bool{20401120: true}
 
+// 月牙雪糕(月牙雪熊特性):使用攻击技能时,敌方每有 1 层冻结,攻击前叠 1 层星陨印记。
+var pvpCakeTraitBuffIDs = map[int32]bool{20231130: true, 20011577: true}
+
 func (p *Pipeline) pvpTraitActive(u *pvpPet, name string, buffIDs map[int32]bool) bool {
 	if u == nil {
 		return false
@@ -3098,7 +3101,8 @@ type pvpDamageParts struct {
 	hitsExtra  int32   // 侵蚀等按目标中毒效果层数追加的连击段数
 	star       float64 // 星陨引爆的额外伤害(单次,已含减伤)
 	starPower  int32
-	starStacks int32
+	starStacks int32 // 实际引爆层数(含月牙雪糕按冻结层数补的印记)
+	starCake   int32 // 其中由月牙雪糕按目标冻结层数补入的层数
 	// 星陨斩杀线反算所需系数:星陨伤害 = f(层数),由这些字段固定。
 	starAllowed bool
 	starAtk     int32
@@ -3438,9 +3442,16 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if tgt.carnival && starRestr > 1 {
 		starBoost = 1.25
 	}
-	starDmg, starPower := 0.0, int32(0)
-	if tgt.star > 0 && starAllowed {
-		starPower = tgt.star*tgt.star + 24*tgt.star - 24
+	starDmg, starPower, starCake := 0.0, int32(0), int32(0)
+	starStacks := tgt.star
+	// 月牙雪糕:攻击前按敌方冻结层数补等量星陨印记,和已有印记一起在本次非幻系攻击引爆。
+	// 2026-10-25 bid 6899 实测:冻结x6 → 印记+6,同一击 71+202(156 威力),层数与伤害均对上。
+	if starAllowed && tgt.freeze > 0 && p.pvpTraitActive(u, "月牙雪糕", pvpCakeTraitBuffIDs) {
+		starCake = tgt.freeze
+		starStacks += starCake
+	}
+	if starStacks > 0 && starAllowed {
+		starPower = starStacks*starStacks + 24*starStacks - 24
 		starDisp := math.Round(float64(starPower) * starRestr * stage)
 		starDmg = math.Floor(math.Floor(math.Round(float64(atk)*starDisp*lf)/float64(def)*mul) * starBoost)
 	}
@@ -3498,7 +3509,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	return pvpDamageParts{
 		disp: disp, per: per, hits: hits, hitsExtra: hitsExtra,
-		star: starDmg, starPower: starPower, starStacks: tgt.star,
+		star: starDmg, starPower: starPower, starStacks: starStacks, starCake: starCake,
 		starAllowed: starAllowed, starAtk: atk, starDef: def,
 		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage, starBoost: starBoost,
 	}, true
@@ -3697,9 +3708,12 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 					s["star"] = star
 					s["starStacks"] = c.starStacks
 					s["starPower"] = c.starPower
+					if c.starCake > 0 {
+						s["starCake"] = c.starCake // 其中月牙雪糕按冻结层数补的层数
+					}
 					s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
 				}
-				if tgt.star > 0 && c.starAllowed {
+				if c.starStacks > 0 && c.starAllowed {
 					need, ok := pvpMinStarForKill(c, tgt)
 					s["starNeed"] = need
 					s["starNeedOK"] = ok

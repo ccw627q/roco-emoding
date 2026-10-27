@@ -7,6 +7,73 @@ import (
 
 // 星陨印记:非幻系攻击引爆全部层数,额外结算一次幻系伤害(n²+24n-24),
 // 并计入总伤害与斩杀;幻系技能不引爆。
+func TestPvpCakeTraitAddsStarByFreeze(t *testing.T) {
+	p := &Pipeline{db: mustDB(t)}
+	freeze := []pvpBuff{{ID: 20580010, Stack: 6}}
+
+	// 月牙雪糕:攻击前按目标冻结层数补等量星陨印记,非幻系攻击同回合引爆。
+	cake := &pvpPet{PetID: 1, Base: 3457, Lv: 60, Patk: 300, Matk: 300, Spd: 100}
+	target := &pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500, Buffs: freeze}
+	tgt := p.pvpDmgTarget(target, 500)
+	if tgt.freeze != 6 {
+		t.Fatalf("target freeze = %d", tgt.freeze)
+	}
+	c, ok := p.pvpCalcDamage(&pvpState{}, cake, 7070010, tgt, 0)
+	if !ok {
+		t.Fatal("calc failed")
+	}
+	if c.starCake != 6 || c.starStacks != 6 {
+		t.Fatalf("cake star = cake:%d stacks:%d, want 6/6", c.starCake, c.starStacks)
+	}
+	if c.starPower != 6*6+24*6-24 {
+		t.Fatalf("cake star power = %d", c.starPower)
+	}
+	if c.star <= 0 || c.star != pvpStarDamageFor(c, 6) {
+		t.Fatalf("cake star damage = %v, want %v", c.star, pvpStarDamageFor(c, 6))
+	}
+
+	// 已有印记与雪糕补层叠加,一起引爆。
+	target2 := &pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500,
+		Buffs: append([]pvpBuff{{ID: 20940010, Stack: 2}}, freeze...)}
+	tgt2 := p.pvpDmgTarget(target2, 500)
+	c2, _ := p.pvpCalcDamage(&pvpState{}, cake, 7070010, tgt2, 0)
+	if c2.starCake != 6 || c2.starStacks != 8 || c2.starPower != 8*8+24*8-24 {
+		t.Fatalf("stacked star = cake:%d stacks:%d power:%d", c2.starCake, c2.starStacks, c2.starPower)
+	}
+	if c2.star != pvpStarDamageFor(c2, 8) {
+		t.Fatalf("stacked star damage = %v", c2.star)
+	}
+
+	// 无特性不补层;特性 buff 20231130 单独下发时也应生效。
+	plain := &pvpPet{PetID: 2, Base: 3005, Lv: 60, Patk: 300, Matk: 300, Spd: 100}
+	if c3, _ := p.pvpCalcDamage(&pvpState{}, plain, 7070010, tgt, 0); c3.starStacks != 0 || c3.star != 0 {
+		t.Fatalf("non-trait star = %+v", c3)
+	}
+	byBuff := *plain
+	byBuff.Buffs = []pvpBuff{{ID: 20231130, Stack: 1}}
+	if c4, _ := p.pvpCalcDamage(&pvpState{}, &byBuff, 7070010, tgt, 0); c4.starCake != 6 || c4.starStacks != 6 {
+		t.Fatalf("trait buff star = cake:%d stacks:%d", c4.starCake, c4.starStacks)
+	}
+
+	// 幻系攻击只叠印记不引爆,本次不追加星陨伤害。
+	if c5, _ := p.pvpCalcDamage(&pvpState{}, cake, 7190210, tgt, 0); c5.star != 0 || c5.starCake != 0 || c5.starStacks != 0 {
+		t.Fatalf("illusion cake star = %+v", c5)
+	}
+
+	// 无冻结不触发;payload 中雪糕补层计入 starStacks,并正常给出斩杀线。
+	noFreeze := p.pvpDmgTarget(&pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500}, 500)
+	if c6, _ := p.pvpCalcDamage(&pvpState{}, cake, 7070010, noFreeze, 0); c6.starCake != 0 || c6.starStacks != 0 {
+		t.Fatalf("no-freeze cake star = %+v", c6)
+	}
+	cake.Skills = []int32{7070010}
+	payload := p.pvpTeamPayload(&pvpState{}, pvpTeam{Uin: 1, Pets: []pvpPet{*cake}},
+		map[int32]int32{1: 500}, 1, tgt)
+	skills := payload["pet"].(map[string]any)["skills"].([]map[string]any)
+	if s := skills[0]; s["starStacks"] != int32(6) || s["starCake"] != int32(6) || s["starNeed"] == nil {
+		t.Fatalf("cake payload = %+v", s)
+	}
+}
+
 func TestPvpStarDetonation(t *testing.T) {
 	p := &Pipeline{db: mustDB(t)}
 
