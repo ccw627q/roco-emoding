@@ -11,6 +11,17 @@
 
 $ErrorActionPreference = "Stop"
 
+# 无论从哪个目录调用,都以脚本所在仓库根为工作目录;否则 gen_* 的相对输出
+# (internal/gamedata/data)会落到启动目录,原地新建文件夹而仓库数据不更新。
+Set-Location -LiteralPath $PSScriptRoot
+
+# 运行中的 exe 会锁住输出文件,也会让根目录副本复制失败。
+$running = Get-Process -Name 恶魔叮,rocom-capture -ErrorAction SilentlyContinue
+if ($running) {
+    Write-Host "请先关闭正在运行的 恶魔叮.exe 再更新。" -ForegroundColor Red
+    exit 1
+}
+
 # ==================== 配置 ====================
 $PAKS_DIR     = "E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks"
 $AES_KEY      = "0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
@@ -253,7 +264,7 @@ Write-Host "[7/7] 编译后端 exe..." -ForegroundColor Yellow
 if (-not (Test-Path $DIST_DIR)) { New-Item -ItemType Directory -Path $DIST_DIR | Out-Null }
 # go.mod 位于 $GO_DIR,必须切到该目录才能让 go 找到模块
 Push-Location $GO_DIR
-$code = Run-Cmd { & go build -ldflags "-H=windowsgui -s -w" -o "$DIST_DIR\rocom-capture.exe" ./cmd/rocom-capture }
+$code = Run-Cmd { & go build -ldflags "-H=windowsgui -s -w" -o "$DIST_DIR\恶魔叮.exe" ./cmd/rocom-capture }
 Pop-Location
 if ($code -ne 0) {
     Write-Host "  [ERROR] 后端编译失败" -ForegroundColor Red
@@ -270,12 +281,16 @@ if (-not $goWinres) {
 }
 if ($goWinres) {
     $winresJson = Join-Path $GO_DIR "winres\winres.json"
-    $code = Run-Cmd { & $goWinres patch --in $winresJson --no-backup "$DIST_DIR\rocom-capture.exe" }
+    $code = Run-Cmd { & $goWinres patch --in $winresJson --no-backup "$DIST_DIR\恶魔叮.exe" }
     if ($code -ne 0) { Write-Host "  [WARN] 图标注入失败: $($script:cmdOutput)" -ForegroundColor Yellow }
     else { Write-Host "  图标/版本资源注入完成" -ForegroundColor Green }
 } else {
     Write-Host "  [WARN] 未找到 go-winres,无法注入图标(可忽略,仅图标/版本信息缺失)" -ForegroundColor Yellow
 }
+# 同步根目录副本,方便指向根目录的快捷方式
+$rootExe = Join-Path $GO_DIR "恶魔叮.exe"
+Copy-Item -LiteralPath (Join-Path $DIST_DIR "恶魔叮.exe") -Destination $rootExe -Force
+Write-Host "  根目录副本已更新: $rootExe" -ForegroundColor Green
 Write-Host "  后端编译完成" -ForegroundColor Green
 
 # 完成
@@ -284,10 +299,10 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "  游戏数据更新完成!" -ForegroundColor Green
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "exe 位置: $DIST_DIR\rocom-capture.exe" -ForegroundColor Gray
+Write-Host "exe 位置: $DIST_DIR\恶魔叮.exe" -ForegroundColor Gray
 Write-Host ""
 Write-Host "提示: 当前已完全支持 V11+V12 PAK 格式 (FConfigurableCrypto + DecryptChunked)" -ForegroundColor Cyan
 Write-Host "  - 130 个 PAK 全部挂载成功, 997,745 个文件索引" -ForegroundColor Gray
 Write-Host ""
-Write-Host "下一步: 重启 rocom-capture.exe 即可使用最新数据" -ForegroundColor White
+Write-Host "下一步: 重启 恶魔叮.exe 即可使用最新数据" -ForegroundColor White
 Write-Host ""

@@ -108,6 +108,17 @@ func main() {
 // serveWeb 启动 Web 服务(-tls 时用自签证书起 HTTPS,证书不存在则生成,见 tls.go)。
 // 返回 *http.Server 以便调用方可通过 Shutdown 停止服务。
 // 端口监听在调用时同步完成:失败(如端口被占用)直接返回 error,不会杀进程。
+// webURLAddr 把监听地址转成浏览器可用的地址:全接口(0.0.0.0/:)显示为 127.0.0.1。
+func webURLAddr(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr
+	}
+	if strings.HasPrefix(addr, "0.0.0.0:") {
+		return "127.0.0.1:" + strings.TrimPrefix(addr, "0.0.0.0:")
+	}
+	return addr
+}
+
 func serveWeb(addr string, h http.Handler, useTLS bool, certPath, keyPath string) (*http.Server, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -124,7 +135,7 @@ func serveWeb(addr string, h http.Handler, useTLS bool, certPath, keyPath string
 			Handler:   h,
 			TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
 		}
-		log.Printf("Web 界面: https://localhost%s (自签证书,浏览器首次访问需手动信任)", addr)
+		log.Printf("Web 界面: https://%s (自签证书,浏览器首次访问需手动信任)", webURLAddr(addr))
 		go func() {
 			if err := hs.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
 				log.Printf("HTTPS 服务异常: %v", err)
@@ -133,7 +144,7 @@ func serveWeb(addr string, h http.Handler, useTLS bool, certPath, keyPath string
 		return hs, nil
 	}
 
-	log.Printf("Web 界面: http://localhost%s", addr)
+	log.Printf("Web 界面: http://%s", webURLAddr(addr))
 	hs := &http.Server{Handler: h}
 	go func() {
 		if err := hs.Serve(ln); err != nil && err != http.ErrServerClosed {

@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 REM ========================================
 REM  rocom-capture Windows 构建脚本
 REM ========================================
@@ -40,11 +41,11 @@ if not exist "internal\server\web\index.html" (
 )
 
 REM 步骤 2: 构建 Go 二进制
-echo [2/3] 构建 rocom-capture.exe...
+echo [2/3] 构建 恶魔叮.exe...
 set CGO_ENABLED=0
 set GOOS=windows
 set GOARCH=amd64
-go build -trimpath -ldflags "-s -w -H windowsgui" -o rocom-capture.exe ./cmd/rocom-capture
+go build -trimpath -ldflags "-s -w -H windowsgui" -o 恶魔叮.exe ./cmd/rocom-capture
 if errorlevel 1 (
     echo Go 构建失败
     exit /b 1
@@ -52,7 +53,7 @@ if errorlevel 1 (
 
 REM 步骤 3: 嵌入图标和版本资源
 echo [3/3] 嵌入图标资源...
-go-winres patch --in winres\winres.json --no-backup rocom-capture.exe
+go-winres patch --in winres\winres.json --no-backup 恶魔叮.exe
 if errorlevel 1 (
     echo 图标嵌入失败
     exit /b 1
@@ -63,17 +64,17 @@ echo ========================================
 echo   Build complete!
 echo ========================================
 echo.
-echo 产物: rocom-capture.exe
+echo 产物: 恶魔叮.exe
 echo.
 echo 前置要求: 安装 Npcap (https://nmap.org/npcap/)
 echo.
 echo 实时抓包:
-echo   rocom-capture.exe -iface "以太网" -port 8195 -addr :4939
+echo   恶魔叮.exe -iface "以太网" -port 8195 -addr :4939
 echo.
 echo 列出可用网卡:
 echo   安装 Npcap 后可用 "getmac /v" 或 "ipconfig" 查看
 echo.
 echo 离线回放:
-echo   rocom-capture.exe -pcap capture.pcap -addr :4939
+echo   恶魔叮.exe -pcap capture.pcap -addr :4939
 echo.
 endlocal

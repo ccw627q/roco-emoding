@@ -66,7 +66,7 @@ export default function App() {
       <IconsContext.Provider value={icons}>
       <div className="app">
         <header className="topbar">
-          <div className="brand">洛克助手</div>
+          <div className="brand">恶魔叮</div>
           <nav className="topnav">{navLinks('navlink')}</nav>
           {accounts.length > 0 && (
             <select

@@ -13,7 +13,7 @@
           "name": "rocom-capture",
           "version": "1.0.0.0"
         },
-        "description": "rocom-capture - 洛克王国手游抓包工具",
+        "description": "恶魔叮 - 洛克王国抓包工具",
         "minimum-os": "win7",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -42,14 +42,14 @@
           "0409": {
             "Comments": "",
             "CompanyName": "",
-            "FileDescription": "rocom-capture",
+            "FileDescription": "恶魔叮",
             "FileVersion": "1.0.0.0",
-            "InternalName": "rocom-capture",
+            "InternalName": "demon-ding",
             "LegalCopyright": "",
             "LegalTrademarks": "",
-            "OriginalFilename": "rocom-capture.exe",
+            "OriginalFilename": "恶魔叮.exe",
             "PrivateBuild": "",
-            "ProductName": "rocom-capture",
+            "ProductName": "恶魔叮",
             "ProductVersion": "1.0.0.0",
             "SpecialBuild": ""
           }

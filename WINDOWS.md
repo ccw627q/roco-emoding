@@ -32,7 +32,7 @@ Windows 抓包依赖 Npcap 驱动：
 
 4. 启动抓包：
    ```cmd
-   rocom-capture.exe -iface "以太网" -port 8195 -addr :4939
+   恶魔叮.exe -iface "以太网" -port 8195 -addr :4939
    ```
 
    `-iface` 参数支持：
@@ -46,7 +46,7 @@ Windows 抓包依赖 Npcap 驱动：
 如果你有抓包文件（.pcap），可以直接回放：
 
 ```cmd
-rocom-capture.exe -pcap capture.pcap -addr :4939
+恶魔叮.exe -pcap capture.pcap -addr :4939
 ```
 
 ---
@@ -70,7 +70,7 @@ cd ..
 
 REM 构建 Go 二进制
 set CGO_ENABLED=0
-go build -trimpath -ldflags "-s -w -H windowsgui" -o rocom-capture.exe ./cmd/rocom-capture
+go build -trimpath -ldflags "-s -w -H windowsgui" -o 恶魔叮.exe ./cmd/rocom-capture
 ```
 
 ---
@@ -139,7 +139,7 @@ A: 默认在程序同目录下的 `rocom.db`，可以用 SQLite 工具打开查�
 
 ```
 rocom-capture-master/
-├── rocom-capture.exe          # Windows 可执行文件（编译后生成）
+├── 恶魔叮.exe          # Windows 可执行文件（编译后生成）
 ├── build-windows.bat          # Windows 一键构建脚本
 ├── internal/capture/
 │   ├── capture.go             # 抓包引擎核心（平台无关）

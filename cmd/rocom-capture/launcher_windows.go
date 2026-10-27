@@ -16,10 +16,10 @@ import (
 )
 
 var (
-	shell32               = syscall.NewLazyDLL("shell32.dll")
-	procShellExecuteW     = shell32.NewProc("ShellExecuteW")
-	kernel32              = syscall.NewLazyDLL("kernel32.dll")
-	procSetConsoleTitleW  = kernel32.NewProc("SetConsoleTitleW")
+	shell32              = syscall.NewLazyDLL("shell32.dll")
+	procShellExecuteW    = shell32.NewProc("ShellExecuteW")
+	kernel32             = syscall.NewLazyDLL("kernel32.dll")
+	procSetConsoleTitleW = kernel32.NewProc("SetConsoleTitleW")
 )
 
 // autoStart Windows 双击启动模式:
@@ -27,12 +27,12 @@ var (
 // 2. 显示网卡选择菜单
 // 返回 (网卡描述, 网卡名, error)
 func autoStart() (string, string, error) {
-	setConsoleTitle("rocom-capture")
+	setConsoleTitle("恶魔叮")
 
 	// 检查管理员权限
 	if !isAdmin() {
 		fmt.Println("========================================")
-		fmt.Println("  rocom-capture")
+		fmt.Println("  恶魔叮")
 		fmt.Println("========================================")
 		fmt.Println()
 		fmt.Println("请求管理员权限...")
@@ -95,7 +95,7 @@ func autoStart() (string, string, error) {
 	for {
 		// 显示菜单
 		fmt.Println("========================================")
-		fmt.Println("  rocom-capture")
+		fmt.Println("  恶魔叮")
 		fmt.Println("========================================")
 		fmt.Println()
 		fmt.Println("请选择网卡:")

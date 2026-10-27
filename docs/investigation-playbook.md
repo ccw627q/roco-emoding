@@ -60,11 +60,11 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
 `update_game.ps1` 的顺序：
 
 1. 解包 → `bin2json.py` → `gen_gamedata.py` / `gen_images.py` / `gen_icons.py` / `gen_bigmap.py`（以仓库根为 CWD）。
-2. 构建 web → 编译 `dist-windows\rocom-capture.exe` → `go-winres patch`。
+2. 构建 web → 编译 `dist-windows\恶魔叮.exe` → `go-winres patch`。
 
 容易踩的点：
 
-- 脚本只更新 **`dist-windows\rocom-capture.exe`**，不会覆盖根目录 `E:\rocom-capture\rocom-capture.exe`；如果快捷方式指向根 exe，看起来就是“数据/图标没更新”。需要手动复制或使用部署流程。
+- 脚本只更新 **`dist-windows\恶魔叮.exe`**，不会覆盖根目录 `E:\rocom-capture\恶魔叮.exe`；如果快捷方式指向根 exe，看起来就是“数据/图标没更新”。需要手动复制或使用部署流程。
 - 生成脚本必须在仓库根运行；CWD 不对会把新图片写到 `E:\internal\...`，exe 仍 embed 旧图，表现为前端 404 破图。
 - 图片生成必须在 `go build` 之前；只重启 web 不够，Go embed 是编译期。
 - 更新后重启 exe；浏览器 `Ctrl+F5`，避免旧 JS/CSS 或 404 图片缓存。

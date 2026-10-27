@@ -129,6 +129,9 @@ const (
 	MB_OK              = 0x00000000
 	MB_ICONERROR       = 0x00000010
 	MB_ICONINFORMATION = 0x00000040
+	MB_YESNO           = 0x00000004
+	MB_ICONQUESTION    = 0x00000020
+	IDYES              = 6
 
 	// Colors
 	COLOR_BTNFACE = 15
@@ -160,7 +163,7 @@ const (
 
 	idcLogBtn = iota + 300
 	idcResetBtn
-	idcUpdateBtn
+	idcReconnectBtn
 )
 
 // ── Structs ──────────────────────────────────────────────────────────────────
@@ -204,15 +207,16 @@ var (
 )
 
 type guiState struct {
-	hwnd       uintptr
-	ifaceCombo uintptr
-	statusVal  uintptr
-	keyVal     uintptr
-	addrEdit   uintptr
-	portEdit   uintptr
-	tlsCheck   uintptr
-	applyBtn   uintptr
-	webBtn     uintptr
+	hwnd         uintptr
+	ifaceCombo   uintptr
+	statusVal    uintptr
+	keyVal       uintptr
+	addrEdit     uintptr
+	portEdit     uintptr
+	tlsCheck     uintptr
+	applyBtn     uintptr
+	webBtn       uintptr
+	reconnectBtn uintptr
 
 	port     int
 	dbPath   string
@@ -285,11 +289,12 @@ func isChecked(hwnd uintptr) bool {
 	return sendMsg(hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED
 }
 
-func messageBox(hwnd uintptr, text, title string, flags uint32) {
-	pMessageBoxW.Call(hwnd,
+func messageBox(hwnd uintptr, text, title string, flags uint32) int {
+	r, _, _ := pMessageBoxW.Call(hwnd,
 		uintptr(unsafe.Pointer(utf16(text))),
 		uintptr(unsafe.Pointer(utf16(title))),
 		uintptr(flags))
+	return int(r)
 }
 
 func centerWindow(hwnd uintptr, w, h int32) {
@@ -405,7 +410,7 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 	hwnd, _, _ := pCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(utf16("rocom-capture - 洛克王国抓包工具"))),
+		uintptr(unsafe.Pointer(utf16("恶魔叮 - 洛克王国抓包工具"))),
 		uintptr(WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX),
 		uintptr(0), uintptr(0), uintptr(ww), uintptr(wh),
 		0, 0, guiInst, 0,
@@ -498,7 +503,7 @@ func createControls(hwnd uintptr) {
 	sendMsg(gs.addrEdit, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(utf16("localhost"))))
 	sendMsg(gs.addrEdit, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(utf16("127.0.0.1"))))
 	sendMsg(gs.addrEdit, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(utf16("0.0.0.0"))))
-	sendMsg(gs.addrEdit, CB_SETCURSEL, 0, 0) // 默认 localhost
+	sendMsg(gs.addrEdit, CB_SETCURSEL, 1, 0) // 默认 127.0.0.1(明确 IPv4 回环,不走解析)
 
 	l5 := createCtl(hwnd, "STATIC", "端口:", SS_LEFT, 0, 235, 155, 35, 18, idcPortLabel)
 	setFont(l5)
@@ -523,8 +528,10 @@ func createControls(hwnd uintptr) {
 	b2 := createCtl(hwnd, "BUTTON", "恢复默认设置", BS_PUSHBUTTON|WS_TABSTOP, 0, 145, 295, 140, 28, idcResetBtn)
 	setFont(b2)
 
-	b3 := createCtl(hwnd, "BUTTON", "检查更新", BS_PUSHBUTTON|WS_TABSTOP, 0, 300, 295, 95, 28, idcUpdateBtn)
+	b3 := createCtl(hwnd, "BUTTON", "断网重连", BS_PUSHBUTTON|WS_TABSTOP, 0, 300, 295, 95, 28, idcReconnectBtn)
 	setFont(b3)
+	gs.reconnectBtn = b3
+	enableCtl(gs.reconnectBtn, false)
 
 	// Populate combo box
 	populateNetCards()
@@ -605,8 +612,8 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 				onViewLog()
 			case idcResetBtn:
 				onReset()
-			case idcUpdateBtn:
-				messageBox(hwnd, "当前已是最新版本", "检查更新", MB_OK|MB_ICONINFORMATION)
+			case idcReconnectBtn:
+				onReconnectGame()
 			}
 		}
 	case WM_CLOSE:
@@ -626,6 +633,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			enableCtl(gs.addrEdit, true)
 			enableCtl(gs.portEdit, true)
 			enableCtl(gs.tlsCheck, true)
+			enableCtl(gs.reconnectBtn, false)
 			setText(gs.keyVal, "未解析")
 			gs.running = false
 			messageBox(hwnd, s, "抓包错误", MB_OK|MB_ICONERROR)
@@ -636,6 +644,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		setText(gs.applyBtn, "停止")
 		enableCtl(gs.applyBtn, true)
 		enableCtl(gs.webBtn, true)
+		enableCtl(gs.reconnectBtn, true)
 		gs.running = true
 		return 0
 	case WM_APP_STOPPED:
@@ -647,6 +656,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		enableCtl(gs.addrEdit, true)
 		enableCtl(gs.portEdit, true)
 		enableCtl(gs.tlsCheck, true)
+		enableCtl(gs.reconnectBtn, false)
 		setText(gs.keyVal, "未解析")
 		gs.running = false
 		return 0
@@ -686,7 +696,7 @@ func onApply() {
 
 	addr := getText(gs.addrEdit)
 	if addr == "" {
-		addr = "localhost"
+		addr = "127.0.0.1"
 	}
 	webPort := getText(gs.portEdit)
 	if webPort == "" {
@@ -791,7 +801,7 @@ func onOpenWeb() {
 		scheme = "https"
 	}
 	if addr == "0.0.0.0" || addr == "" {
-		addr = "localhost"
+		addr = "127.0.0.1"
 	}
 	url := fmt.Sprintf("%s://%s:%s", scheme, addr, port)
 	openBrowser(url)
@@ -815,8 +825,36 @@ func onViewLog() {
 	exec.Command("notepad.exe", gs.logPath).Start()
 }
 
+// onReconnectGame 删除到游戏服务器的 8195 连接，让客户端重连并重新下发 AES key。
+func onReconnectGame() {
+	if !gs.running {
+		messageBox(gs.hwnd, "请先启动抓包，再断网重连；新连接握手时才能解析 AES key。", "断网重连", MB_OK|MB_ICONINFORMATION)
+		return
+	}
+	if !isElevated() {
+		messageBox(gs.hwnd, "断网重连需要管理员权限。\n请关闭本程序，右键选择「以管理员身份运行」后再试。", "断网重连", MB_OK|MB_ICONINFORMATION)
+		return
+	}
+	if messageBox(gs.hwnd,
+		"将立即断开到游戏服务器的 8195 TCP 连接，触发游戏自动重连。\n对局中操作可能掉线或判负，确定继续吗？",
+		"断网重连", MB_YESNO|MB_ICONQUESTION) != IDYES {
+		return
+	}
+	n, err := resetGameConnections()
+	if err != nil {
+		messageBox(gs.hwnd, "断网失败: "+err.Error()+"\n请右键以管理员身份运行本工具。", "断网重连", MB_OK|MB_ICONERROR)
+		return
+	}
+	if n == 0 {
+		messageBox(gs.hwnd, "未发现到游戏服务器的 8195 连接。\n请确认游戏已登录并处于频道/大厅。", "断网重连", MB_OK|MB_ICONINFORMATION)
+		return
+	}
+	setText(gs.keyVal, "等待重连...")
+	messageBox(gs.hwnd, fmt.Sprintf("已断开 %d 条游戏连接，等待游戏自动重连。\n重连成功后 AES key 会自动解析。", n), "断网重连", MB_OK|MB_ICONINFORMATION)
+}
+
 func onReset() {
-	sendMsg(gs.addrEdit, CB_SETCURSEL, 0, 0) // 恢复默认 localhost
+	sendMsg(gs.addrEdit, CB_SETCURSEL, 1, 0) // 恢复默认 127.0.0.1
 	setText(gs.portEdit, "4939")
 	sendMsg(gs.tlsCheck, 0x00F1, 0, 0) // BM_SETCHECK, BST_UNCHECKED
 	if !gs.running && gs.devs != nil {
