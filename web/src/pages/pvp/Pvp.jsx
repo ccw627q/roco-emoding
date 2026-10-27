@@ -106,6 +106,11 @@ function SkillTip({ tip }) {
           侵蚀：目标中毒/印记 +{tip.hitsExtra} 段连击（已计入段数与总伤害）
         </div>
       )}
+      {tip.starHits > 0 && (
+        <div className="pvp-skill-tip-desc pvp-skill-tip-star">
+          星陨印记：敌方 {tip.starHits} 层，本次连击 +{tip.starHits}（已计入段数与总伤害）
+        </div>
+      )}
       {tip.dmg > 0 && (
         <div className="pvp-skill-tip-desc">
           {tip.star > 0
@@ -376,7 +381,13 @@ function speedText(pet) {
   return pet?.spdRange || '—'
 }
 function speedTitle(pet) {
-  return pet?.spdRange && !(pet?.spd > 0) ? '实际速度未下发,显示可能范围' : undefined
+  if (pet?.spdRange && !(pet?.spd > 0)) return '实际速度未下发,显示可能范围'
+  if (pet?.spdBase > 0) {
+    return pet.spdBase === pet.spd
+      ? `服务器速度 ${pet.spdBase}`
+      : `服务器速度 ${pet.spdBase}，速度 buff 后 ${pet.spd}`
+  }
+  return undefined
 }
 
 // PetCard 当前出战精灵:头部(名字/类型/等级/能量)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
@@ -595,7 +606,7 @@ export default function Pvp() {
     const below = r.top < 180
     const x = Math.min(Math.max(r.left + r.width / 2, 125), window.innerWidth - 125)
     setTip({
-      name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, hitsExtra: s.hitsExtra, kill: s.kill,
+      name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, hitsExtra: s.hitsExtra, starHits: s.starHits, kill: s.kill,
       copiedFrom: s.copiedFrom, copiedName: s.copiedName,
       srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, trTrait: s.trTrait, trSkill: s.trSkill, gp: s.gp, gpN: s.gpN,
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,

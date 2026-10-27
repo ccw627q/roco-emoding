@@ -112,6 +112,9 @@ def main():
                     rec["h"] = h
                     break
         desc = re.sub(r"<[^>]+>", "", e.get("desc") or "")
+        # 多维击打(7190260):敌方每有 1 层星陨印记,本次技能连击数 +1(幻系不引爆,只加段)。
+        if "每有1层星陨印记" in desc and "连击数+1" in desc:
+            rec["xh"] = True
         # 机械系「技能位」机制(BUFFBASE order117):技能位于指定号位时附加一组标记;
         # 标记 order108 的效果类型 param[0]:1=威力 2=能耗 3=连击 4=先手,param[3]=数值。
         # 齿轮扭矩等 order106:每回合技能位变化时永久叠加标记(威力 +15/次)。
@@ -657,6 +660,16 @@ def main():
                         eff["bp"] = eff.get("bp", 0) + v
                         if elem:
                             eff["be"] = elem
+            elif order == 64:
+                # 指定技能固定加威力(超级糖果 20640890:+60;mode7/type1/value=param[4])。
+                # 其他 mode(能耗/连击/百分比/条件 buff)暂不建模,避免误加威力。
+                mode, kind, v = val(0), val(2), val(4)
+                skills = ps[1] if len(ps) > 1 else []
+                if mode == 7 and kind == 1 and isinstance(v, int) and v:
+                    spw = eff.setdefault("spw", {})
+                    for sid in skills:
+                        if isinstance(sid, int) and sid > 0:
+                            spw[str(sid)] = spw.get(str(sid), 0) + v
         nm = (e.get("name") or "").strip()
         if not nm and bid in feature_effect_meta:
             nm = feature_effect_meta[bid][0]

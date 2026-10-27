@@ -7,6 +7,87 @@ import (
 
 // 星陨印记:非幻系攻击引爆全部层数,额外结算一次幻系伤害(n²+24n-24),
 // 并计入总伤害与斩杀;幻系技能不引爆。
+// 多维击打:幻系不引爆星陨印记,但敌方每层印记使本次连击 +1(实测 16 层 → 17 段)。
+func TestPvpMultiStarHits(t *testing.T) {
+	p := &Pipeline{db: mustDB(t)}
+	attacker := &pvpPet{PetID: 1, Base: 3005, Lv: 60, Patk: 300, Matk: 300, Spd: 100}
+	target := &pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500,
+		Buffs: []pvpBuff{{ID: 20940010, Stack: 16}}}
+	tgt := p.pvpDmgTarget(target, 500)
+	c, ok := p.pvpCalcDamage(&pvpState{}, attacker, 7190260, tgt, 0)
+	if !ok {
+		t.Fatal("calc failed")
+	}
+	if c.starHits != 16 || c.hits != 17 {
+		t.Fatalf("star hits = %d total hits = %d, want 16/17", c.starHits, c.hits)
+	}
+	if c.star != 0 {
+		t.Fatalf("幻系不应引爆星陨: star=%v", c.star)
+	}
+	total, hits, _ := p.pvpEstDamage(&pvpState{}, attacker, 7190260, tgt)
+	if hits != 17 || total != int32(math.Floor(c.per*17)) {
+		t.Fatalf("total=%d hits=%d per=%v", total, hits, c.per)
+	}
+
+	// 没有印记时仍是 1 段。
+	noMark := p.pvpDmgTarget(&pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500}, 500)
+	c0, _ := p.pvpCalcDamage(&pvpState{}, attacker, 7190260, noMark, 0)
+	if c0.starHits != 0 || c0.hits != 1 {
+		t.Fatalf("no-mark hits = %d/%d", c0.starHits, c0.hits)
+	}
+
+	// payload 带 starHits,总段数同步。
+	attacker.Skills = []int32{7190260}
+	payload := p.pvpTeamPayload(&pvpState{}, pvpTeam{Uin: 1, Pets: []pvpPet{*attacker}},
+		map[int32]int32{1: 500}, 1, tgt)
+	skills := payload["pet"].(map[string]any)["skills"].([]map[string]any)
+	if s := skills[0]; s["starHits"] != int32(16) || s["hits"] != int32(17) {
+		t.Fatalf("star hits payload = %+v", s)
+	}
+}
+
+// 超级糖果:隐藏 buff 20640890 给 7160140 固定 +60 威力(实测满血 252 伤害对得上)。
+func TestPvpSuperCandyOrder64Power(t *testing.T) {
+	p := &Pipeline{db: mustDB(t)}
+	attacker := &pvpPet{PetID: 1, Base: 3005, Lv: 60, Patk: 300, Matk: 300, Spd: 100}
+	tgt := p.pvpDmgTarget(&pvpPet{Base: 3003, Pdef: 120, Mdef: 100, Spd: 100, Hp: 500}, 500)
+	base, ok := p.pvpCalcDamage(&pvpState{}, attacker, 7160140, tgt, 0)
+	if !ok {
+		t.Fatal("calc failed")
+	}
+	if base.disp != 50 { // 100 威力 × 萌→火 0.5
+		t.Fatalf("base disp = %v, want 50", base.disp)
+	}
+	buffed := *attacker
+	buffed.Buffs = []pvpBuff{{ID: 20640890, Stack: 1}}
+	c, _ := p.pvpCalcDamage(&pvpState{}, &buffed, 7160140, tgt, 0)
+	if c.disp != 80 { // (100+60) × 0.5
+		t.Fatalf("candy disp = %v, want 80", c.disp)
+	}
+	if c.per <= base.per {
+		t.Fatalf("candy damage not raised: %v -> %v", base.per, c.per)
+	}
+}
+
+// 预警:拿到精确速度后,预警 buff 出现就 +50;速度未知(Spd=0)时不凭空加。
+func TestPvpWarningTraitUsesServerSpeed(t *testing.T) {
+	p := &Pipeline{db: mustDB(t)}
+	u := &pvpPet{Spd: 244, Buffs: []pvpBuff{{ID: 20011529, Stack: 1}}}
+	if got := p.pvpEffectiveSpeed(u); got != 294 {
+		t.Fatalf("warning speed = %d, want 294", got)
+	}
+	// 其他速度百分比仍正常生效。
+	u.Buffs = append(u.Buffs, pvpBuff{ID: 20010430, Stack: 1})
+	if got := p.pvpEffectiveSpeed(u); got != 353 { // (244+50) × 1.2
+		t.Fatalf("warning + speed buff = %d, want 353", got)
+	}
+	// 没有精确速度时返回 0,前端显示范围,不硬加 +50。
+	unknown := &pvpPet{Spd: 0, SpdMin: 183, SpdMax: 267, Buffs: []pvpBuff{{ID: 20011529, Stack: 1}}}
+	if got := p.pvpEffectiveSpeed(unknown); got != 0 {
+		t.Fatalf("unknown speed = %d, want 0", got)
+	}
+}
+
 func TestPvpCakeTraitAddsStarByFreeze(t *testing.T) {
 	p := &Pipeline{db: mustDB(t)}
 	freeze := []pvpBuff{{ID: 20580010, Stack: 6}}

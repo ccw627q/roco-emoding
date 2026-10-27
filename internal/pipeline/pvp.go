@@ -2454,6 +2454,8 @@ func (p *Pipeline) pvpIsMixedBlood(u *pvpPet) bool {
 
 // pvpEffectiveSpeed 把面板速度与 buff 折算为实际速度:先加固定点数(sf),再乘百分比(su)。
 // 服务器 battle_attr 下发的是面板速度,速度提升/减速 buff 是分开下发的,先手和闪击要看实际速度。
+// 预警(20011529/28910341)的 +50 只在 buff 出现时叠加;精确速度未知(Spd=0)时返回 0,
+// 由前端显示服务器速度范围,不凭范围硬加。
 func (p *Pipeline) pvpEffectiveSpeed(u *pvpPet) int32 {
 	if u == nil || u.Spd <= 0 {
 		return 0
@@ -3099,6 +3101,7 @@ type pvpDamageParts struct {
 	per        float64
 	hits       int32
 	hitsExtra  int32   // 侵蚀等按目标中毒效果层数追加的连击段数
+	starHits   int32   // 多维击打等按目标星陨印记层数追加的连击段数
 	star       float64 // 星陨引爆的额外伤害(单次,已含减伤)
 	starPower  int32
 	starStacks int32 // 实际引爆层数(含月牙雪糕按冻结层数补的印记)
@@ -3393,6 +3396,20 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if tgt.iceDrill > 0 && (pvpHasBuffID(u.Buffs, 20630190) || pvpHasBuffID(u.Buffs, 28910052)) {
 		powPct += tgt.iceDrill * 1000
 	}
+	// 指定技能固定加威力(BUFFBASE order64,如超级糖果隐藏 +60;服务器下发该 buff 才生效)。
+	for _, b := range buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok {
+			continue
+		}
+		if v := e.SkillPowAdd[id]; v != 0 {
+			n := b.Stack
+			if n < 1 {
+				n = 1
+			}
+			power += v * n // 层数型(毒液渗透每层中毒 +20)按层累加
+		}
+	}
 	eff := (float64(power+as.powAdd+elemAdd+weatherPower) + powerExtra) * (1 + float64(powPct+weatherPct)/10000)
 	if eff < 0 {
 		eff = 0
@@ -3502,13 +3519,19 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if hits > 20 { // 异常叠层兜底
 		hits = 20
 	}
+	// 多维击打:敌方每有 1 层星陨印记,本次连击 +1。技能本身是幻系,不引爆印记(星陨伤害仍为 0)。
+	starHits := int32(0)
+	if sb.StarHits && tgt.star > 0 {
+		starHits = tgt.star
+		hits += starHits
+	}
 	// 黑加尔「一意孤行」:使用选择技能后额外释放1次相同效果,伤害按完整两次结算;
 	// 触发后隔 1 回合才能再次触发。星陨引爆等命中后附加只算一次,不随第二次释放重复。
 	if sb.ForkSkill && p.pvpChoiceRepeat(st, u) {
 		per *= 2
 	}
 	return pvpDamageParts{
-		disp: disp, per: per, hits: hits, hitsExtra: hitsExtra,
+		disp: disp, per: per, hits: hits, hitsExtra: hitsExtra, starHits: starHits,
 		star: starDmg, starPower: starPower, starStacks: starStacks, starCake: starCake,
 		starAllowed: starAllowed, starAtk: atk, starDef: def,
 		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage, starBoost: starBoost,
@@ -3701,6 +3724,9 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 				s["hits"] = hits
 				if c.hitsExtra > 0 {
 					s["hitsExtra"] = c.hitsExtra
+				}
+				if c.starHits > 0 {
+					s["starHits"] = c.starHits // 多维击打:按目标星陨层数追加的连击段数
 				}
 				s["kill"] = kill
 				if c.star > 0 {

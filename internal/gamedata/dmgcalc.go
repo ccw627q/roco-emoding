@@ -18,13 +18,15 @@ import (
 
 // SkillBattle 是技能的伤害相关参数。
 type SkillBattle struct {
-	Power   int32 `json:"p"`            // 基础威力(dam_para[0])
-	DamType int32 `json:"d"`            // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
-	Elem    int32 `json:"t"`            // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
-	Hits    int32 `json:"h,omitempty"`  // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
-	GMode   int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N 7=每用过其他系技能+N 8=每应对成功+N 9=上回合未用攻击技能+N(绵里藏针)
-	GAdd    int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
-	GElem   int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
+	Power   int32 `json:"p"`           // 基础威力(dam_para[0])
+	DamType int32 `json:"d"`           // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
+	Elem    int32 `json:"t"`           // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	Hits    int32 `json:"h,omitempty"` // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
+	// 敌方每有1层星陨印记连击+1(多维击打 7190260;幻系不引爆印记,只加段数)。
+	StarHits bool  `json:"xh,omitempty"`
+	GMode    int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N 7=每用过其他系技能+N 8=每应对成功+N 9=上回合未用攻击技能+N(绵里藏针)
+	GAdd     int32 `json:"ga,omitempty"` // 每次触发的威力增长值(从 desc「威力永久+N」解析)
+	GElem    int32 `json:"ge,omitempty"` // 触发系别 id(模式 4/6:其他该系技能使用次数)
 	// 能量威力表(魔能爆):索引=当前能量 0..10,值=威力;有表时不再用 Power。
 	EnergyPower []int32 `json:"ep,omitempty"`
 	// 先手条件(skill_priority 5=常规,>5 先制,<5 后制;同优先级比双方当前速度):
@@ -146,6 +148,8 @@ type BuffEffect struct {
 	SpdAdd int32  `json:"sf,omitempty"`  // 速度固定点数(减速印记 -10/层等;仅速度判定/徽章用)
 	PowPct int32  `json:"pp,omitempty"`  // 本次技能威力%(有效威力层)
 	PowAdd int32  `json:"pf,omitempty"`  // 固定加威力(有效威力层)
+	// 指定技能固定加威力(BUFFBASE order64 mode7/type1,如超级糖果的隐藏 +60):技能id→固定威力。
+	SkillPowAdd map[int32]int32 `json:"spw,omitempty"`
 	// 限定系别的技能威力修正(如放晴「光系技能威力+10%/层」):元素id→万分比/固定值
 	ElemPowPct map[int32]int32 `json:"ep,omitempty"`
 	ElemPowAdd map[int32]int32 `json:"ea,omitempty"`
