@@ -11,7 +11,7 @@ node scripts\pvpwatch\watch_pvp_sse.mjs
 Get-Content tools\tmp\pvp_sse_watch.log -Wait -Tail 5
 ```
 
-它订阅 `http://127.0.0.1:4939/api/stream?all=1`，只落盘 `type:"pvp"` 的完整状态（bid/round/双方出战宠/血量/速度/buff/技能预估），也能直接看 PVP 页面。SSE 没有历史回放，必须在对局前启动。完整说明见 `docs/pvp-capture.md`。
+它订阅 `http://127.0.0.1:4939/api/stream?all=1`，只落盘 `type:"pvp"` 的完整状态（bid/round/双方出战宠/血量/速度/buff/技能预估），也能直接看 PVP 页面。SSE 没有历史回放，必须在对局前启动。完整命令（实时、原始 pcap、缓存 key、大世界回放）见 `docs/pvp-capture.md`。
 
 ## 1. 先决定是否有可用的原始包
 

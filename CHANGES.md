@@ -4,7 +4,7 @@
 
 - 新增 `scripts/pvpwatch/watch_pvp_sse.mjs`：对局中订阅 `/api/stream?all=1`，把 `type:"pvp"` 的完整状态按 JSONL 落盘，控制台打印每回合双方血量摘要；需在开局前启动。
 - 新增 `cmd/pvpdecode`：用 App 缓存的会话密钥离线解码 pcap，按 opcode 输出 0x1316/0x131a/0x1324 等完整 prototext；支持 `-db` 快照和 `-op` 过滤。
-- 新增 `docs/pvp-capture.md`：实时 SSE、原始 pcap、缓存 key、日志对时、iPad 代理抓包的命令和注意事项；`docs/investigation-playbook.md` 同步更新工具路径与更新脚本行为。
+- 新增 `docs/pvp-capture.md`：实时 SSE、原始 pcap、缓存 key、日志对时、iPad 代理抓包的命令和注意事项；§2.4 记录用 pcap 回放大世界（同 8195、DB 副本、opcode 与地图页）。`docs/investigation-playbook.md` 同步更新工具路径与更新脚本行为。
 
 ## 2026-10-28 默认 127.0.0.1 与软件更名
 

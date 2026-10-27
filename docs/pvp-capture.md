@@ -74,6 +74,42 @@ tools\bin\pvpdecode.exe -pcap tools\tmp\pvp_live.pcap -db tools\tmp\rocom_snapsh
 - key 在 App 的 `sessions` 表里按连接缓存，24h 内有效；如果缓存过期，需要游戏重连/重登产生新的 `0x1002 ACK`。
 - `pvpdecode` 不做账号归属，只按 opcode 解码，适合离线看树；需要逐击和状态回放时用 `docs/investigation-playbook.md` 里的快照流程。
 
+### 2.4 用 pcap 回放大世界
+
+大世界和 PVP 走同一个 GCP 连接（TCP 8195），只要抓包时人在大世界，pcap 里就有移动、进场景、AOI、野生宠、花种等消息。常用 opcode：
+
+| opcode | 内容 |
+|---|---|
+| `0x0133` | 自己移动/朝向（c2s） |
+| `0x0152` / `0x015c` | 进入场景 / 传送 |
+| `0x014a` | 周边实体快照 |
+| `0x0413` / `0x0414` | AOI 批量/区域动作 |
+| `0x0375` | 花种/首领/传说目录 |
+
+把 pcap 回放给工具看地图（用带缓存 key 和账号映射的 DB 副本，回放数据写入副本，不污染正式库）：
+
+```powershell
+copy dist-windows\rocom.db       tools\tmp\world.db
+copy dist-windows\rocom.db-wal   tools\tmp\world.db-wal
+copy dist-windows\rocom.db-shm   tools\tmp\world.db-shm
+
+.\dist-windows\恶魔叮.exe -pcap tools\tmp\world.pcap -db tools\tmp\world.db
+# 打开 http://127.0.0.1:4939/ 的地图页
+```
+
+只看原始字段：
+
+```powershell
+tools\bin\pvpdecode.exe -pcap tools\tmp\world.pcap -db tools\tmp\world.db -op 0x0133,0x0152,0x015c,0x014a,0x0413,0x0414
+```
+
+注意：
+
+- 如果 pcap 只覆盖 PVP 对局期间，大世界没有在更新，里面没有移动/AOI 数据；要在跑图、进场景、刷野生宠时抓。
+- 中途开始抓没有 `0x1002 ACK` 时，必须用 App 缓存的 key；缓存过期就解码不了；没有登录包时账号归属可能缺失。
+- pcap 提供的是位置/实体数据，底图/图标仍来自 `internal/gamedata`，不是包里直接带图片。
+- 回放模式是命令行模式，不会有 GUI 窗口，但 Web 服务会起来。
+
 ## 3. 日志对时
 
 ```powershell
