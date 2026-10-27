@@ -1,0 +1,99 @@
+# PVP 抓包/观察工具
+
+面向下一次接手：对局中可以实时看状态，需要逐击/协议字段时再抓原始 pcap。
+
+## 0. 前置
+
+- 启动 `dist-windows\恶魔叮.exe`，在 GUI 里开始抓包（默认绑定 `127.0.0.1:4939`）。
+- SSE 没有历史回放，**在目标对局开始前**启动观察器。
+- 原始 pcap 需要 Npcap；抓包/断网重连需要管理员权限。
+- Node.js 18+（只用内置 `fetch`，无 npm 依赖）。
+
+## 1. 实时 PVP 状态（推荐先看这个）
+
+```powershell
+cd E:\rocom-capture
+node scripts\pvpwatch\watch_pvp_sse.mjs
+# 另开窗口看落盘结果
+Get-Content tools\tmp\pvp_sse_watch.log -Wait -Tail 5
+```
+
+- 只接收 SSE 中 `type:"pvp"` 的事件，按 JSONL 追加，字段包括 `bid/round/me/foe`，以及当前出战宠的 `name/hp/maxHp/spd/spdBase/buffs/skills`（我方技能带公式预估 `dmg/kill`）。
+- 也可以直接开 `http://127.0.0.1:4939/` 的 PVP 页面。
+- 连接串可用环境变量覆盖：`$env:PVP_STREAM_URL = "http://127.0.0.1:4939/api/stream?all=1"`。
+
+## 2. 原始 pcap（逐击、buff 层数、协议字段）
+
+### 2.1 抓包
+
+```powershell
+go build -o tools\bin\livepcap.exe .\cmd\livepcap
+tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -secs 900
+```
+
+- `-dev` 按网卡描述/名称模糊匹配；不确定时先运行一次，程序会列出设备。
+- 目标端口默认 `8195`（GCP TCP）。
+- **必须在目标对局前开始抓**；结束时 pcap 里若有新连接的 `0x1002 ACK`，就带 AES key。
+- 如果抓晚了没有握手：仍然可以抓，后续解码用 App 缓存的会话密钥（见 2.3）。
+- 新版 GUI 的「断网重连」会删除 8195 连接，让游戏重连并产生新的 `0x1002 ACK`，适合临时补 key。
+
+### 2.2 有握手时直接解码
+
+```powershell
+go build -o tools\bin\pcapdump.exe .\cmd\pcapdump
+tools\bin\pcapdump.exe -pcap tools\tmp\pvp_live.pcap -op 0x131a -limit 100
+```
+
+常用 opcode：
+
+| opcode | 内容 |
+|---|---|
+| `0x1316` | PVP ENTER（双方队伍） |
+| `0x131a` | 回合开始（队伍/技能/buff/血量同步） |
+| `0x1324` | 行动结算（施法、伤害、换宠、buff 变化） |
+| `0x132c` | 战斗结束 |
+| `0x1336` | 游戏内 Tab 战报（历史换宠链表） |
+
+### 2.3 没有握手：用缓存 key 离线解码
+
+1. 复制 App 的密钥库（程序运行时也可以复制，WAL 一并带上）：
+
+```powershell
+copy dist-windows\rocom.db       tools\tmp\rocom_snapshot.db
+copy dist-windows\rocom.db-wal   tools\tmp\rocom_snapshot.db-wal
+copy dist-windows\rocom.db-shm   tools\tmp\rocom_snapshot.db-shm
+```
+
+2. 用仓库内的 `pvpdecode` 打印 0x1316/0x131a/0x1324 等消息的完整 prototext：
+
+```powershell
+go build -o tools\bin\pvpdecode.exe .\cmd\pvpdecode
+tools\bin\pvpdecode.exe -pcap tools\tmp\pvp_live.pcap -db tools\tmp\rocom_snapshot.db -op 0x131a,0x1324 > tools\tmp\pvp_dump.txt
+```
+
+- key 在 App 的 `sessions` 表里按连接缓存，24h 内有效；如果缓存过期，需要游戏重连/重登产生新的 `0x1002 ACK`。
+- `pvpdecode` 不做账号归属，只按 opcode 解码，适合离线看树；需要逐击和状态回放时用 `docs/investigation-playbook.md` 里的快照流程。
+
+## 3. 日志对时
+
+```powershell
+Get-Content dist-windows\meteor_capture.log -Wait -Tail 50
+```
+
+- 关键行：`PVP ENTER`、`PVP CAST caster=... skill=...`、`PVP CHANGE`、`PVP OPREPORT`。
+- 日志里的 `skill=704020000` 通常是 **技能 ID×100**，查表时除以 100。
+- SSE/`pvp_dump.txt` 与日志都按本地时间，直接按时间戳对齐；目标被打死时 `hp_change` 会被剩余血量截断，不能反推完整伤害。
+
+## 4. 远程（iPad/小火箭等）
+
+让朋友的 iPad 走代理/VPN，只把游戏的 TCP 8195 转到你的 VPS/主机，在出口侧抓 8195：
+
+- 小火箭规则：`IP-CIDR,<游戏服务器IP>/32,PROXY`；
+- VPS 侧：`tcpdump -i any -n -s0 -w game.pcap 'tcp port 8195'`；
+- key 仍然来自这次新连接的 `0x1002 ACK`；抓包要在朋友重连前开始。
+
+## 5. 参考
+
+- 字段/公式/坑：`docs/investigation-playbook.md`
+- PVP 实现：`internal/pipeline/pvp.go`
+- 工具源码：`cmd/livepcap`、`cmd/pcapdump`、`cmd/pvpdecode`

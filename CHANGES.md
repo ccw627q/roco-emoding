@@ -1,5 +1,11 @@
 # 修改记录
 
+## 2026-10-28 PVP 抓包观察与解码工具
+
+- 新增 `scripts/pvpwatch/watch_pvp_sse.mjs`：对局中订阅 `/api/stream?all=1`，把 `type:"pvp"` 的完整状态按 JSONL 落盘，控制台打印每回合双方血量摘要；需在开局前启动。
+- 新增 `cmd/pvpdecode`：用 App 缓存的会话密钥离线解码 pcap，按 opcode 输出 0x1316/0x131a/0x1324 等完整 prototext；支持 `-db` 快照和 `-op` 过滤。
+- 新增 `docs/pvp-capture.md`：实时 SSE、原始 pcap、缓存 key、日志对时、iPad 代理抓包的命令和注意事项；`docs/investigation-playbook.md` 同步更新工具路径与更新脚本行为。
+
 ## 2026-10-28 默认 127.0.0.1 与软件更名
 
 - GUI「绑定地址」默认改为 `127.0.0.1`（明确 IPv4 回环，避免 `localhost` 解析到 `::1` 而浏览器访问 `127.0.0.1` 失败）；「恢复默认设置」和空地址回退也统一到 `127.0.0.1`，日志里的 Web 地址同步显示实际监听地址。手机访问仍需手动选 `0.0.0.0`。

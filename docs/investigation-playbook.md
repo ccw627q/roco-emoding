@@ -1,6 +1,17 @@
 # PVP / 陨石字段排查手册
 
-面向下一次游戏更新后出现「新字段查不到 / 伤害对不上 / 图标缺失」时快速接手。结论按 2026-10-24 的代码和抓包整理。
+面向下一次游戏更新后出现「新字段查不到 / 伤害对不上 / 图标缺失」时快速接手。结论按 2026-10-28 的代码和抓包整理。
+
+## 0. 对局中实时查看
+
+先启动 `dist-windows\恶魔叮.exe` 并开始抓包，然后在仓库根运行：
+
+```powershell
+node scripts\pvpwatch\watch_pvp_sse.mjs
+Get-Content tools\tmp\pvp_sse_watch.log -Wait -Tail 5
+```
+
+它订阅 `http://127.0.0.1:4939/api/stream?all=1`，只落盘 `type:"pvp"` 的完整状态（bid/round/双方出战宠/血量/速度/buff/技能预估），也能直接看 PVP 页面。SSE 没有历史回放，必须在对局前启动。完整说明见 `docs/pvp-capture.md`。
 
 ## 1. 先决定是否有可用的原始包
 
@@ -8,13 +19,19 @@
 - 推荐命令（管理员权限，网卡按实际名称/描述匹配）：
 
 ```powershell
+go build -o tools\bin\livepcap.exe .\cmd\livepcap
 tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -secs 900
 ```
 
+- 抓晚了也不必重开：新版 GUI 的「断网重连」会删除到游戏服务器的 8195 TCP 连接，让游戏重连并产生新的 `0x1002 ACK`；按钮需要管理员权限。
 - 如果 pcap 没有握手，仍可用 App 缓存的会话密钥离线解密：
   1. 复制 `dist-windows\rocom.db`、`rocom.db-wal`、`rocom.db-shm` 到 `tools\tmp\rocom_snapshot.db*`。
-  2. 临时 Go test/工具中 `store.New("tools/tmp/rocom_snapshot.db", gd)`，`capture.NewEngine(8195)`，设置 `eng.Keys = store`，再 `RunOffline(pcap)`。
-  3. 消息进入 `pipeline.handle` 前，若 pcap 没有登录包，手动设 `p.connAccount[session] = "UID:<id>"`。
+  2. 直接运行仓库内的 `pvpdecode`（按 opcode 打印 prototext）：
+     ```powershell
+     go build -o tools\bin\pvpdecode.exe .\cmd\pvpdecode
+     tools\bin\pvpdecode.exe -pcap tools\tmp\pvp_live.pcap -db tools\tmp\rocom_snapshot.db -op 0x131a,0x1324 > tools\tmp\pvp_dump.txt
+     ```
+  3. 需要逐击状态回放/预估时，再用临时 Go test/工具：`store.New("tools/tmp/rocom_snapshot.db", gd)`，`capture.NewEngine(8195)`，设置 `eng.Keys = store`，再 `RunOffline(pcap)`，并在 `pipeline.handle` 前手动设 `p.connAccount[session] = "UID:<id>"`（没有登录包时）。
   4. 这套方法能把 pcapdump 完全解不开的抓包解出 1400+ 条消息。
 - `debug`/`scan` SSE 只保留每个 opcode **最近样本的前 128 字节**，不能还原完整 perform 包；不要把 scan 样本当成完整数据源。
 
@@ -64,8 +81,9 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
 
 容易踩的点：
 
-- 脚本只更新 **`dist-windows\恶魔叮.exe`**，不会覆盖根目录 `E:\rocom-capture\恶魔叮.exe`；如果快捷方式指向根 exe，看起来就是“数据/图标没更新”。需要手动复制或使用部署流程。
-- 生成脚本必须在仓库根运行；CWD 不对会把新图片写到 `E:\internal\...`，exe 仍 embed 旧图，表现为前端 404 破图。
+- 脚本会 `Set-Location $PSScriptRoot`，从任意目录调用都以仓库根为 CWD；手工单独运行 `gen_*` 时仍必须自己切到仓库根，否则图片会写到 `E:\internal\...`，exe 仍 embed 旧图，表现为前端 404 破图。
+- 脚本开头会检查 `恶魔叮.exe` 是否在运行；运行时 exe 被占用，编译会失败，先关闭。
+- 脚本编译 `dist-windows\恶魔叮.exe` 后会同步复制到根目录 `E:\rocom-capture\恶魔叮.exe`，两处都会更新；仍建议快捷方式固定指向 `dist-windows`。
 - 图片生成必须在 `go build` 之前；只重启 web 不够，Go embed 是编译期。
 - 更新后重启 exe；浏览器 `Ctrl+F5`，避免旧 JS/CSS 或 404 图片缓存。
 - 新宠图标缺失先查 `internal/gamedata/data/img/{HeadIcon,BigHeadIcon256,Pet256}` 是否已有对应 base；再查 exe 是否为新构建、是否启动的是 dist 还是根目录。
@@ -83,6 +101,8 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
 | 陨石外壳/内精灵 | `internal/pipeline/meteor.go`（`collectBattleUnits`、`meteorEnter`/`meteorRound`） |
 | 野生宠字段 | `internal/pipeline/wildpets.go`、`internal/scene/star.go` |
 | 更新脚本 | `update_game.ps1`、`scripts/gen_*.py` |
+| PVP 实时观察 | `scripts/pvpwatch/watch_pvp_sse.mjs` |
+| 原始 pcap 解码 | `cmd/pvpdecode`（缓存 key） / `cmd/pcapdump`（含握手） |
 
 ## 6. 当前未完成
 
