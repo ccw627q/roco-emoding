@@ -9,8 +9,19 @@ import { SORTS, withCatch, parseSorts, joinSorts, FILTER_KEY, DEFAULT_FILTER, sa
 import FilterPanel from './FilterPanel'
 import BoxMap from './BoxMap'
 import PetTable from './PetTable'
-import PetCards from './PetCards'
 import ContextMenu from './ContextMenu'
+
+// 4937 风格数字分页:首页/末页 + 当前页附近,中间用省略号连接。
+function pagerNumbers(page, pages) {
+  const set = new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2])
+  const nums = [...set].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
+  const out = []
+  for (const n of nums) {
+    if (out.length && n - out[out.length - 1] > 1) out.push('…')
+    out.push(n)
+  }
+  return out
+}
 
 export default function PetList() {
   const account = useContext(AccountContext)
@@ -237,21 +248,21 @@ export default function PetList() {
           {fullscreen.supported && (
             <button className={'btn' + (fullscreen.isFull ? ' primary' : '')} title={fullscreen.isFull ? '退出网页全屏' : '网页全屏'} onClick={fullscreen.toggle}>全屏</button>
           )}
-          <div className="spacer" />
-          <span className="muted">共 {data.total} 只</span>
         </div>
 
         <PetTable pets={data.pets} selected={selected} sorts={sorts} onSort={sortBy} itemProps={itemProps} />
-        <PetCards pets={data.pets} selected={selected} itemProps={itemProps} />
 
         {data.pets.length === 0 && <div className="empty">没有匹配的宠物</div>}
 
         <div className="pager">
-          <button className="btn" disabled={filter.page <= 1} onClick={() => set({ page: 1 })}>首页</button>
-          <button className="btn" disabled={filter.page <= 1} onClick={() => set({ page: filter.page - 1 })}>上一页</button>
-          <span className="muted">{filter.page} / {pages}</span>
-          <button className="btn" disabled={filter.page >= pages} onClick={() => set({ page: filter.page + 1 })}>下一页</button>
-          <button className="btn" disabled={filter.page >= pages} onClick={() => set({ page: pages })}>尾页</button>
+          <span className="muted">共 {data.total} 只</span>
+          <div className="pager-pages">
+            <button className="btn pager-arrow" disabled={filter.page <= 1} onClick={() => set({ page: filter.page - 1 })}>‹</button>
+            {pagerNumbers(filter.page, pages).map((n, i) => n === '…'
+              ? <span key={'e' + i} className="pager-ellipsis">…</span>
+              : <button key={n} className={'btn page-no' + (n === filter.page ? ' primary' : '')} onClick={() => set({ page: n })}>{n}</button>)}
+            <button className="btn pager-arrow" disabled={filter.page >= pages} onClick={() => set({ page: filter.page + 1 })}>›</button>
+          </div>
           <select className="select pager-size" value={filter.pageSize} onChange={(e) => set({ pageSize: +e.target.value })}>
             {[10, 20, 30, 60, 100].map((n) => <option key={n} value={n}>{n} 条/页</option>)}
           </select>

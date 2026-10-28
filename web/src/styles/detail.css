@@ -8,12 +8,12 @@
 }
 .detail-wrap { width: 100%; max-width: 460px; margin: auto; }
 .detail-card {
-  background: linear-gradient(180deg, #2b3346, #161b22); border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--bg-2), var(--bg-1)); border: 1px solid var(--line);
   border-radius: 18px; box-shadow: var(--shadow); /* 不裁剪子元素,让奖牌 tooltip 可溢出卡片 */
 }
 .detail-head { padding: 16px; display: flex; justify-content: space-between; align-items: baseline; }
 .detail-no { color: var(--fg-dim); }
-.detail-hero { position: relative; height: 180px; display: grid; place-items: center; font-size: 72px; background: radial-gradient(circle at 50% 30%, #38415a, transparent 70%); }
+.detail-hero { position: relative; height: 180px; display: grid; place-items: center; font-size: 72px; background: radial-gradient(circle at 50% 30%, var(--bg-3), transparent 70%); }
 /* 仅约束全身图(直接子 img),避免波及角标里的搭档标记图 */
 .detail-hero > img { height: 168px; object-fit: contain; }
 /* 复用头像的 PetMark(橙框+白标记),在 hero 左上角放大内移;开启 hover 提示 */
@@ -76,7 +76,7 @@ img.evo-avatar { object-fit: cover; }
   content: attr(data-tip);
   position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
   margin-bottom: 6px; padding: 6px 10px; border-radius: 8px;
-  background: #0b0e13; color: #e6edf3; border: 1px solid var(--line);
+  background: var(--bg-1); color: var(--fg); border: 1px solid var(--line);
   font-size: 12px; font-weight: 400; line-height: 1.4;
   width: max-content; max-width: 220px; white-space: normal; text-align: left;
   opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 50; box-shadow: var(--shadow);
@@ -93,7 +93,7 @@ img.evo-avatar { object-fit: cover; }
    的 overflow 裁剪与常驻滚动条问题);定位由 JS 计算(默认上方/自动翻转)。 */
 .tip-pop {
   position: fixed; padding: 6px 10px; border-radius: 8px;
-  background: #0b0e13; color: #e6edf3; border: 1px solid var(--line);
+  background: var(--bg-1); color: var(--fg); border: 1px solid var(--line);
   font-size: 12px; font-weight: 400; line-height: 1.5;
   white-space: nowrap; text-align: left;
   pointer-events: none; z-index: 200; box-shadow: var(--shadow);

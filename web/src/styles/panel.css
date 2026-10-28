@@ -13,14 +13,14 @@
 .filters::-webkit-scrollbar-thumb { background: #424242; border-radius: 3px; }
 .filters::-webkit-scrollbar-thumb:hover { background: #555; }
 .filter-group { display: flex; flex-direction: column; gap: 8px; }
-.filter-group > label { font-size: 14px; color: rgba(255,255,255,.85); font-weight: 400; line-height: 1.5; }
+.filter-group > label { font-size: 14px; color: var(--fg); font-weight: 400; line-height: 1.5; }
 
 /* 重置筛选按钮:顶部带红色角标 */
 .filter-reset-btn {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 14px; border-radius: 8px;
   background: var(--bg-3); border: 1px solid var(--line);
-  color: rgba(255,255,255,.85); font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
+  color: var(--fg); font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
   transition: all .15s ease; position: relative;
 }
 .filter-reset-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--fg); }
@@ -43,7 +43,7 @@
 .chip-ic { width: 15px; height: 15px; object-fit: contain; }
 /* 性别 radio 一行 / 变异 checkbox 一行 */
 .radios, .checks { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.radio, .check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 14px; color: rgba(255,255,255,.85); font-weight: 400; line-height: 1.5; }
+.radio, .check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 14px; color: var(--fg); font-weight: 400; line-height: 1.5; }
 .radio input, .check input { cursor: pointer; margin: 0; }
 .range { display: flex; align-items: center; gap: 8px; }
 .range input { width: 80px; }
@@ -52,7 +52,7 @@
 .toggle-group { display: flex; flex-wrap: wrap; gap: 6px; }
 .toggle-btn {
   padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line);
-  background: var(--bg-3); color: rgba(255,255,255,.85); font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
+  background: var(--bg-3); color: var(--fg); font-size: 14px; font-weight: 400; line-height: 1.5; cursor: pointer;
   transition: all .15s ease; white-space: nowrap;
 }
 .toggle-btn:hover { border-color: var(--accent); color: var(--fg); }
@@ -67,7 +67,7 @@
 .type-trigger {
   display: flex; align-items: center; justify-content: space-between;
   width: 100%; padding: 6px 10px; border-radius: 6px;
-  background: var(--bg-3); border: 1px solid var(--line); color: rgba(255,255,255,.85); font-weight: 400;
+  background: var(--bg-3); border: 1px solid var(--line); color: var(--fg); font-weight: 400;
   font-size: 14px; line-height: 1.5; cursor: pointer; transition: border-color .15s ease;
 }
 .type-trigger:hover { border-color: var(--accent); }

@@ -11,13 +11,13 @@
 .map-filters {
   position: absolute; left: 0; top: 0; bottom: 0; z-index: 50;
   width: 280px; max-width: 88vw;
-  background: #1f1f1f;
+  background: var(--bg-1);
   border-right: 1px solid rgba(255, 255, 255, .1);
   transform: translateX(-100%); transition: transform .25s ease;
   overflow-y: auto;
   padding: 0 12px 10px; gap: 0;
   scrollbar-width: thin;
-  scrollbar-color: #424242 #1f1f1f;
+  scrollbar-color: var(--line) var(--bg-1);
   touch-action: pan-y;   /* 移动端允许垂直滚动,避免被地图手势吞掉 */
 }
 /* 地图页的遮罩:z-index 比面板低,只挡地图不挡面板 */
@@ -25,63 +25,63 @@
   z-index: 40;
 }
 .map-filters::-webkit-scrollbar { width: 6px; }
-.map-filters::-webkit-scrollbar-track { background: #1f1f1f; }
-.map-filters::-webkit-scrollbar-thumb { background: #424242; border-radius: 3px; }
+.map-filters::-webkit-scrollbar-track { background: var(--bg-1); }
+.map-filters::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 .map-filters::-webkit-scrollbar-thumb:hover { background: #555; }
 .map-filters:not(.collapsed) { transform: translateX(0); }
 /* 地图面板显示标题栏 + 关闭按钮 */
 .map-filters .filters-bar {
   display: flex; align-items: center; justify-content: space-between;
   position: sticky; top: 0; z-index: 1;
-  background: #1f1f1f;
+  background: var(--bg-1);
   padding: 10px 0 8px; margin-bottom: 0; border-bottom: 1px solid rgba(255, 255, 255, .1);
 }
-.map-filters .filters-title { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .85); }
-.map-filters .icon-btn { background: #141414; border: 1px solid #424242; border-radius: 4px; }
+.map-filters .filters-title { font-size: 14px; font-weight: 600; color: var(--fg); }
+.map-filters .icon-btn { background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; }
 .map-filters .filters-foot { display: none; }
 /* 地图面板:filter-group 之间用细线分隔,内部紧凑 */
 .map-filters .filter-group { gap: 0; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, .1); }
 .map-filters .filter-group:last-child { border-bottom: none; }
-.map-filters .filter-group > label { font-size: 14px; color: rgba(255, 255, 255, .85); margin-bottom: 4px; display: block; }
+.map-filters .filter-group > label { font-size: 14px; color: var(--fg); margin-bottom: 4px; display: block; }
 /* 所有按钮行:无背景、无边框、紧凑高度,与参考图一致 */
 .map-filters .map-layer-row { padding: 0; gap: 8px; }
 .map-filters .map-layer-btn {
   padding: 0 4px; font-size: 14px; line-height: 30px;
   background: transparent; border: none; border-radius: 0;
-  color: rgba(255, 255, 255, .85);
+  color: var(--fg);
 }
 .map-filters .map-layer-btn img { height: 22px; }
-.map-filters .map-layer-btn:hover { background: rgba(255, 255, 255, .06); }
-.map-filters .map-layer-btn.on { color: rgba(255, 255, 255, .85); border: none; }
-.map-filters .map-layer-btn:not(.on) { color: rgba(255, 255, 255, .45); }
+.map-filters .map-layer-btn:hover { background: var(--bg-2); }
+.map-filters .map-layer-btn.on { color: var(--fg); border: none; }
+.map-filters .map-layer-btn:not(.on) { color: var(--fg-dim); }
 .map-filters .map-layer-btn:not(.on) img { filter: grayscale(1); opacity: .45; }
 .map-filters .map-collect-btn {
   width: 26px; height: 26px; font-size: 13px;
-  background: #141414; border: 1px solid #424242; border-radius: 4px;
-  color: rgba(255, 255, 255, .85);
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px;
+  color: var(--fg);
 }
 .map-filters .map-collect-btn.on { color: #58a6ff; border-color: #58a6ff; }
 /* 奖牌行 */
-.map-filters .medal-check-btn { padding: 0 4px; font-size: 14px; line-height: 30px; border: none; background: transparent; color: rgba(255, 255, 255, .85); }
-.map-filters .medal-check-btn:hover { background: rgba(255, 255, 255, .06); }
-.map-filters .medal-check-box { width: 16px; height: 16px; border-radius: 3px; background: #141414; border: 1px solid #424242; }
+.map-filters .medal-check-btn { padding: 0 4px; font-size: 14px; line-height: 30px; border: none; background: transparent; color: var(--fg); }
+.map-filters .medal-check-btn:hover { background: var(--bg-2); }
+.map-filters .medal-check-box { width: 16px; height: 16px; border-radius: 3px; background: var(--bg-2); border: 1px solid var(--line); }
 .map-filters .medal-row.on .medal-check-box { border-color: var(--medal-color); }
-.map-filters .medal-check-count { font-size: 14px; color: rgba(255, 255, 255, .45); }
-.map-filters .medal-row.on .medal-check-count { color: rgba(255, 255, 255, .85); }
+.map-filters .medal-check-count { font-size: 14px; color: var(--fg-dim); }
+.map-filters .medal-row.on .medal-check-count { color: var(--fg); }
 .map-filters .medal-val { font-size: 13px; }
 /* toggle 按钮(ALL/AND/OR) */
 .map-filters .toggle-btn {
   padding: 0 8px; height: 28px; font-size: 14px; line-height: 26px;
-  background: #141414; border: 0.75px solid #424242; border-radius: 4px;
-  color: rgba(255, 255, 255, .85);
+  background: var(--bg-2); border: 0.75px solid var(--line); border-radius: 4px;
+  color: var(--fg);
 }
-.map-filters .toggle-btn.on { background: #141414; color: #58a6ff; border-color: #58a6ff; }
+.map-filters .toggle-btn.on { background: var(--bg-2); color: #58a6ff; border-color: #58a6ff; }
 /* 其他控件 */
 .map-filters .chips { gap: 4px; }
-.map-filters .radio, .map-filters .check { font-size: 14px; gap: 4px; color: rgba(255, 255, 255, .85); }
+.map-filters .radio, .map-filters .check { font-size: 14px; gap: 4px; color: var(--fg); }
 .map-filters .range input { width: 60px; }
-.map-filters .filter-reset-btn { padding: 0 8px; height: 28px; font-size: 14px; line-height: 26px; background: #141414; border: 0.75px solid #424242; border-radius: 4px; color: rgba(255, 255, 255, .85); }
-.map-filters .type-trigger { padding: 0 8px; height: 28px; font-size: 14px; background: #141414; border: 0.75px solid #424242; border-radius: 4px; color: rgba(255, 255, 255, .85); }
+.map-filters .filter-reset-btn { padding: 0 8px; height: 28px; font-size: 14px; line-height: 26px; background: var(--bg-2); border: 0.75px solid var(--line); border-radius: 4px; color: var(--fg); }
+.map-filters .type-trigger { padding: 0 8px; height: 28px; font-size: 14px; background: var(--bg-2); border: 0.75px solid var(--line); border-radius: 4px; color: var(--fg); }
 /* 隐藏精灵:折叠触发 + 搜索 + 多选列表 */
 .map-filters .map-species-trigger.has-hidden { color: #58a6ff; border-color: #58a6ff; }
 .map-filters .map-species-popup { padding: 8px; gap: 6px; }
@@ -89,17 +89,17 @@
 .map-filters .map-species-list {
   display: flex; flex-direction: column;
   max-height: 260px; overflow-y: auto;
-  scrollbar-width: thin; scrollbar-color: #424242 transparent;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
 }
 .map-filters .map-species-list::-webkit-scrollbar { width: 4px; }
-.map-filters .map-species-list::-webkit-scrollbar-thumb { background: #424242; border-radius: 2px; }
+.map-filters .map-species-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
 .map-filters .map-species-row {
   display: flex; align-items: center; gap: 8px;
   width: 100%; padding: 3px 4px; border: none; border-radius: 4px;
-  background: transparent; color: rgba(255, 255, 255, .85);
+  background: transparent; color: var(--fg);
   font-size: 14px; line-height: 28px; cursor: pointer; text-align: left;
 }
-.map-filters .map-species-row:hover { background: rgba(255, 255, 255, .06); }
+.map-filters .map-species-row:hover { background: var(--bg-2); }
 .map-filters .map-species-row img { flex: none; width: 22px; height: 22px; object-fit: contain; }
 .map-filters .map-species-row .medal-check-box { flex: none; }
 .map-filters .map-species-row.on .medal-check-box { background: #58a6ff; border-color: #58a6ff; color: #fff; }
@@ -110,8 +110,8 @@
 .map-filters .map-paint-swatch { width: 12px; height: 12px; }
 /* 稀有提醒按钮 */
 .map-filters .map-notify-btn { padding: 0 4px; font-size: 14px; line-height: 30px; }
-.map-filters .map-notify-btn.on { color: rgba(255, 255, 255, .85); border: none; background: transparent; }
-.map-filters .map-notify-btn:not(.on) { color: rgba(255, 255, 255, .45); }
+.map-filters .map-notify-btn.on { color: var(--fg); border: none; background: transparent; }
+.map-filters .map-notify-btn:not(.on) { color: var(--fg-dim); }
 /* 视口包装:让 .map-vp 与控制按钮作为同级子元素,按钮不再受 .map-vp 的 pointer 手势捕获影响。 */
 .map-vp-wrap {
   position: relative;
@@ -407,21 +407,21 @@
 .map-section-toggle {
   display: flex; align-items: center; gap: 6px; min-width: 0;
   padding: 0; border: none; background: transparent;
-  color: rgba(255, 255, 255, .85); font: inherit; font-size: 14px; cursor: pointer;
+  color: var(--fg); font: inherit; font-size: 14px; cursor: pointer;
 }
-.map-section-toggle:hover .map-section-title { color: #fff; }
+.map-section-toggle:hover .map-section-title { color: var(--fg); }
 .map-section-arrow {
-  font-size: 10px; color: rgba(255, 255, 255, .45);
+  font-size: 10px; color: var(--fg-dim);
   transition: transform .15s ease;
 }
 .map-section-arrow.open { transform: rotate(90deg); }
 .map-season-tag {
   padding: 0 6px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
-  color: rgba(255, 255, 255, .55); font-size: 11px; line-height: 16px;
+  color: var(--fg-dim); font-size: 11px; line-height: 16px;
 }
 .map-season-select {
-  max-width: 96px; padding: 2px 4px; border: 1px solid #424242; border-radius: 4px;
-  background: #141414; color: rgba(255, 255, 255, .85); font-size: 12px;
+  max-width: 96px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg-2); color: var(--fg); font-size: 12px;
 }
 .map-section-empty { padding: 2px 4px 4px; font-size: 12px; line-height: 18px; }
 

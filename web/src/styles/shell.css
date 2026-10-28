@@ -14,11 +14,22 @@
 .navlink {
   display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  color: rgba(255, 255, 255, .85); font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap;
+  color: var(--fg-2); font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap;
 }
-.navlink.active { background: var(--bg-3); color: #fff; font-weight: 600; }
+.navlink.active { background: var(--bg-3); color: var(--fg); font-weight: 600; }
 .navlink:hover { color: var(--fg); }
-.account-select { margin-left: auto; max-width: 220px; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.account-select { margin-left: 0; max-width: 220px; }
+/* 右上角背景色控制:白天/黑夜切换 + 自定义色板 */
+.bg-controls { display: flex; align-items: center; gap: 6px; }
+.bg-toggle { padding: 6px 9px; }
+.bg-color {
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg-2); cursor: pointer;
+}
+.bg-color::-webkit-color-swatch-wrapper { padding: 2px; }
+.bg-color::-webkit-color-swatch { border: none; border-radius: 5px; }
+.bg-color::-moz-color-swatch { border: none; border-radius: 5px; }
 @media (max-width: 1000px) {
   .navlink { padding: 7px 10px; }
 }
@@ -27,6 +38,13 @@
 .bottomnav { display: none; }
 
 .content { flex: 1; padding: 16px; }
+/* 浅色网页背景:页面级标题/空状态改用深色字;面板内部仍走各自深色样式 */
+html[data-bg-light="1"] .content > h1,
+html[data-bg-light="1"] .content > h2,
+html[data-bg-light="1"] .empty,
+html[data-bg-light="1"] .page-loading { color: #1f2328; }
+html[data-bg-light="1"] .empty,
+html[data-bg-light="1"] .page-loading { color: #57606a; }
 /* 懒加载路由 chunk 首次下载时的轻量占位,避免白屏。 */
 .page-loading {
   display: flex; align-items: center; justify-content: center; gap: 8px;

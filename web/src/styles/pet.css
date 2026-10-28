@@ -15,7 +15,7 @@ img.pet-avatar { object-fit: cover; }
 /* 宠物列表名称对齐 4937:系统 UI 字体 800/14px/22px、85% 白;事件流复用 .pet-name 的地方不受影响 */
 .cards .pet-name, table.pets .pet-name {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  font-size: 14px; font-weight: 800; line-height: 22px; color: rgba(255, 255, 255, .85);
+  font-size: 14px; font-weight: 800; line-height: 22px; color: var(--tbl-fg);
 }
 /* flex 下改由 gap 统一间距,清掉徽标行内布局用的 margin-left,避免间距叠加不均 */
 .pet-name > .mark, .pet-name > .mark-img { margin-left: 0; }
@@ -53,4 +53,4 @@ img.pet-avatar { object-fit: cover; }
 /* 蛋组(繁殖组)标签:多个组名并排,hover 显示官方描述 */
 .egg-groups { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
 .egg-group { font-size: 11px; padding: 0 6px; border-radius: 5px; line-height: 18px;
-  background: #2f3f57; color: #b9ccef; white-space: nowrap; cursor: default; }
+  background: var(--bg-3); color: var(--fg-2); white-space: nowrap; cursor: default; }

@@ -1,9 +1,14 @@
 // 展示层的纯格式化函数(列表/事件/详情统一使用,保证同一信息只有一种写法)。
 
-// 极值高亮:声音接近 ±100、体重百分位接近上下限时按边界方向着色。
+// 极值高亮:声音接近 ±100、体重百分位接近上下限时按边界方向着色(详情/事件/蛋列表用)。
 // 返回 val-hot-hi(接近上边界)/ val-hot-lo(接近下边界)/ undefined。
 export const voiceHot = (v) => v >= 96 ? 'val-hot-hi' : v <= -96 ? 'val-hot-lo' : undefined
 export const pctHot = (pct) => pct == null ? undefined : pct >= 98 ? 'val-hot-hi' : pct <= 2 ? 'val-hot-lo' : undefined
+
+// 宠物列表:声音/体型到达显著范围时显示 4937 风格的范围标签 + 数值 + 百分位。
+export const voiceRange = (v) => v == null ? null : v >= 96 ? '婉转声' : v <= -96 ? '粗嗓门' : null
+export const sizeRange = (pct) => pct == null ? null : pct >= 98 ? '大块头' : pct <= 2 ? '小不点' : null
+export const voicePct = (v) => v == null ? null : (Math.max(-100, Math.min(100, v)) + 100) / 2
 
 // boxLabel 把盒子位置渲染为 "13-性格1 5-2"(排-格,每盒 5 排 × 6 格,slot 从 0 起)。
 export function boxLabel(box) {

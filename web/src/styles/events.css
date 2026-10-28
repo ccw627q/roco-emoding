@@ -14,7 +14,7 @@
 .event-row .pet-name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .event .event-seq { font-size: 13px; font-variant-numeric: tabular-nums; }
 .event .event-time { margin-left: auto; font-size: 12px; white-space: nowrap; }
-.event.hl { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; background: #2a2410; }
+.event.hl { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; background: color-mix(in srgb, var(--gold) 14%, var(--bg-1)); }
 /* 事件行:序号 / 名称 / 时间统一 13px */
 .event-row, .event-row .pet-name, .event .event-seq, .event .event-time { font-size: 13px; }
 

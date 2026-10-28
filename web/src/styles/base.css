@@ -14,6 +14,14 @@
   --green: #3fb950;
   --red: #f85149;
   --shadow: 0 4px 16px rgba(0, 0, 0, .35);
+  /* 宠物表格面板(随网页背景色在 App 里重新生成) */
+  --tbl-bg: #161b22;
+  --tbl-head: #161b22;
+  --tbl-hover: #21262d;
+  --tbl-line: #30363d;
+  --tbl-fg: rgba(255, 255, 255, .85);
+  --tbl-fg-dim: rgba(255, 255, 255, .6);
+  --tbl-selected: #1c2740;
 }
 
 * { box-sizing: border-box; }
@@ -51,7 +59,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin
   background: var(--bg-3); border: 1px solid var(--line); cursor: pointer; font-size: 13px; color: var(--fg-2); font-weight: 500;
 }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.pill { padding: 2px 8px; border-radius: 6px; background: #6c6c6c; font-size: 12px; }
+.pill { padding: 2px 8px; border-radius: 6px; background: var(--bg-3); color: var(--fg-2); font-size: 12px; }
 /* 最高档天分「了不起的天分」用金色高亮 */
 .pill-gold { background: var(--gold); color: #1a1400; font-weight: 700; }
 .muted { color: var(--fg-dim); }
