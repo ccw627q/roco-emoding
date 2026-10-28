@@ -3979,7 +3979,8 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		out["charge"] = true
 	}
 	// 中毒/中毒印记是两种效果:中毒(20070010/28810018)对毒系无效;印记(20070011/20070012)
-	// 是印记伤害,毒系照常结算。两者都按 3% 最大生命 × 层数,但免疫/抗性只作用于中毒。
+	// 是印记伤害,毒系照常结算。两者都按 3% 最大生命 × 层数 × 毒系对目标系别的克制倍率,
+	// 但免疫/抗性只作用于中毒。
 	pn, mn := pvpPoisonStacks(u.Buffs), pvpPoisonMarkStacks(u.Buffs)
 	if pn+mn > 0 {
 		types := []int32{}
@@ -3988,15 +3989,16 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		}
 		poisonImmune := pvpTypeHas(types, 12)
 		resist := pvpHasBuffID(u.Buffs, 21660020)
+		poisonMul := p.db.RestrainMulti(12, types)
 		pdmg, mdmg := int32(0), int32(0)
 		if u.Hp > 0 {
 			if !poisonImmune && pn > 0 {
-				pdmg = int32(math.Floor(float64(u.Hp) * float64(pn) * 0.03))
+				pdmg = int32(math.Floor(float64(u.Hp) * float64(pn) * 0.03 * poisonMul))
 				if resist {
 					pdmg /= 2
 				}
 			}
-			mdmg = int32(math.Floor(float64(u.Hp) * float64(mn) * 0.03))
+			mdmg = int32(math.Floor(float64(u.Hp) * float64(mn) * 0.03 * poisonMul))
 		}
 		pct := (pn + mn) * 3
 		if pct > 100 {

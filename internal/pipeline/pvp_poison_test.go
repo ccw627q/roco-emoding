@@ -37,6 +37,14 @@ func TestPvpPoisonPreview(t *testing.T) {
 		t.Fatalf("poison with resistance = %+v", poison)
 	}
 
+	// 毒克草:火/草双系(燃薪虫)对毒仍是 2×,2 层毒与印记都按 60 结算。
+	grassPet := &pvpPet{PetID: 3, Base: 3437, Hp: 508,
+		Buffs: []pvpBuff{{ID: 20070010, Stack: 2}, {ID: 20070011, Stack: 2}}}
+	poison = p.pvpPetBrief(grassPet, map[int32]int32{3: 508})["poison"].(map[string]any)
+	if poison["pdmg"] != int32(60) || poison["mdmg"] != int32(60) || poison["dmg"] != int32(120) {
+		t.Fatalf("poison vs fire/grass = %+v", poison)
+	}
+
 	// 毒系精灵(Base 3017,草/毒)免疫中毒;中毒印记仍造成伤害。
 	immunePet := &pvpPet{PetID: 2, Base: 3017, Hp: 345,
 		Buffs: []pvpBuff{{ID: 20070010, Stack: 5}, {ID: 20070011, Stack: 2}}}
