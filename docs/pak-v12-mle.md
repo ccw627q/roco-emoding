@@ -115,3 +115,44 @@ CUE4PARSE_DIR=~/Git/gh/CUE4Parse ./scripts/unpack.sh --list CommonStatic
 - `scripts/unpack/` 是 Linux 侧解包器，本身不实现解密，只引用 `CUE4PARSE_DIR` 指向的 CUE4Parse。
 - 以后看到 `Failed to decompress`，先看 `update_game.ps1` 在 exit 2 时打印的 `[err]` 清单，再按
   本文核对 pak 条目的 `version/customData/compression/blocks`。
+
+## MLE 封装的 luac（已支持）
+
+2026-10-29 的 `pakchunk4-WindowsNoEditor_3_P.pak` 起，部分 `.luac`（如
+`ScriptC/Core/Service/NetManager/*.luac`、`ScriptC/Data/PB/ProtoCMD.luac`）的原始字节以
+`1B 4D 4C 45`（`\x1bMLE`）开头，不再是旧的 AES 密文。实现来源是
+[LukeFZ/CUE4Parse `nrc` 分支](https://github.com/LukeFZ/CUE4Parse/tree/nrc) 的 `NRCLua.cs` /
+`NRCLuaReader.cs`，本地 `CUE4Parse_src` 已同步。
+
+**21 字节头**（`Pack = 1`，载荷从 offset 21 开始）：
+
+| offset | 类型 | 字段 |
+| --- | --- | --- |
+| 0 | `uint32` | magic `1B 4D 4C 45` (`\x1bMLE`) |
+| 4 | `byte` | version |
+| 5 | `ushort` | BlockSize |
+| 7 | `int` | BlockCount |
+| 11 | `ushort` | LastBlockSize |
+| 13 | `ulong` | KeySeed |
+| 21 | — | MLE 加密的 Lua 函数数据 |
+
+- 明文长度 = `(BlockCount - 1) * BlockSize + LastBlockSize`。
+- 固定 **MLEKey**：
+  `3B284C60BA389146342C51AC6B8DC6B1DE36EEAFA753A9FBAD0D0653408AC3B2`。
+- 调用 `FConfigurableCryptoAlgorithmMLE.DecryptSlice(payload, MLEKey, plaintext, BlockSize, KeySeed)`；
+  该重载已公开（原来的私有版本只能按整段长度自动推算 blockSize）。
+- MLE 明文**没有完整 Lua 头**：`NRCLuaReader.ReadBytecode(Ar, usesNewHeader: true)` 先读 1 字节
+  Closure，再用 `FLua54Reader.DefaultHeader` 补齐标准 Lua 5.4 头；旧的 AES 头/无头 luac 仍走原逻辑。
+- AES 分支仍保留 `{0xFA,0xE5,0xC0}+len` 的 7 字节头剥离（`nrclua-luac-header.patch`）。
+
+验证：
+
+- `ProtoCMD.luac` 解出后 unluac 正常，映射 1,724 条（旧 1,651，**新增 73 条 opcode**）。
+- 11 个 `NetManager/*.luac` 全部解出并可用 unluac 反编译（如 `ZoneServer.lua`）。
+- 旧 AES `.luac`（如 `NRCDraggablePanel.luac`）和 CommonStatic 纹理回归正常。
+- 早期“检测到 MLE 就跳过”的临时逻辑和 `nrclua-mle-container.patch` 已删除；现在全部正常解密，
+  不再产生 `[skip]`。
+
+> 换机器时若要复现 MLE Lua 支持，直接取 `nrc` 分支的 `NRCLua.cs` / `NRCLuaReader.cs` /
+  `FLua54Reader.cs`（DefaultHeader）/ `FConfigurableCryptoAlgorithmMLE.cs`（公开 DecryptSlice），
+> 或复制本机完整 `CUE4Parse_src`。本仓库跟踪的补丁仍只有 pak 压缩块和 AES luac 头两个。

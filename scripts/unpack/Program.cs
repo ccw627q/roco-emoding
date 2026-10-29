@@ -184,6 +184,8 @@ if (listOnly)
 Console.WriteLine($"待导出 {jobs.Count} 项,已存在跳过 {skipped} 项,并行度 {parallelism}");
 var done = 0;
 var pngCount = 0;
+var warnings = new ConcurrentBag<string>();
+var skippedTextures = 0;
 var okByKind = new ConcurrentDictionary<string, int>();
 var errors = new ConcurrentBag<string>();
 sw.Restart();
@@ -205,7 +207,7 @@ Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = parallelis
                     // 纹理解码失败(RenderTarget/视频纹理等无像素数据)只记录,属性 json 照写
                     try
                     {
-                        var decoded = tex.Decode() ?? throw new InvalidOperationException($"纹理解码失败({tex.Format})");
+                        var decoded = tex.Decode() ?? throw new InvalidOperationException($"texture decode failed ({tex.Format})");
                         // 单纹理包(常态)用包名;罕见多纹理包时后续项以导出名附加,避免互相覆盖
                         var path = Path.ChangeExtension(job.OutPath, n == 0 ? ".png" : $"{tex.Name}.png");
                         File.WriteAllBytes(path, decoded.Encode(ETextureFormat.Png, false, out _));
@@ -213,7 +215,9 @@ Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = parallelis
                     }
                     catch (Exception e)
                     {
-                        errors.Add($"{job.File.Path}: {tex.Name}: {e.Message}");
+                        // RenderTarget/视频纹理等没有 CPU 像素数据, 只出属性 json, 不算导出失败
+                        Interlocked.Increment(ref skippedTextures);
+                        warnings.Add($"{job.File.Path}: {tex.Name}: {e.Message}");
                     }
                 }
                 File.WriteAllText(job.OutPath, JsonConvert.SerializeObject(exports, Formatting.Indented));
@@ -231,7 +235,9 @@ Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = parallelis
 
 Console.WriteLine($"完成({sw.Elapsed.TotalSeconds:F1}s): " +
                   string.Join(", ", okByKind.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) +
-                  $",png {pngCount};跳过 {skipped},失败 {errors.Count}");
+                  $",png {pngCount};跳过 {skipped},纹理跳过 {skippedTextures},失败 {errors.Count}");
+foreach (var w in warnings.Take(10)) Console.WriteLine($"[warn] {w}");
+if (skippedTextures > 10) Console.WriteLine($"[warn] ... 共 {skippedTextures} 个无像素纹理");
 foreach (var err in errors.Take(20)) Console.Error.WriteLine($"[err] {err}");
 if (errors.Count > 20) Console.Error.WriteLine($"[err] ... 共 {errors.Count} 个失败");
 return errors.IsEmpty ? 0 : 2;

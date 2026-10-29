@@ -33,8 +33,8 @@
 > `--force` 全部重导。**默认排除**纯客户端运行时
 > 资源(ArtRes 三维美术、Movies 视频、WwiseAudio 音频、AI 行为树、PVS/着色器/PSO 缓存、Engine;
 > 约占全量 74G/80G,下游脚本零引用,清单见 `--help`),`--exclude <前缀>` 追加排除、
-> `--no-exclude` 恢复真·全量。RenderTarget/视频纹理无像素数据,只出属性 json 不出 png
-> (降级为记录、json 照写)。
+> `--no-exclude` 恢复真·全量。RenderTarget/视频纹理无像素数据(`PF_Unknown` 等),只出属性 json
+> 不出 png(计入 `[warn]`/纹理跳过,json 照写,不算失败,不影响 exit code)。
 >
 > 导出后自动跑两个**后置步骤**(增量,`--no-post` 跳过;`--list`/`--help`/导出致命错时不跑):
 > ①全树 RocoBinData `.bytes` → 紧邻 `.json`(`scripts/bin2json.py`,需 uv);②`.luac` → `.lua` 反编译
@@ -46,6 +46,9 @@
 > AES 字节置换变体、Bin/luac 专属处理,无需 usmap)。**CUE4Parse 的 NRCLua 只解无头 luac,
 > 漏了带 `{0xFA,0xE5,0xC0}+len` 头的那批(约占 9 成,其 AES 对整段解密 padding 失败),
 > `scripts/unpack/patches/nrclua-luac-header.patch` 剥头修复,由 unpack.sh 幂等应用到克隆**。
+> **新版 `.luac` 的 MLE 容器（2026-10-29）**：部分补丁包的 `.luac`（NetManager、ProtoCMD 等）以
+> `\x1bMLE` 开头，不再是 AES 密文；已支持（21 字节头 + 固定 MLEKey），实现来自 CUE4Parse `nrc`
+> 分支。头部字段和验证见 [pak-v12-mle.md](pak-v12-mle.md#mle-封装的-luac已支持)。
 > **Windows 本地更新**（`update_game.ps1`）用不在仓库内的 `CUE4Parse_src/` + `NrcUnpack/`；
 > V12 压缩块 MLE 解密修复、验证与补丁说明见 [pak-v12-mle.md](pak-v12-mle.md)。
 > 依赖 dotnet-sdk 10+ 与 CUE4Parse 克隆

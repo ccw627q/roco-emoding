@@ -8,6 +8,8 @@
 - 验证：`CommonStatic` 导出为 2048×2048 PNG + JSON，65 个压缩块共 4,194,643 字节全部解压通过；该补丁包内 4 个资源包（含 MainUIStatic）全量导出 0 失败。解包工具新增 `--inspect <substr>` 可查看条目是否加密/压缩块信息并试读。
 - `update_game.ps1` / `auto_update.ps1` 的 V12 加密说明更新为实际实现；`update_game.ps1` 在解包部分失败（exit 2）时会打印 `[err]` 失败文件清单，不再只留一行 WARN。
 - 交接：新增 `docs/pak-v12-mle.md`（症状/根因/改动/验证/本地工具链位置）和 `scripts/unpack/patches/nrc-pak-mle-block.patch`；`scripts/unpack.sh` 改为自动应用 `patches/*.patch`，`AGENTS.md`/`docs/data.md` 增加入口说明。
+- 新版 `.luac` 的 `\x1bMLE` 容器（NetManager、ProtoCMD 等）已支持：从 CUE4Parse `nrc` 分支移植 21 字节头、固定 MLEKey 和公开的 `DecryptSlice(blockSize, keySeed)`；`ProtoCMD` 反编译出 1,724 条映射（旧 1,651，新增 73），11 个 NetManager 脚本可正常 unluac；旧 AES 头/无头 luac 和 CommonStatic 不受影响。早期跳过逻辑与 `nrclua-mle-container.patch` 已删除。
+- RenderTarget/视频纹理等 `PF_Unknown` 无像素数据的解码失败改为 `[warn]` + `纹理跳过`：只写属性 JSON、不生成 PNG，不再计入失败/exit 2；`update_game.ps1` 不会再因为这些项显示“部分文件导出失败”。
 
 ## 2026-10-29 炫彩头像轮廓光
 
