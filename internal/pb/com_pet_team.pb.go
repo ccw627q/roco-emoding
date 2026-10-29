@@ -163,6 +163,9 @@ type PetTeam struct {
 	MirrorMagicId                *uint32                `protobuf:"varint,11,opt,name=mirror_magic_id,json=mirrorMagicId" json:"mirror_magic_id,omitempty"`
 	MirrorBossEvoItems           []uint32               `protobuf:"varint,12,rep,name=mirror_boss_evo_items,json=mirrorBossEvoItems" json:"mirror_boss_evo_items,omitempty"`
 	MirrorCopyTs                 *uint32                `protobuf:"varint,13,opt,name=mirror_copy_ts,json=mirrorCopyTs" json:"mirror_copy_ts,omitempty"`
+	IsAiTrial                    *bool                  `protobuf:"varint,14,opt,name=is_ai_trial,json=isAiTrial" json:"is_ai_trial,omitempty"`
+	AiTrialBossEvoItems          []uint32               `protobuf:"varint,15,rep,name=ai_trial_boss_evo_items,json=aiTrialBossEvoItems" json:"ai_trial_boss_evo_items,omitempty"`
+	AiTrialMagicId               *uint32                `protobuf:"varint,16,opt,name=ai_trial_magic_id,json=aiTrialMagicId" json:"ai_trial_magic_id,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
@@ -277,6 +280,27 @@ func (x *PetTeam) GetMirrorBossEvoItems() []uint32 {
 func (x *PetTeam) GetMirrorCopyTs() uint32 {
 	if x != nil && x.MirrorCopyTs != nil {
 		return *x.MirrorCopyTs
+	}
+	return 0
+}
+
+func (x *PetTeam) GetIsAiTrial() bool {
+	if x != nil && x.IsAiTrial != nil {
+		return *x.IsAiTrial
+	}
+	return false
+}
+
+func (x *PetTeam) GetAiTrialBossEvoItems() []uint32 {
+	if x != nil {
+		return x.AiTrialBossEvoItems
+	}
+	return nil
+}
+
+func (x *PetTeam) GetAiTrialMagicId() uint32 {
+	if x != nil && x.AiTrialMagicId != nil {
+		return *x.AiTrialMagicId
 	}
 	return 0
 }
@@ -485,6 +509,7 @@ type SharedPetInfo struct {
 	ChangedNatureNegAttrType *uint32                `protobuf:"varint,12,opt,name=changed_nature_neg_attr_type,json=changedNatureNegAttrType" json:"changed_nature_neg_attr_type,omitempty"`
 	Gid                      *uint64                `protobuf:"varint,13,opt,name=gid" json:"gid,omitempty"`
 	Type                     *PetTypeInfo           `protobuf:"bytes,14,opt,name=type" json:"type,omitempty"`
+	BallId                   *uint32                `protobuf:"varint,15,opt,name=ball_id,json=ballId" json:"ball_id,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -615,6 +640,13 @@ func (x *SharedPetInfo) GetType() *PetTypeInfo {
 		return x.Type
 	}
 	return nil
+}
+
+func (x *SharedPetInfo) GetBallId() uint32 {
+	if x != nil && x.BallId != nil {
+		return *x.BallId
+	}
+	return 0
 }
 
 type AdjustedPetTeamInfo struct {
@@ -1092,7 +1124,7 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\fis_trial_pet\x18\x03 \x01(\bR\n" +
 	"isTrialPet\x12%\n" +
 	"\x04type\x18\x04 \x01(\v2\x11.Next.PetTypeInfoR\x04type\x12\x1e\n" +
-	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\x8d\x04\n" +
+	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\x8e\x05\n" +
 	"\aPetTeam\x122\n" +
 	"\tpet_infos\x18\x02 \x03(\v2\x15.Next.PetTeam_PetInfoR\bpetInfos\x12\x1b\n" +
 	"\tteam_name\x18\x03 \x01(\tR\bteamName\x12$\n" +
@@ -1106,7 +1138,10 @@ const file_com_pet_team_proto_rawDesc = "" +
 	" \x01(\rR\x1cmirrorFriendCardIconSelected\x12&\n" +
 	"\x0fmirror_magic_id\x18\v \x01(\rR\rmirrorMagicId\x121\n" +
 	"\x15mirror_boss_evo_items\x18\f \x03(\rR\x12mirrorBossEvoItems\x12$\n" +
-	"\x0emirror_copy_ts\x18\r \x01(\rR\fmirrorCopyTs\"=\n" +
+	"\x0emirror_copy_ts\x18\r \x01(\rR\fmirrorCopyTs\x12\x1e\n" +
+	"\vis_ai_trial\x18\x0e \x01(\bR\tisAiTrial\x124\n" +
+	"\x17ai_trial_boss_evo_items\x18\x0f \x03(\rR\x13aiTrialBossEvoItems\x12)\n" +
+	"\x11ai_trial_magic_id\x18\x10 \x01(\rR\x0eaiTrialMagicId\"=\n" +
 	"\x0fPetSynchronInfo\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\rR\x04type\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\rR\x06number\"\xa6\x01\n" +
@@ -1119,7 +1154,7 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\tteam_name\x18\x01 \x01(\tR\bteamName\x12\x1b\n" +
 	"\tteam_type\x18\x02 \x01(\rR\bteamType\x12\"\n" +
 	"\rrole_magic_id\x18\x03 \x01(\rR\vroleMagicId\x12'\n" +
-	"\x04pets\x18\x04 \x03(\v2\x13.Next.SharedPetInfoR\x04pets\"\xc4\x04\n" +
+	"\x04pets\x18\x04 \x03(\v2\x13.Next.SharedPetInfoR\x04pets\"\xdd\x04\n" +
 	"\rSharedPetInfo\x12\x1b\n" +
 	"\thp_talent\x18\x01 \x01(\x05R\bhpTalent\x12#\n" +
 	"\rattack_talent\x18\x02 \x01(\x05R\fattackTalent\x122\n" +
@@ -1136,7 +1171,8 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\x1cchanged_nature_pos_attr_type\x18\v \x01(\rR\x18changedNaturePosAttrType\x12>\n" +
 	"\x1cchanged_nature_neg_attr_type\x18\f \x01(\rR\x18changedNatureNegAttrType\x12\x10\n" +
 	"\x03gid\x18\r \x01(\x04R\x03gid\x12%\n" +
-	"\x04type\x18\x0e \x01(\v2\x11.Next.PetTypeInfoR\x04type\"<\n" +
+	"\x04type\x18\x0e \x01(\v2\x11.Next.PetTypeInfoR\x04type\x12\x17\n" +
+	"\aball_id\x18\x0f \x01(\rR\x06ballId\"<\n" +
 	"\x13AdjustedPetTeamInfo\x12%\n" +
 	"\x04pets\x18\x01 \x03(\v2\x11.Next.AdjustedPetR\x04pets\"O\n" +
 	"\vAdjustedPet\x12\x10\n" +
