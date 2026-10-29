@@ -50,3 +50,21 @@ export function fmtClock(ts) {
   const d = new Date(ts * 1000)
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
+
+// 炫彩样式名与游戏色卡图路径(色卡在 /img/dazzling/: card_<色>/card_p<粒子>_c<色>/hidden_<id>)。
+export function glassLabel(g) {
+  if (!g) return ''
+  if (g.hiddenId) return g.season > 0 ? `S${g.season}赛季·${g.name || '隐藏炫彩'}` : (g.name || '隐藏炫彩')
+  const parts = [g.particle, g.name].filter(Boolean)
+  return parts.length ? parts.join('·') : '炫彩'
+}
+
+export function glassCard(g) {
+  if (!g) return ''
+  if (g.hiddenId) return `dazzling/hidden_${g.hiddenId}.webp`
+  if (g.particleId > 0 && g.colorId > 0) {
+    const prefix = g.particleId === 1 ? 'card_' : `card_p${g.particleId}_c`
+    return `dazzling/${prefix}${g.colorId}.webp`
+  }
+  return ''
+}

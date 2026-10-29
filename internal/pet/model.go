@@ -79,6 +79,10 @@ type Pet struct {
 	CatchTime int64 `json:"catchTime"` // 捕捉时间(unix 秒)
 	Shiny     bool  `json:"shiny"`     // 异色(mutation_type bit0)
 	Colorful  bool  `json:"colorful"`  // 炫彩(mutation_type bit3)
+	// 炫彩外观(glass_info):type 1=普通(低 20 位配色 id、高位粒子 id),2=隐藏炫彩。
+	GlassType  int32     `json:"glassType,omitempty"`
+	GlassValue int32     `json:"glassValue,omitempty"`
+	Glass      *PetGlass `json:"glass,omitempty"` // 读取时按 type/value 注入名称与两色
 
 	Image gamedata.PetImage `json:"image"` // 各尺寸图片相对路径(由前端拼到 /img/ 下)
 
@@ -93,6 +97,20 @@ type Pet struct {
 	Speed     Stat `json:"speed"`
 
 	SkillIDs []uint32 `json:"skillIds"`
+}
+
+// PetGlass 是炫彩头像的展示参数(名称/粒子/两色),由 FillGlass 在读取时注入。
+type PetGlass struct {
+	Type       int32  `json:"type"`
+	Value      int32  `json:"value"`
+	Name       string `json:"name,omitempty"`
+	Color1     string `json:"c1,omitempty"`
+	Color2     string `json:"c2,omitempty"`
+	Particle   string `json:"particle,omitempty"`
+	ParticleID int32  `json:"particleId,omitempty"`
+	ColorID    int32  `json:"colorId,omitempty"`
+	HiddenID   int32  `json:"hiddenId,omitempty"`
+	Season     int32  `json:"season,omitempty"`
 }
 
 // ToPet 把解码后的 PetData 结合名称库转成业务模型。
@@ -163,6 +181,11 @@ func ToPet(p *pb.PetData, db *gamedata.DB) *Pet {
 		Colorful: p.GetMutationType()&8 != 0,
 
 		Image: image,
+	}
+
+	if gi := p.GetGlassInfo(); gi != nil {
+		out.GlassType = int32(gi.GetGlassType())
+		out.GlassValue = gi.GetGlassValue()
 	}
 
 	if m, ok := db.Medal(p.GetWearMedalConfId()); ok {
@@ -248,6 +271,37 @@ func FillSizePercentile(db *gamedata.DB, pets ...*Pet) {
 		p.WeightMin, p.WeightMax = float64(info.WeightLow)/1000, float64(info.WeightHigh)/1000
 		p.HeightPct = SizePercentile(p.HeightM, p.HeightMin, p.HeightMax)
 		p.WeightPct = SizePercentile(p.WeightKg, p.WeightMin, p.WeightMax)
+	}
+}
+
+// FillGlass 读取时注入炫彩外观的名称/粒子/两色(静态表,不入库)。
+// 旧宠物若在本次改动前入库,data 里没有 glass_info,需游戏重新同步后才会有炫彩头像。
+func FillGlass(db *gamedata.DB, pets ...*Pet) {
+	for _, p := range pets {
+		if p.GlassType == 0 {
+			p.Glass = nil
+			continue
+		}
+		st, particle, ok := db.GlassStyleForBase(p.GlassType, p.GlassValue, p.BaseConfID)
+		if !ok {
+			p.Glass = nil
+			continue
+		}
+		g := &PetGlass{
+			Type: p.GlassType, Value: p.GlassValue,
+			Name: st.Name, Color1: st.Color1, Color2: st.Color2, Particle: particle,
+			Season: st.Season,
+		}
+		if particle == "" && p.GlassType == gamedata.GlassHidden {
+			g.HiddenID = p.GlassValue
+		} else if p.GlassType == gamedata.GlassCommon && p.GlassValue > 39 {
+			g.ParticleID = p.GlassValue >> 20
+			g.ColorID = p.GlassValue & ((1 << 20) - 1)
+		} else {
+			g.ParticleID = p.GlassType
+			g.ColorID = p.GlassValue
+		}
+		p.Glass = g
 	}
 }
 

@@ -56,7 +56,7 @@ export default function PetTable({ pets, selected, sorts, onSort, itemProps }) {
               <td className="col-pet">
                 <div className="pet-cell">
                   <div className="pet-av">
-                    <Avatar p={p} />
+                    <Avatar p={p} fx />
                     <span className="pet-lv" title={`等级 ${p.level}`}>{p.level}</span>
                   </div>
                   <div className="pet-main">

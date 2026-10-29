@@ -91,12 +91,14 @@ func buildWhere(f Filter, account string) (string, []any) {
 	addEq("talent_rank", f.TalentRank)
 	addEq("speciality", f.Speciality)
 	addEq("partner_mark", f.PartnerMark)
-	// Form 过滤:指定了具体形态时精确匹配;未指定但有搜索条件时只显示默认形态(排除地区/季节形态)。
+	// Form 过滤:指定了具体形态时精确匹配;未指定但有搜索条件时只显示默认形态
+	// (排除地区/季节形态)。若该物种只有非默认形态(如雪绒鸟的春/夏/秋/本来),
+	// 仍要返回,否则按名称搜索会得到空列表。
 	if f.Form != "" {
 		where = append(where, "form=?")
 		args = append(args, f.Form)
 	} else if f.Search != "" || len(f.SearchSpecies) > 0 {
-		where = append(where, "(form='' OR form IS NULL)")
+		where = append(where, "(form='' OR form IS NULL OR NOT EXISTS (SELECT 1 FROM pets d WHERE d.account=pets.account AND d.species=pets.species AND (d.form='' OR d.form IS NULL)))")
 	}
 	if f.Shiny == "1" {
 		where = append(where, "shiny=1")

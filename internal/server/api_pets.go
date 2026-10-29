@@ -86,6 +86,7 @@ func (s *Server) handlePets(w http.ResponseWriter, r *http.Request) {
 		pets = []*pet.Pet{}
 	}
 	pet.FillSizePercentile(s.db, pets...) // 读取时注入身高/体重范围与百分位(静态参考,不入库)
+	pet.FillGlass(s.db, pets...)          // 炫彩头像名称/粒子/两色(静态表,不入库)
 	writeJSON(w, map[string]any{"total": total, "pets": pets})
 }
 
@@ -101,6 +102,7 @@ func (s *Server) handlePet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pet.FillSizePercentile(s.db, p)
+	pet.FillGlass(s.db, p)
 	writeJSON(w, p)
 }
 
@@ -127,6 +129,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	for _, ev := range events {
 		if ev.Pet != nil {
 			pet.FillSizePercentile(s.db, ev.Pet)
+			pet.FillGlass(s.db, ev.Pet)
 		}
 	}
 	writeJSON(w, events)

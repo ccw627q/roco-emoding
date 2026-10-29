@@ -152,29 +152,98 @@ const (
 // (客户端 PetUtils.GetShineDataValue 即按 20 位拆)。
 const glassParticleShift = 20
 
+// GlassStyle 是炫彩头像的显示配色(COLOR_RANDOM_CONF.ui_color_1/2 或
+// HIDDEN_GLASS_CONF.glass_color_1/2)。Pets 是隐藏炫彩对应的赛季宠物 petbase。
+type GlassStyle struct {
+	Name   string   `json:"name"`
+	Color1 string   `json:"c1"`
+	Color2 string   `json:"c2"`
+	Season int32    `json:"season,omitempty"`
+	Pets   []uint32 `json:"pets,omitempty"`
+}
+
+func containsBase(list []uint32, base uint32) bool {
+	for _, id := range list {
+		if id == base {
+			return true
+		}
+	}
+	return false
+}
+
+// glassPacked 解析旧格式普通炫彩:glass_value = (粒子id << 20) | 配色id。
+func (db *DB) glassPacked(glassValue int32) (GlassStyle, string, bool) {
+	if glassValue <= 0 {
+		return GlassStyle{}, "", false
+	}
+	v := uint32(glassValue)
+	st, ok := db.glassCommon[v&(1<<glassParticleShift-1)]
+	particle := db.glassParticles[key(v>>glassParticleShift)]
+	if !ok && particle == "" {
+		return GlassStyle{}, "", false
+	}
+	return st, particle, true
+}
+
+// glassDirect 解析新格式:glass_type 直接是粒子 ID(1-4),glass_value 是色卡 ID(1-39)。
+func (db *DB) glassDirect(glassType, glassValue int32) (GlassStyle, string, bool) {
+	if glassType < 1 || glassType > 4 || glassValue < 1 || glassValue > 39 {
+		return GlassStyle{}, "", false
+	}
+	st, ok := db.glassCommon[uint32(glassValue)]
+	if !ok {
+		return GlassStyle{}, "", false
+	}
+	particle := db.glassParticles[key(uint32(glassType))]
+	if particle == "" {
+		return GlassStyle{}, "", false
+	}
+	return st, particle, true
+}
+
+// GlassStyleOf 解析 glass_info。旧普通格式按 20 位拆色号/粒子;隐藏/赛季炫彩
+// (glass_type=2, glass_value=隐藏样式 id 1~4/1000)优先按隐藏表解释,与“是不是赛季宠物”
+// 无关——特殊渠道的其它宠物也能带赛季炫彩(如两只岚鸟 2/3=狂欢怪谈/铅字幻梦)。
+// 新格式 type=1..4 粒子、value=1..39 色卡只在隐藏表没有该 value 时生效。
+func (db *DB) GlassStyleOf(glassType, glassValue int32) (GlassStyle, string, bool) {
+	if glassType == GlassHidden {
+		if st, ok := db.glassHidden[uint32(glassValue)]; ok {
+			return st, "", true
+		}
+	}
+	if glassType == GlassCommon && glassValue > 39 {
+		return db.glassPacked(glassValue)
+	}
+	if st, particle, ok := db.glassDirect(glassType, glassValue); ok {
+		return st, particle, true
+	}
+	return GlassStyle{}, "", false
+}
+
+// GlassStyleForBase 保留给宠物数据调用;赛季炫彩不再按 petbase 区分,直接走 GlassStyleOf。
+func (db *DB) GlassStyleForBase(glassType, glassValue int32, _ uint32) (GlassStyle, string, bool) {
+	return db.GlassStyleOf(glassType, glassValue)
+}
+
 // GlassDesc 返回炫彩外观的中文描述(见 docs/data.md 3.5):
 // 隐藏炫彩给外观名(暗夜拾光…),普通炫彩给「粒子·配色」(四角星·亮X暗 - 浅紫橙)。
 // 非炫彩或查不到时返回空串(调用方自行兜底)。
 func (db *DB) GlassDesc(glassType, glassValue int32) string {
-	switch glassType {
-	case GlassHidden:
-		return db.glassNames[key(uint32(glassValue))]
-	case GlassCommon:
-		if glassValue <= 0 {
-			return ""
-		}
-		particle := db.glassParticles[key(uint32(glassValue)>>glassParticleShift)]
-		color := db.glassColors[key(uint32(glassValue)&(1<<glassParticleShift-1))]
-		switch {
-		case particle != "" && color != "":
-			return particle + "·" + color
-		case color != "":
-			return color
-		default:
-			return particle
-		}
+	st, particle, ok := db.GlassStyleOf(glassType, glassValue)
+	if !ok {
+		return ""
 	}
-	return ""
+	if glassType == GlassHidden {
+		return st.Name
+	}
+	switch {
+	case particle != "" && st.Name != "":
+		return particle + "·" + st.Name
+	case st.Name != "":
+		return st.Name
+	default:
+		return particle
+	}
 }
 
 // PetEggGroups 返回某 petbase 形态的蛋组列表(社区名+描述,按配置顺序);无则返回 nil。

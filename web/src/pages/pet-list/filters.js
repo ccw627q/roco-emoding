@@ -51,7 +51,8 @@ function catchAfterTs(range) {
 // 声音/体重:预设标签(rough/melodious/tiny/big)由后端按 voiceTag/weightTag 转换为范围;
 // 仅在「自定义」时附带前端输入的数值范围,避免预设与旧自定义值冲突。
 export function withCatch(f) {
-  const { catchRange, voiceTag, weightTag, voiceMin, voiceMax, weightMin, weightMax, ...rest } = f
+  // searchLabel 是搜索框里保留的进化链显示文本,只用于 UI,不发给后端。
+  const { catchRange, voiceTag, weightTag, voiceMin, voiceMax, weightMin, weightMax, searchLabel, ...rest } = f
   const ts = catchAfterTs(catchRange)
   const out = { ...rest }
   if (ts > 0) out.catchAfter = ts

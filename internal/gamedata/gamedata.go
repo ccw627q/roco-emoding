@@ -13,6 +13,11 @@ import (
 //go:embed data/names.json
 var namesJSON []byte
 
+// 炫彩头像配色(COLOR_RANDOM_CONF 界面色 + HIDDEN_GLASS_CONF 隐藏色,由 gen_glass.py 生成)。
+//
+//go:embed data/glass_styles.json
+var glassStylesJSON []byte
+
 // 技能 id→名(SKILL_CONF,由解包产物 RocoTools skills.json 转出;PVP 首用技能展示用)。
 //
 //go:embed data/skills.json
@@ -56,6 +61,8 @@ type DB struct {
 	glassNames     map[string]string
 	glassColors    map[string]string
 	glassParticles map[string]string
+	glassCommon    map[uint32]GlassStyle // 普通炫彩配色 id -> 两色
+	glassHidden    map[uint32]GlassStyle // 隐藏炫彩 id -> 名称/两色
 	evoIndex       map[uint32][]uint32 // 进化链分组 -> 该链各 petbase_id
 	imgFiles       map[string]bool     // 实际 embed 的图片相对路径(异色图缺失时回退普通)
 	// UI 图标索引: 语义键 -> 图标原始文件名(webp 保持原名),Go 侧拼 <组>/<原名>.webp。
@@ -337,7 +344,33 @@ func Load() (*DB, error) {
 	if err := db.loadDmgCalc(); err != nil {
 		return nil, err
 	}
+	if err := db.loadGlassStyles(); err != nil {
+		return nil, err
+	}
 	return db, nil
+}
+
+func (db *DB) loadGlassStyles() error {
+	var raw struct {
+		Common map[string]GlassStyle `json:"common"`
+		Hidden map[string]GlassStyle `json:"hidden"`
+	}
+	if err := json.Unmarshal(glassStylesJSON, &raw); err != nil {
+		return err
+	}
+	db.glassCommon = make(map[uint32]GlassStyle, len(raw.Common))
+	for k, v := range raw.Common {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			db.glassCommon[uint32(id)] = v
+		}
+	}
+	db.glassHidden = make(map[uint32]GlassStyle, len(raw.Hidden))
+	for k, v := range raw.Hidden {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			db.glassHidden[uint32(id)] = v
+		}
+	}
+	return nil
 }
 
 // OpcodeNames 返回 opcode 整数到 ZoneSvrCmd 名称的映射。

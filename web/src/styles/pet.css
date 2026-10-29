@@ -48,6 +48,26 @@ img.pet-avatar { object-fit: cover; }
 .mark-img { width: 18px; height: 18px; object-fit: contain; margin-left: 4px; vertical-align: middle; }
 .mark-shiny { background: #3a2f6b; color: #c9b6ff; }
 .mark-colorful { background: #6b2f50; color: #ffb6e0; }
+/* 炫彩标记可悬停:用游戏原版色卡(card_*/card_p*_c*/hidden_*)弹出预览。 */
+.mark-wrap { position: relative; display: inline-flex; align-items: center; margin-left: 4px; vertical-align: middle; outline: none; }
+.mark-wrap .mark-img { margin-left: 0; }
+.mark-season-img { width: 16px; height: 16px; object-fit: contain; margin-left: 4px; vertical-align: middle; }
+.mark-wrap .mark-season-img { margin-left: 0; }
+.mark-season-ic {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 5px; margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, .18); vertical-align: middle;
+}
+.mark-wrap .mark-season-ic { margin-left: 0; }
+.mark-season-ic svg { width: 11px; height: 11px; display: block; }
+.dazzling-pop {
+  position: fixed; z-index: 2000; width: 110px; padding: 0; border: 0;
+  background: transparent; box-shadow: none; pointer-events: none;
+}
+.dazzling-pop img { display: block; width: 100%; }
+.dazzling-pop .dazzling-fallback {
+  display: block; width: 100%; aspect-ratio: 280 / 154; border-radius: 6px;
+}
 .mark-form { background: #2f4a3a; color: #a8e6c0; font-weight: 500; }
 
 /* 蛋组(繁殖组)标签:多个组名并排,hover 显示官方描述 */

@@ -49,11 +49,13 @@ export default function SearchBox({ value, onChange, onSearch }) {
       onChange(item.species[0])
       onSearch(item.species[0])
     } else {
-      // 进化链分支:用物种列表精确筛选,search 留空,传 form 按形态过滤
+      // 进化链分支:用物种列表精确筛选,search 留空,传 form 按形态过滤;
+      // label 单独回传,避免父级把 search 置空后输入框里的链名被清掉。
       setQuery(item.label)
       onChange('')
-      onSearch('', item.species, item.form)
+      onSearch('', item.species, item.form, item.label)
     }
+    setSuggestions([])
     setOpen(false)
   }
 

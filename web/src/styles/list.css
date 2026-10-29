@@ -110,8 +110,8 @@ table.pets td.muted { color: var(--tbl-fg-dim); }
 .stat-stack .stat-value { line-height: 20px; }
 .stat-stack .stat-pct { font-size: 12px; line-height: 16px; opacity: .65; }
 table.pets .pet-cell { gap: 10px; }
-table.pets .pet-av { position: relative; display: inline-flex; flex: none; }
-table.pets .pet-avatar { width: 48px; height: 48px; border-radius: 10px; font-size: 20px; }
+table.pets .pet-av { position: relative; display: inline-flex; flex: none; background: var(--bg-3); border-radius: 10px; }
+table.pets .pet-avatar { width: 48px; height: 48px; border-radius: 10px; font-size: 20px; background: transparent; }
 table.pets .pet-lv {
   position: absolute; left: -2px; bottom: -2px; z-index: 5; min-width: 0; padding: 1px 4px;
   border-radius: 999px; background: rgba(4, 8, 14, .86); color: #fff;

@@ -236,9 +236,9 @@ export default function PetList() {
         <div className="toolbar list-toolbar">
           <button className="btn filter-toggle" onClick={() => setCollapsed((c) => !c)}>筛选</button>
           <SearchBox
-            value={filter.search || ''}
-            onChange={(v) => set({ search: v, searchSpecies: null, form: null })}
-            onSearch={(v, species, form) => set({ search: v, searchSpecies: species || null, form: form || null, page: 1 })}
+            value={filter.searchLabel || filter.search || ''}
+            onChange={(v) => set({ search: v, searchLabel: null, searchSpecies: null, form: null })}
+            onSearch={(v, species, form, label) => set({ search: v, searchLabel: label || null, searchSpecies: species || null, form: form || null, page: 1 })}
           />
           <select className="select sort-select" value={primary.key} onChange={(e) => setPrimary(e.target.value)}>
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
