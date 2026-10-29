@@ -46,6 +46,8 @@
 > AES 字节置换变体、Bin/luac 专属处理,无需 usmap)。**CUE4Parse 的 NRCLua 只解无头 luac,
 > 漏了带 `{0xFA,0xE5,0xC0}+len` 头的那批(约占 9 成,其 AES 对整段解密 padding 失败),
 > `scripts/unpack/patches/nrclua-luac-header.patch` 剥头修复,由 unpack.sh 幂等应用到克隆**。
+> **Windows 本地更新**（`update_game.ps1`）用不在仓库内的 `CUE4Parse_src/` + `NrcUnpack/`；
+> V12 压缩块 MLE 解密修复、验证与补丁说明见 [pak-v12-mle.md](pak-v12-mle.md)。
 > 依赖 dotnet-sdk 10+ 与 CUE4Parse 克隆
 > (默认 `~/Git/gh/CUE4Parse`,`CUE4PARSE_DIR` 覆盖);首次运行自动下载 oodle/zlib-ng 到
 > `~/.cache/nrc-unpack`。AES 主密钥默认值已内置在 `unpack.sh`(`DEFAULT_AES`,换密钥的版本用

@@ -1,0 +1,14 @@
+--- a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs
+@@ -58,8 +58,10 @@
+                 // Read the compressed block
+                 reader.ReadAt(block.CompressedStart, compressedBuffer, 0, srcSize);
+ 
++                // Each compression block is encrypted as a single MLE slice, not as part of a chunked stream.
++                // Pass exactly srcSize: MLE derives its block layout from the ciphertext length.
+                 var compressed = pakEntry.IsEncrypted
+-                    ? FConfigurableCrypto.DecryptChunked(compressedBuffer, (byte) pakEntry.CustomData, AesKey, pakEntry.Name)
++                    ? FConfigurableCrypto.Decrypt(compressedBuffer[..srcSize], (byte) pakEntry.CustomData, AesKey, pakEntry.Name)
+                     : compressedBuffer;
+ 
+                 // Calculate the uncompressed size,

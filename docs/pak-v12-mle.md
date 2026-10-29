@@ -1,0 +1,117 @@
+# V12 PAK 压缩块 MLE 解密修复（CommonStatic zlib 失败）
+
+面向下次交接/换机器：症状、根因、实际改动、验证命令，以及本地解包工具链在哪。
+
+## 症状
+
+更新游戏数据时 `NrcUnpack` 导出失败：
+
+```text
+NRC/Content/NewRoco/Modules/System/Common/CommonStatic/Textures/CommonStatic.uasset
+[pak=...\Pak\pakchunk1-WindowsNoEditor_3_P.pak]:
+System.IO.FileLoadException: Failed to decompress Zlib data (Expected: 65536, Result: 0)
+   at CUE4Parse.Compression.Compression.Decompress(...)
+   at CUE4Parse.UE4.Pak.PakFileReader.NRCExtractEntry(...)
+   at CUE4Parse.UE4.Pak.PakFileReader.NRCExtract(...)
+```
+
+日志按 `.uasset` 包名归因，但真正失败的是同目录的 **`CommonStatic.uexp`**（65 个压缩块，
+解压后 4,194,643 字节）。`.uasset` 本身只有 914 字节，能正常解开，别被文件名误导。
+
+## 根因
+
+- 该 pak 是 V12 格式，条目为 `IsEncrypted=true`、`CustomData=15`、`CompressionMethod=Zlib`、
+  `CompressionBlockSize=65536`。`CustomData=15` 在 `FConfigurableCrypto` 策略表里是
+  **MLE + 文件名派生密钥**。
+- V12 的每个 **压缩块** 是单独做一次 MLE 加密（`DecryptSlice`），块与块之间有 16 字节对齐填充。
+- MLE 的内部块布局由 **整段密文的长度** 决定（`DecryptSlice` 用 `sqrt(length)` 推算 blockSize、
+  用密文哈希推算块顺序），不是位置无关的流密码。
+- 旧实现把每个压缩块当成 4KB 连续流，调用 `FConfigurableCrypto.DecryptChunked`。压缩块大小通常
+  不是 4096 的整数倍，MLE 在块尾会按错误的密文长度切分，解密错位，zlib 校验直接 `Result: 0`。
+- **未压缩大文件** 才是 4KB 分块加密：例如 `ScriptC/Data/Bin/BinDataCompressed/*.bytes` 的
+  `blocks=0`、`compressed=uncompressed=9MB+`，这类仍应走 `DecryptChunked`，不要改。
+
+## 修复
+
+文件：`CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs`
+（`NRCExtractEntry` 的压缩块分支）
+
+修改前：
+
+```csharp
+var compressed = pakEntry.IsEncrypted
+    ? FConfigurableCrypto.DecryptChunked(compressedBuffer, (byte) pakEntry.CustomData, AesKey, pakEntry.Name)
+    : compressedBuffer;
+```
+
+修改后：
+
+```csharp
+// Each compression block is encrypted as a single MLE slice, not as part of a chunked stream.
+// Pass exactly srcSize: MLE derives its block layout from the ciphertext length.
+var compressed = pakEntry.IsEncrypted
+    ? FConfigurableCrypto.Decrypt(compressedBuffer[..srcSize], (byte) pakEntry.CustomData, AesKey, pakEntry.Name)
+    : compressedBuffer;
+```
+
+两个关键点：
+
+1. 用 `Decrypt`（单段/`DecryptSlice`），不要用 `DecryptChunked`。
+2. 必须传 `compressedBuffer[..srcSize]`，不能把复用的整个 buffer 传进去。`compressedBuffer` 会按
+   之前最大块分配并复用，多出来的旧字节会改变 MLE 的密文长度，导致块布局算错。
+
+仓库内补丁：`scripts/unpack/patches/nrc-pak-mle-block.patch`，由 `scripts/unpack.sh` 自动应用。
+
+## 验证
+
+### Windows（`update_game.ps1` 使用的本地工具）
+
+```powershell
+dotnet build E:\rocom-capture\NrcUnpack\NrcUnpack.csproj -c Release
+E:\rocom-capture\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
+  --inspect "CommonStatic/Textures/CommonStatic.uexp"
+```
+
+预期关键输出：
+
+```text
+pak=pakchunk1-WindowsNoEditor_3_P.pak version=12 encrypted=True customData=15 compression=Zlib blockSize=65536
+offset=617 structSize=1097 compressed=522544 uncompressed=4194643 blocks=65
+read ok: 4194643 bytes head=7EDC760E7EDC760EC14C674E00000000
+```
+
+再导出纹理，确认 JSON + PNG：
+
+```powershell
+E:\rocom-capture\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
+  --filter "NRC/Content/NewRoco/Modules/System/Common/CommonStatic/Textures/CommonStatic." `
+  --out <临时目录> --force
+```
+
+预期 0 失败，`CommonStatic.png` 为 2048×2048 RGBA，`CommonStatic.json` 正常。该补丁包内
+4 个资源包（CommonStatic、MainUIStatic、NRCTextTemplateData、UMG_UIIcon）全量导出也应 0 失败。
+
+### Linux / 其他机器
+
+```bash
+CUE4PARSE_DIR=~/Git/gh/CUE4Parse ./scripts/unpack.sh --list CommonStatic
+```
+
+`unpack.sh` 会按文件名顺序尝试 `scripts/unpack/patches/*.patch`，已修复或目标文件不存在时
+`git apply --check` 失败，自动跳过。当前 Linux 工具没有 Windows 版的 `--inspect` 参数；需要时
+可直接导出，或用 `--filter` 缩小范围定位。
+
+## 交接注意
+
+- **Windows 一键更新用本地 gitignore 的工具，不在仓库里**：
+  - `E:\rocom-capture\CUE4Parse_src\`：本地修改版 CUE4Parse，含 V12 自定义加密
+    （`FConfigurableCrypto`、`Algorithms/`、`NRCPakFileReader.cs`，以及对 `FPakEntry.cs`、
+    `FPakInfo.cs`、`PakFileReader.cs`、`RocoKingdomWorldAes.cs` 的改动）。
+  - `E:\rocom-capture\NrcUnpack\`：Windows 解包器（含 `--inspect` 诊断参数）。
+  - `update_game.ps1` / `auto_update.ps1` 每次先 `dotnet build` 这份源码再运行，所以修源码后
+    直接重跑脚本即可生效。
+- 换机器时：要么复制整个 `CUE4Parse_src`，要么在目标 CUE4Parse 克隆里补齐上述 V12 文件/改动，
+  再应用 `nrc-pak-mle-block.patch`。只打这一行补丁而克隆里没有 `NRCPakFileReader.cs` 是不会生效的。
+- `scripts/unpack/` 是 Linux 侧解包器，本身不实现解密，只引用 `CUE4PARSE_DIR` 指向的 CUE4Parse。
+- 以后看到 `Failed to decompress`，先看 `update_game.ps1` 在 exit 2 时打印的 `[err]` 清单，再按
+  本文核对 pak 条目的 `version/customData/compression/blocks`。

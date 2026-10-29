@@ -28,6 +28,10 @@
 3. 生成脚本直接读 `parsed/`(解包根统一用环境变量 `ROCOM_PARSED` 覆盖,默认
    `E:\rocom-capture\parsed`),产出随仓库提交的生成物。
 
+> **Windows 本机工具链（不入库）**: `update_game.ps1` / `auto_update.ps1` 用 `.gitignore` 忽略的
+> `E:\rocom-capture\CUE4Parse_src\`（含 V12 PAK 自定义加密）和 `NrcUnpack\` 解包；换工具/换机器时
+> 先看 [docs/pak-v12-mle.md](docs/pak-v12-mle.md)（V12 压缩块 MLE 解密修复、补丁、验证命令）。
+
 ## 约定
 
 - Go：`go build ./...`。代码生成:`uv run python scripts/gen_proto.py`(all.pb → internal/pb)、

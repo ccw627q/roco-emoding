@@ -45,15 +45,18 @@ CUE4PARSE_DIR="${CUE4PARSE_DIR:-$HOME/Git/gh/CUE4Parse}"
 }
 export CUE4PARSE_DIR
 
-# CUE4Parse 的 NRCLua 只解无头 luac,漏了带 {0xFA,0xE5,0xC0}+len 头的那批(约占 9 成,
-# 导致其 AES 对整段解密 padding 失败)。补丁剥掉该头再解密;幂等:已应用(git apply --check
-# 失败)则跳过。补丁随 fresh clone 自动应用,新版本上游修复后 --check 失败自然跳过。
-PATCH="$SCRIPT_DIR/unpack/patches/nrclua-luac-header.patch"
-if [[ -f "$PATCH" ]]; then
+# CUE4Parse 补丁按文件名顺序幂等应用: 已应用或目标文件不存在时 --check 失败, 自动跳过。
+# - nrclua-luac-header.patch: NRCLua 只解无头 luac,漏了带 {0xFA,0xE5,0xC0}+len 头的那批
+#   (约占 9 成,导致 AES 对整段解密 padding 失败),补丁剥头后再解密。
+# - nrc-pak-mle-block.patch: V12 压缩块必须逐块单段 MLE 解密,不能按 4KB 连续分块;需要克隆
+#   里已有本地 V12 自定义加密支持 (FConfigurableCrypto/NRCPakFileReader),详见 docs/pak-v12-mle.md。
+# 新补丁直接放进 patches/, 无需改脚本。
+for PATCH in "$SCRIPT_DIR"/unpack/patches/*.patch; do
+    [[ -f "$PATCH" ]] || continue
     if git -C "$CUE4PARSE_DIR" apply --check "$PATCH" >/dev/null 2>&1; then
-        git -C "$CUE4PARSE_DIR" apply "$PATCH" && echo "已应用 NRCLua luac 头补丁到 $CUE4PARSE_DIR"
+        git -C "$CUE4PARSE_DIR" apply "$PATCH" && echo "已应用 $(basename "$PATCH") 到 $CUE4PARSE_DIR"
     fi
-fi
+done
 
 # 解析:剥离本脚本私有的 --no-post(C# 工具不识别);记录 --out、是否 --aes、是否只列不导。
 DEFAULT_AES="0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
