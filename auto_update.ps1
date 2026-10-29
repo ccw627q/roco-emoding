@@ -3,11 +3,12 @@
 # 用法: E:\rocom-capture\auto_update.ps1
 # 增量模式: 只导出更新的文件, 首次运行或游戏更新后自动全量导出
 #
-# V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto + DecryptChunked)
+# V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto)
 #   - V11 PAK (strategy 0x00): AES-256 自定义变体 ✓ 完全支持
 #   - V12 PAK (strategy 0x01~0x0F): 可配置加密系统 ✓ 完全支持
-#     • 所有策略均支持 (MLE 分块解密, 4KB 独立解密)
-#     • 130 个 PAK 全部挂载成功, 997,745 个文件索引
+#     • 压缩块: 逐块单段 MLE 解密 (每个压缩块独立加密, 不能按 4KB 连续分块)
+#     • 未压缩大文件: 按 4KB 分块解密
+#     • 全部 V11/V12 PAK 挂载成功
 
 $ErrorActionPreference = "Stop"
 
@@ -205,7 +206,7 @@ Write-Host "  - 然后浏览器打开: http://127.0.0.1:5173/" -ForegroundColor 
 Write-Host ""
 
 # V12 提示
-Write-Host "提示: 当前已完全支持 V11+V12 PAK 格式 (FConfigurableCrypto + DecryptChunked)" -ForegroundColor Cyan
+Write-Host "提示: 当前已完全支持 V11+V12 PAK 格式 (FConfigurableCrypto)" -ForegroundColor Cyan
 Write-Host "  - V11 基础包: 完全支持" -ForegroundColor Gray
-Write-Host "  - V12 补丁包: 完全支持 (MLE 分块解密, 130 PAK 全部挂载)" -ForegroundColor Gray
+Write-Host "  - V12 补丁包: 完全支持 (压缩块逐块单段 MLE, 未压缩大文件 4KB 分块)" -ForegroundColor Gray
 Write-Host ""

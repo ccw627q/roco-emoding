@@ -3,11 +3,12 @@
 # 功能: 解包游戏 pak - 解码 Bin - 生成数据 - 构建前端 - 编译 exe
 # 增量模式: 只处理更新的文件
 #
-# V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto + DecryptChunked)
+# V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto)
 #   - V11 PAK (strategy 0x00): AES-256 自定义变体 ✓ 完全支持
 #   - V12 PAK (strategy 0x01~0x0F): 可配置加密系统 ✓ 完全支持
-#     • 所有策略均支持 (MLE 分块解密, 4KB 独立解密)
-#     • 130 个 PAK 全部挂载成功, 997,745 个文件索引
+#     • 压缩块: 逐块单段 MLE 解密 (每个压缩块独立加密, 不能按 4KB 连续分块)
+#     • 未压缩大文件: 按 4KB 分块解密
+#     • 全部 V11/V12 PAK 挂载成功
 
 $ErrorActionPreference = "Stop"
 
@@ -132,6 +133,14 @@ if ($code -eq 1) {
 }
 if ($code -eq 2) {
     Write-Host "  [WARN] 部分文件导出失败, 但核心数据可能已成功" -ForegroundColor Yellow
+    # NrcUnpack 的失败详情在 stderr 的 [err] 行里; 只打印这些, 避免刷屏
+    $unpackErrors = @($script:cmdOutput | ForEach-Object { "$_" } | Where-Object { $_ -match '^\[err\]' })
+    if ($unpackErrors.Count -gt 0) {
+        Write-Host "  失败文件:" -ForegroundColor Yellow
+        $unpackErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
+    } else {
+        Write-Host "  未捕获到 [err] 详情, 请查看上方解包输出。" -ForegroundColor Yellow
+    }
 }
 Write-Host "  解包完成" -ForegroundColor Green
 
@@ -301,8 +310,8 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "exe 位置: $DIST_DIR\恶魔叮.exe" -ForegroundColor Gray
 Write-Host ""
-Write-Host "提示: 当前已完全支持 V11+V12 PAK 格式 (FConfigurableCrypto + DecryptChunked)" -ForegroundColor Cyan
-Write-Host "  - 130 个 PAK 全部挂载成功, 997,745 个文件索引" -ForegroundColor Gray
+Write-Host "提示: 当前已完全支持 V11+V12 PAK 格式 (FConfigurableCrypto)" -ForegroundColor Cyan
+Write-Host "  - 压缩块逐块单段 MLE 解密, 未压缩大文件按 4KB 分块解密" -ForegroundColor Gray
 Write-Host ""
 Write-Host "下一步: 重启 恶魔叮.exe 即可使用最新数据" -ForegroundColor White
 Write-Host ""

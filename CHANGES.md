@@ -1,5 +1,13 @@
 # 修改记录
 
+## 2026-10-29 解包工具修复 V12 压缩块解密
+
+- 修复 `pakchunk1-WindowsNoEditor_3_P.pak` 导出 `CommonStatic.uexp` 时报 `Failed to decompress Zlib data (Expected: 65536, Result: 0)`。
+- 根因：V12 的每个 pak 压缩块是**单独做一次 MLE 加密**（该文件策略 15 = 文件名派生密钥），CUE4Parse 的 NRC 读取器却按 4KB 连续分块调用 `DecryptChunked`；压缩块大小不是 4096 整数倍时块尾/后续块解密错位，zlib 校验失败。
+- 压缩块改为 `FConfigurableCrypto.Decrypt` 单段解密，并按 `srcSize` 精确切片（MLE 的块布局由密文长度决定）；未压缩大文件仍走 chunked。
+- 验证：`CommonStatic` 导出为 2048×2048 PNG + JSON，65 个压缩块共 4,194,643 字节全部解压通过；该补丁包内 4 个资源包（含 MainUIStatic）全量导出 0 失败。解包工具新增 `--inspect <substr>` 可查看条目是否加密/压缩块信息并试读。
+- `update_game.ps1` / `auto_update.ps1` 的 V12 加密说明更新为实际实现；`update_game.ps1` 在解包部分失败（exit 2）时会打印 `[err]` 失败文件清单，不再只留一行 WARN。
+
 ## 2026-10-29 炫彩头像轮廓光
 
 - 宠物数据接入 `PetData.glass_info`：`glass_type/glass_value` 随宠物入库，读取时按解包的 `COLOR_RANDOM_CONF`（39 套普通炫彩界面色）和 `HIDDEN_GLASS_CONF`（5 套隐藏炫彩）生成名称、粒子、双色。
