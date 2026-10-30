@@ -1,7 +1,8 @@
 import React, { Suspense, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons } from './api'
 import { AccountContext, IconsContext } from './context'
+import { ShellControls } from './components/ShellControls'
 import { dropBoxFilter } from './pages/pet-list/filters'
 import { useStoredJSON } from './hooks/useStoredState'
 
@@ -72,19 +73,17 @@ function themePalette(bg) {
 }
 
 const NAV = [
-  { to: '/pets', label: '宠物列表', icon: '🐾' },
-  { to: '/events', label: '捕获事件', icon: '🔔' },
-  { to: '/eggs', label: '精灵蛋', icon: '🥚' },
-  { to: '/map', label: '实时地图', icon: '🗺️' },
+  { to: '/pets', label: '宠物列表', img: '/home-icons/pets-star.webp' },
+  { to: '/events', label: '捕获事件', img: '/home-icons/events-star.webp' },
+  { to: '/eggs', label: '精灵蛋', img: '/home-icons/egg.webp' },
+  { to: '/map', label: '实时地图', img: '/home-icons/map.webp' },
   { to: '/meteor', label: '陨石识别', icon: '🌠' },
-  { to: '/pvp', label: 'PVP', icon: '⚔️' },
+  { to: '/pvp', label: 'PVP', img: '/home-icons/pvp.webp' },
   { to: '/debug', label: '调试', icon: '🐞' },
 ]
 
-// uidOf 从账号键 "UID:<user_id>" 取出 user_id(用于展示 nickname(user_id))。
-const uidOf = (acc) => (acc || '').replace(/^UID:/, '')
-
 // App 全局壳:顶栏导航 + 账号切换 + 底部 tab(移动),并分发账号/图标两个全局 Context。
+// 首页(功能导航)是独立外壳:隐藏顶栏/底部 tab,账号与主题控件由首页 header 复用。
 export default function App() {
   const [accounts, setAccounts] = useState([])
   const [account, setAccount] = useState(getCurrentAccount())
@@ -97,6 +96,7 @@ export default function App() {
     ? bgPref.color
     : (bgPref.mode === 'day' ? BG_DAY : BG_NIGHT)
   const location = useLocation()
+  const isHome = location.pathname === '/' || location.pathname === '/home'
   // 双击当前激活的导航项:平滑滚动回页面顶部(非激活项照常跳转,不滚动)
   const onNavDoubleClick = (to) => () => {
     if (location.pathname === to) window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -142,51 +142,34 @@ export default function App() {
   const navLinks = (base) => NAV.map((n) => (
     <NavLink key={n.to} to={n.to} onDoubleClick={onNavDoubleClick(n.to)}
       className={({ isActive }) => base + (isActive ? ' active' : '')}>
-      <span className={base === 'tab' ? 'tab-icon' : 'nav-icon'}>{n.icon}</span>
+      <span className={base === 'tab' ? 'tab-icon' : 'nav-icon'}>
+        {n.img ? <img className="nav-icon-img" src={n.img} alt="" draggable="false" /> : n.icon}
+      </span>
       <span className={base === 'tab' ? 'tab-label' : 'nav-label'}>{n.label}</span>
     </NavLink>
   ))
+
+  const controls = { accounts, account, switchAccount, bgIcon, bgTitle, toggleBg, bgColor, setBgPref }
 
   return (
     <AccountContext.Provider value={account}>
       <IconsContext.Provider value={icons}>
       <div className="app">
-        <header className="topbar">
-          <div className="brand">恶魔叮</div>
-          <nav className="topnav">{navLinks('navlink')}</nav>
-          <div className="topbar-right">
-            {accounts.length > 0 && (
-              <select
-                className="select account-select"
-                value={account} onChange={(e) => switchAccount(e.target.value)}
-                title="切换账号(玩家)"
-              >
-                {accounts.map((a) => (
-                  <option key={a.account} value={a.account}>{a.name} (UID:{uidOf(a.account)})</option>
-                ))}
-              </select>
-            )}
-            <div className="bg-controls">
-              <button className="btn btn-icon bg-toggle" title={bgTitle} onClick={toggleBg}>{bgIcon}</button>
-              <input
-                type="color"
-                className="bg-color"
-                value={bgColor}
-                title="自定义网页背景色"
-                aria-label="自定义网页背景色"
-                onChange={(e) => setBgPref({ mode: 'custom', color: e.target.value })}
-              />
-            </div>
-          </div>
-        </header>
+        {!isHome && (
+          <header className="topbar">
+            <Link className="brand" to="/" title="返回功能导航">恶魔叮</Link>
+            <nav className="topnav">{navLinks('navlink')}</nav>
+            <ShellControls className="topbar-right" {...controls} />
+          </header>
+        )}
 
-        <main className="content" key={account}>
+        <main className={'content' + (isHome ? ' content-home' : '')} key={account}>
           <Suspense fallback={<div className="page-loading"><span className="page-loading-dot" />加载中…</div>}>
-            <Outlet />
+            <Outlet context={{ controls }} />
           </Suspense>
         </main>
 
-        <nav className="bottomnav">{navLinks('tab')}</nav>
+        {!isHome && <nav className="bottomnav">{navLinks('tab')}</nav>}
       </div>
       </IconsContext.Provider>
     </AccountContext.Provider>

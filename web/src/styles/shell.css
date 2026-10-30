@@ -8,7 +8,11 @@
   display: flex; align-items: center; gap: 16px;
   padding: 10px 16px; background: var(--bg-1); border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
+.brand {
+  display: inline-flex; align-items: center; color: var(--fg);
+  font-weight: 700; font-size: 16px; white-space: nowrap; text-decoration: none;
+}
+.shell-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand-sub { color: var(--fg-dim); font-weight: 400; font-size: 12px; margin-left: 4px; }
 .topnav { display: flex; gap: 4px; }
 .navlink {
@@ -18,6 +22,7 @@
 }
 .navlink.active { background: var(--bg-3); color: var(--fg); font-weight: 600; }
 .navlink:hover { color: var(--fg); }
+.nav-icon-img { display: block; width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .account-select { margin-left: 0; max-width: 220px; }
 /* 右上角背景色控制:白天/黑夜切换 + 自定义色板 */
@@ -67,6 +72,7 @@ html[data-bg-light="1"] .page-loading { color: #57606a; }
   .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; color: var(--fg-dim); }
   .tab.active { color: var(--accent); }
   .tab-icon { font-size: 18px; }
+  .tab-icon .nav-icon-img { width: 18px; height: 18px; }
   .tab-label { font-size: 12px; font-weight: 600; }
   .content { padding: 12px; padding-bottom: 70px; }
   /* 地图页占满高度:底部导航为 sticky(在流内),content 的 flex:1 已停在其上方,

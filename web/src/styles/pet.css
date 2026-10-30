@@ -48,7 +48,7 @@ img.pet-avatar { object-fit: cover; }
 .mark-img { width: 18px; height: 18px; object-fit: contain; margin-left: 4px; vertical-align: middle; }
 .mark-shiny { background: #3a2f6b; color: #c9b6ff; }
 .mark-colorful { background: #6b2f50; color: #ffb6e0; }
-/* 炫彩标记可悬停:用游戏原版色卡(card_*/card_p*_c*/hidden_*)弹出预览。 */
+/* 炫彩标记可悬停:用游戏原版色卡(card_、card_p_c、hidden_ 系列)弹出预览。 */
 .mark-wrap { position: relative; display: inline-flex; align-items: center; margin-left: 4px; vertical-align: middle; outline: none; }
 .mark-wrap .mark-img { margin-left: 0; }
 .mark-season-img { width: 16px; height: 16px; object-fit: contain; margin-left: 4px; vertical-align: middle; }

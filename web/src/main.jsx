@@ -1,7 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { HashRouter, Routes, Route } from 'react-router-dom'
 import App from './App'
+import Home from './pages/Home'
 import PetList from './pages/pet-list/PetList'
 import Events from './pages/events/Events'
 import PetDetail from './pages/PetDetail'
@@ -16,6 +17,7 @@ const Debug = React.lazy(() => import('./pages/Debug'))
 // 样式按「基础 → 壳 → 共用面板/部件 → 各页」顺序引入(同名选择器的层叠顺序有意义)。
 import './styles/base.css'
 import './styles/shell.css'
+import './styles/home.css'
 import './styles/panel.css'
 import './styles/pet.css'
 import './styles/list.css'
@@ -32,7 +34,8 @@ createRoot(document.getElementById('root')).render(
     <HashRouter>
       <Routes>
         <Route element={<App />}>
-          <Route index element={<Navigate to="/pets" replace />} />
+          <Route index element={<Home />} />
+          <Route path="home" element={<Home />} />
           <Route path="pets" element={<PetList />} />
           <Route path="pets/:gid" element={<PetDetail />} />
           <Route path="events" element={<Events />} />
