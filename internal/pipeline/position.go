@@ -28,6 +28,7 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		p.observeStars(m.Session, acc, m.AppBody)
 		p.observeWilds(m.Session, acc, m.AppBody, m.Time, false)
 		p.observeMeteors(m.Session, acc, m.AppBody, m.Time, false)
+		p.observeGathers(m.Session, acc, m.AppBody, m.Time, false)
 		p.observeHome(m.Session, acc, m.AppBody)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpQueryBossNpcInfoRsp:
 		p.onFlowerNpcList(m, acc) // 全场景花种目录(0x0375):卡片页主数据源,见 flowerbattle.go
@@ -71,9 +72,10 @@ func (p *Pipeline) onEnterScene(m capture.Message, acc string) {
 		p.resetAreas(m.Session)
 		// 星星观测态按场景重置:上个场景的实体不算数。周边实体快照(0x014a)随后才到。
 		cs.stars = newStarTracker(res)
-		cs.wildSeen = nil                          // 涂地跟踪的实体同样按场景清零(见 paintSeen)
-		p.resetWilds(m.Session, acc, res, m.Time)  // 野生宠物标记同理(并推空列表,前端立刻清屏)
+		cs.wildSeen = nil                           // 涂地跟踪的实体同样按场景清零(见 paintSeen)
+		p.resetWilds(m.Session, acc, res, m.Time)   // 野生宠物标记同理(并推空列表,前端立刻清屏)
 		p.resetMeteors(m.Session, acc, res, m.Time) // 陨星标记同理(见 meteors.go)
+		p.resetGathers(m.Session, acc, res, m.Time) // 采集物标记同理(见 gathers.go)
 	}
 	p.applyZoneProgress(m, acc)
 }
@@ -91,10 +93,11 @@ func (p *Pipeline) onTeleport(m capture.Message, acc string) {
 	p.st.SaveSessionScene(m.Session, tp.ResID, tp.Room)
 	p.leaveHome(m.Session, acc, tp.ResID) // 传送走了就撤掉小窝图层(进家园时由快照重建)
 	p.resetAreas(m.Session)
-	cs.wildSeen = nil                              // 同上:涂地跟踪的实体也作废
-	cs.pos = tp.Pos                                // 落点即当前位置:落地快照里的宠物就从这儿起画走廊
-	p.resetWilds(m.Session, acc, tp.ResID, m.Time)  // 传送落地后 AOI 全换,旧标记一律作废
+	cs.wildSeen = nil                                // 同上:涂地跟踪的实体也作废
+	cs.pos = tp.Pos                                  // 落点即当前位置:落地快照里的宠物就从这儿起画走廊
+	p.resetWilds(m.Session, acc, tp.ResID, m.Time)   // 传送落地后 AOI 全换,旧标记一律作废
 	p.resetMeteors(m.Session, acc, tp.ResID, m.Time) // 陨星标记同理
+	p.resetGathers(m.Session, acc, tp.ResID, m.Time) // 采集物标记同理
 	pos := p.buildPos(acc, tp.ResID, tp.Room, scene.MoveReq{
 		Pos: tp.Pos, Yaw: tp.Yaw, StopMove: true, SceneCfgID: tp.CfgID,
 	}, m.Time)
@@ -107,6 +110,7 @@ func (p *Pipeline) onPlayActs(m capture.Message, acc string) {
 	p.observeStars(m.Session, acc, m.AppBody)
 	p.observeWilds(m.Session, acc, m.AppBody, m.Time, false)
 	p.observeMeteors(m.Session, acc, m.AppBody, m.Time, false)
+	p.observeGathers(m.Session, acc, m.AppBody, m.Time, false)
 	// 区域进/出:玩家真正踩进/离开区域触发体(3D 体积)时服务器才下发,是选层的权威依据。
 	acts := scene.ParseAreaActs(m.AppBody)
 	if len(acts) == 0 {
@@ -223,12 +227,12 @@ func (p *Pipeline) scanActTypes(m capture.Message, acc string) {
 		case 1, 2, 61, 62: // 已知 act 类型
 		default:
 			p.srv.Hub().Broadcast("debug", acc, map[string]any{
-				"time":  m.Time.Unix(),
-				"type":  "unknown_act",
-				"act":   k,
-				"count": v,
+				"time":   m.Time.Unix(),
+				"type":   "unknown_act",
+				"act":    k,
+				"count":  v,
 				"opcode": fmt.Sprintf("0x%04x", m.Opcode),
-				"len":   len(m.AppBody),
+				"len":    len(m.AppBody),
 			})
 		}
 	}

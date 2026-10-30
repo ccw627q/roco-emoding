@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { imgURL } from '../../components/icons'
 import { WILD_LAYERS, MEDALS } from './useWildPets'
+import { GATHER_LAYERS } from './useGathers'
 import { METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF } from './useMeteors'
 import { useStoredFlag } from '../../hooks/useStoredState'
 
@@ -14,7 +15,7 @@ import { useStoredFlag } from '../../hooks/useStoredState'
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
+export default function LayerPanel({ pois, gathers, wilds, meteors, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   const [speciesOpen, setSpeciesOpen] = useState(false)
   const [speciesQ, setSpeciesQ] = useState('')
@@ -48,6 +49,20 @@ export default function LayerPanel({ pois, wilds, meteors, paint, collapsed, onC
                   title="收集模式:隐藏已收集的点(需先开启图层)" aria-label={`${k.n}收集模式`}
                   aria-pressed={collectOn.has(k.k)}>✓</button>
               )}
+            </div>
+          ))}
+        </div>
+        <div className="filter-group">
+          <label>采集物</label>
+          {GATHER_LAYERS.map(({ k, n, icon }) => (
+            <div className="map-layer-row" key={k}>
+              <button className={'map-layer-btn' + (gathers.on.has(k) ? ' on' : '')}
+                onClick={() => gathers.toggle(k)}
+                title={gathers.num[k] ? `${n}：当前视野 ${gathers.num[k]} 个` : `${n}：靠近时自动显示`}>
+                <img src={imgURL(icon)} alt="" draggable={false} />
+                <span className="map-layer-name">{n}</span>
+                <span className="muted">{gathers.num[k] || 0}</span>
+              </button>
             </div>
           ))}
         </div>

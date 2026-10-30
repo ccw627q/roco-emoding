@@ -6,6 +6,7 @@ import { imgURL } from '../../components/icons'
 import { ZOOM_FALLBACK, defaultZoom, SMOOTH_TAU, snap, posAt, makeAnchor } from './motion'
 import { useOSD } from './useOSD'
 import { usePois } from './usePois'
+import { useGathers, GATHER_LAYERS } from './useGathers'
 import { useWildPets } from './useWildPets'
 
 import { useMeteors, METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF, METEOR_DEFAULT_SEASON } from './useMeteors'
@@ -83,6 +84,7 @@ export default function MapPage() {
   const openedSceneRef = useRef(null)
   const userZoomedRef = useRef(false) // 用户是否手动调整过缩放
   const pois = usePois(account, pos && pos.sceneResId)
+  const gathers = useGathers(account)
   const wilds = useWildPets(account)
   const meteors = useMeteors(account, meteorSeason !== METEOR_OFF)
   const home = useHomeNests(account)
@@ -304,6 +306,22 @@ export default function MapPage() {
   }, [pois])
   useOverlaySync(viewerRef, pois.marks, poiBuildEl, poiUpdateEl, 'id', hasMap)
 
+  // 矿物/植物采集物 overlay:靠近才由后端下发,离开 AOI 即删除。
+  const gatherBuildEl = useCallback(() => {
+    const el = document.createElement('img')
+    el.className = 'map-gather'
+    el.draggable = false
+    el.alt = ''
+    return el
+  }, [])
+  const gatherUpdateEl = useCallback((el, g) => {
+    const layer = GATHER_LAYERS.find((l) => l.k === g.kind)
+    el.src = imgURL(layer ? layer.icon : 'worldmap/img_MapIcon_PetPlant_png.webp')
+    el.title = g.n || (layer ? layer.n : '采集物')
+    el.className = 'map-gather ' + (g.kind || 'plant')
+  }, [])
+  useOverlaySync(viewerRef, gathers.marks, gatherBuildEl, gatherUpdateEl, 'id', hasMap)
+
   // 家园小窝 overlay 同步
   const nestBuildEl = useCallback((n) => {
     const el = document.createElement('div')
@@ -479,7 +497,7 @@ export default function MapPage() {
   return (
     <div className="map-page">
       <div className="map-layout">
-        <LayerPanel pois={pois} wilds={wilds} meteors={meteors} paint={paint} collapsed={collapsed}
+        <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} paint={paint} collapsed={collapsed}
           meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
           onClose={() => setCollapsed(true)} />
 

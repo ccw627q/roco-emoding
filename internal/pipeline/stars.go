@@ -310,6 +310,7 @@ func (p *Pipeline) onSceneSnapshot(m capture.Message, acc string) {
 	// 家园快照同走这条(0x014a 里的 home_info + 小窝实体),见 pipeline/home.go。
 	p.onHomeSnapshot(m.Session, acc, m.AppBody, p.conn(m.Session).res)
 	p.observeMeteors(m.Session, acc, m.AppBody, m.Time, true) // 快照里的陨星同批收下
+	p.observeGathers(m.Session, acc, m.AppBody, m.Time, true) // 快照里的矿物/植物同批收下
 	cs := p.conns[m.Session]
 	if cs == nil || cs.stars == nil {
 		return

@@ -194,6 +194,15 @@
 }
 /* 收集模式下「已确认还在」的可收集点(星星/零件):描一圈金色,与尚未走到过的候选点区分开。 */
 .map-poi.sure { filter: drop-shadow(0 0 3px #ffd54a) drop-shadow(0 0 6px #ffd54a); }
+/* 矿物/植物采集物:靠近才由 AOI 下发,离开即删除;图标用世界地图的 Ore/PetPlant 标记。 */
+.map-gather {
+  width: calc(24px * var(--ms, 1)); height: calc(24px * var(--ms, 1));
+  object-fit: contain; cursor: help;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .65));
+  user-select: none; -webkit-user-drag: none;
+  animation: wild-in 0.25s ease-out;
+}
+.map-gather:hover { transform: scale(1.18); }
 /* 野生宠物标记:OpenSeadragon overlay(Placement.CENTER)定位。
    描边色由 JS 按命中图层算(见 useWildPets 的 wildRing)。 */
 .map-wild-wrap {

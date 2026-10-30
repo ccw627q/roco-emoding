@@ -39,6 +39,12 @@ type LayerInfo struct {
 	AreaFunc uint32 // 本层对应的 area_func_id(LAYERED_WORLD_MAP_CONF.area_func_id)
 }
 
+// GatherNPC 是一个靠近才显示的地图采集物类别(NPC_CONF.genre 26=矿物 / 27=植物/花)。
+type GatherNPC struct {
+	K string `json:"k"` // ore / plant
+	N string `json:"n"` // 中文名(向阳花/黄石榴石…)
+}
+
 // POIKind 是一类大地图 POI(实时地图页的一个可开关图层),取自 names.json 的 poi_kinds。
 type POIKind struct {
 	K       string `json:"k"`       // 图层键(alchemy/mana/…),与 POI.K 对应
@@ -128,7 +134,7 @@ func (db *DB) LayerIn(res int32, activeFuncs map[uint32]bool) (LayerInfo, bool) 
 	return LayerInfo{}, false
 }
 
-// POIKinds 返回大地图 POI 图层清单(有序:魔力之源、炼金釜、守护地、庇护所、眠枭之星、不咕钟零件)。
+// POIKinds 返回大地图 POI 图层清单(有序:魔力之源、炼金釜、眠枭之星、不咕钟零件)。
 func (db *DB) POIKinds() []POIKind { return db.poiKinds }
 
 // CollectibleKind 报告某图层是不是可收集图层(眠枭之星/不咕钟零件):其点位带刷新点 id,
@@ -144,6 +150,12 @@ func (db *DB) CollectibleKind(k string) bool {
 
 // POIs 返回某场景的全部 POI(世界坐标);无底图的场景不收录,返回 nil。
 func (db *DB) POIs(resID uint32) []POI { return db.pois[resID] }
+
+// GatherOf 返回 NPC_CONF cfg id 对应的采集物类别(ore/plant)与名称。
+func (db *DB) GatherOf(cfgID uint32) (GatherNPC, bool) {
+	g, ok := db.gatherNPCs[cfgID]
+	return g, ok
+}
 
 // ZoneName 返回区域名(键为该区域营地(魔力之源)的刷新点 id,即服务器收集进度里的区域键)。
 func (db *DB) ZoneName(camp int32) string { return db.zones[key(uint32(camp))] }

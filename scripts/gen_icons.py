@@ -54,11 +54,8 @@ STATIC = {
 WORLDMAP = {
     "Alchemy_png":                          "炼金釜",
     "Interestplace_Campinglan_png":         "魔力之源",
-    "Interestplace_Underground_Unlock_png": "守护地",
     "img_MapIcon_Ore_png":                  "矿石标记",
     "img_MapIcon_PetPlant_png":             "植物标记",
-    "img_dijimianxiao_weifangman_png":      "小型眠枭庇护所",
-    "img_gaojimianxiao_weifangman_png":     "大型眠枭庇护所",
     "img_mianxiaozhixing_huang_png":        "黄色眠枭之星",
     "img_miaoxianzhixing_lan_png":          "蓝色眠枭之星",
     "img_miaoxianzhixing_zi_png":           "紫色眠枭之星",

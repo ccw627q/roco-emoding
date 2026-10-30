@@ -113,6 +113,12 @@ export const getHome = () => getJSON('/api/home?' + buildQuery(), null)
 // 从未见过陨星时返回 null。
 export const getMeteors = () => getJSON('/api/meteors?' + buildQuery(), null)
 
+// getGathers 返回当前账号最近一次矿物/植物采集物标记:
+//   {sceneResId, gathers:[{id,kind,n,u,v,x,y,z}]}——kind=ore|plant。
+// 采集物是靠近才下发的静态实体(0x014a/0x0413/0x0414),离开 AOI 即删除;
+// 之后由 SSE gathers 覆盖。从未靠近过采集物时返回 null。
+export const getGathers = () => getJSON('/api/gathers?' + buildQuery(), null)
+
 // getEggs 返回背包里的精灵蛋(库里存的就是背包现状,破壳/送人的行已删):
 //   {eggs:[{gid,name,species,icon,typeName,medals,heightM,weightKg,heightPct,weightPct,
 //           obtainedAt,hatching,parents,…}]}

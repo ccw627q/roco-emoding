@@ -63,8 +63,8 @@ type DB struct {
 	glassParticles map[string]string
 	glassCommon    map[uint32]GlassStyle // 普通炫彩配色 id -> 两色
 	glassHidden    map[uint32]GlassStyle // 隐藏炫彩 id -> 名称/两色
-	evoIndex       map[uint32][]uint32 // 进化链分组 -> 该链各 petbase_id
-	imgFiles       map[string]bool     // 实际 embed 的图片相对路径(异色图缺失时回退普通)
+	evoIndex       map[uint32][]uint32   // 进化链分组 -> 该链各 petbase_id
+	imgFiles       map[string]bool       // 实际 embed 的图片相对路径(异色图缺失时回退普通)
 	// UI 图标索引: 语义键 -> 图标原始文件名(webp 保持原名),Go 侧拼 <组>/<原名>.webp。
 	filterIcons map[string]map[string]string // 组名 -> {枚举整数值: 原名}(filter/)
 	bloodIcons  map[string]string            // 血脉id -> 原名(blood/)
@@ -73,14 +73,15 @@ type DB struct {
 	skillIcons  map[string]string            // 技能id -> 原名(skill/,PVP 出战宠 4 技能图标)
 	staticIcons map[string]string            // 语义键 -> 原名(static/:异色/炫彩/污染等)
 	// 场景与大地图(实时地图页):见 docs/data.md 3.1、3.2。
-	scenes      map[string]string   // scene_cfg_id -> 场景名(SCENE_CONF)
-	sceneDefRes map[string]int32    // scene_cfg_id -> 默认 scene_res_id(res 未知时兜底定位)
-	sceneRes    map[string]sceneRes // scene_res_cfg_id -> {名称, 所属 scene_cfg_id}
-	maps        map[uint32]MapInfo  // 有大地图底图的 scene_res_cfg_id -> 投影参数
-	layers      []LayerInfo         // 分层地图(洞穴/地下层),按 cave_name 前缀/位置定位
-	poiKinds    []POIKind           // 大地图 POI 图层清单(有序,前端开关)
-	pois        map[uint32][]POI    // scene_res_cfg_id -> 该场景的 POI(世界坐标)
-	zones       map[string]string   // 区域(营地 id) -> 区域名;眠枭之星收集进度按此键统计
+	scenes      map[string]string    // scene_cfg_id -> 场景名(SCENE_CONF)
+	sceneDefRes map[string]int32     // scene_cfg_id -> 默认 scene_res_id(res 未知时兜底定位)
+	sceneRes    map[string]sceneRes  // scene_res_cfg_id -> {名称, 所属 scene_cfg_id}
+	maps        map[uint32]MapInfo   // 有大地图底图的 scene_res_cfg_id -> 投影参数
+	layers      []LayerInfo          // 分层地图(洞穴/地下层),按 cave_name 前缀/位置定位
+	poiKinds    []POIKind            // 大地图 POI 图层清单(有序,前端开关)
+	pois        map[uint32][]POI     // scene_res_cfg_id -> 该场景的 POI(世界坐标)
+	zones       map[string]string    // 区域(营地 id) -> 区域名;眠枭之星收集进度按此键统计
+	gatherNPCs  map[uint32]GatherNPC // NPC_CONF id -> 矿物/植物采集物(靠近显示)
 	// 精灵蛋与家园小窝(见 docs/data.md 3.6):
 	eggConf    map[uint32]EggConf // 物种 conf_id -> 蛋自身的身高体重区间与孵化时长
 	eggItems   map[uint32]EggItem // 背包蛋物品 id -> 显示名/物种/图标/品质
@@ -168,12 +169,13 @@ func Load() (*DB, error) {
 			Q   int32  `json:"q"`
 			S   int32  `json:"s"`
 		} `json:"egg_items"`
-		EggTypes      map[string]EggType `json:"egg_types"`
-		SizeMedals    []SizeMedal        `json:"size_medals"`
-		NestFurniture map[string]string  `json:"nest_furniture"`
-		POIKinds      []POIKind          `json:"poi_kinds"`
-		POIs          map[string][]POI   `json:"pois"`  // scene_res_id -> 该场景 POI(世界坐标)
-		Zones         map[string]string  `json:"zones"` // 营地 id -> 区域名
+		EggTypes      map[string]EggType   `json:"egg_types"`
+		SizeMedals    []SizeMedal          `json:"size_medals"`
+		NestFurniture map[string]string    `json:"nest_furniture"`
+		POIKinds      []POIKind            `json:"poi_kinds"`
+		POIs          map[string][]POI     `json:"pois"`        // scene_res_id -> 该场景 POI(世界坐标)
+		Zones         map[string]string    `json:"zones"`       // 营地 id -> 区域名
+		GatherNPCs    map[string]GatherNPC `json:"gather_npcs"` // NPC_CONF id -> 采集物类别/名称
 	}
 	if err := json.Unmarshal(namesJSON, &raw); err != nil {
 		return nil, err
@@ -292,6 +294,12 @@ func Load() (*DB, error) {
 			pois[uint32(res)] = v
 		}
 	}
+	gatherNPCs := make(map[uint32]GatherNPC, len(raw.GatherNPCs))
+	for k, v := range raw.GatherNPCs {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			gatherNPCs[uint32(id)] = v
+		}
+	}
 	var skills map[string]string
 	if err := json.Unmarshal(skillsJSON, &skills); err != nil {
 		return nil, err
@@ -305,6 +313,7 @@ func Load() (*DB, error) {
 		poiKinds:         raw.POIKinds,
 		pois:             pois,
 		zones:            raw.Zones,
+		gatherNPCs:       gatherNPCs,
 		species:          raw.Species,
 		nature:           raw.Nature,
 		skillDamType:     raw.SkillDamType,

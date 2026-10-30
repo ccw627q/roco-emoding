@@ -1,5 +1,11 @@
 # 修改记录
 
+## 2026-10-30 地图 POI 精简与采集物图层
+
+- 移除实时地图的守护地、大型眠枭庇护所、小型眠枭庇护所三个图层（目前无用途）：`poi_kinds` 9→6，卡洛西亚大陆移除 79 个点位；保留魔力之源、炼金釜、三色眠枭之星、不咕钟零件。
+- 同步清理 `gen_gamedata.py` / `gen_icons.py`、`names.json` 与 worldmap 图标；`map.go`、`usePois.js` 注释和 `docs/data.md` 更新。
+- 新增实时地图「采集物」图层：按 `NPC_CONF.genre` 26=矿物 / 27=植物识别，靠近 AOI 才下发、离开即删除；SSE `gathers` + `GET /api/gathers`，前端「矿物 / 植物」两个开关默认开启。回放 `meteor_map.pcap` 验证 15 个点（植物 10 / 矿物 5），地图 overlay 名称与图标正常。
+
 ## 2026-10-29 解包工具修复 V12 压缩块解密
 
 - 修复 `pakchunk1-WindowsNoEditor_3_P.pak` 导出 `CommonStatic.uexp` 时报 `Failed to decompress Zlib data (Expected: 65536, Result: 0)`。

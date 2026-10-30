@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { getPois, subscribe } from '../../api'
 
-// —— POI 图层(炼金釜/魔力之源/守护地/眠枭庇护所/眠枭之星/不咕钟零件)——
+// —— POI 图层(炼金釜/魔力之源/眠枭之星/不咕钟零件)——
 // 点位与图标由后端按场景下发(GET /api/pois,u/v 已按底图投影,同玩家位置那套),前端只管开关与摆放。
 // 默认开哪些由后端 kinds[].on 给(魔力之源 + 炼金釜);用户改过之后记住选择(眠枭之星有几百个点,
 // 不该每次进页面都被强行打开)。

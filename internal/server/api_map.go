@@ -254,6 +254,25 @@ func (s *Server) handleMeteors(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
+// SetLastGathers 缓存某账号最近一次矿物/植物采集物标记(由消费管线在广播 gathers 时调用),
+// 供实时地图页加载时经 GET /api/gathers 即时回显。
+func (s *Server) SetLastGathers(account string, payload any) {
+	if account == "" {
+		return
+	}
+	s.posMu.Lock()
+	s.lastGathers[account] = payload
+	s.posMu.Unlock()
+}
+
+// handleGathers 返回当前账号最近一次采集物标记(矿物/植物,带坐标);无记录返回 null。
+func (s *Server) handleGathers(w http.ResponseWriter, r *http.Request) {
+	s.posMu.Lock()
+	v := s.lastGathers[s.acct(r)]
+	s.posMu.Unlock()
+	writeJSON(w, v)
+}
+
 // poiKind 是一个 POI 图层(前端的一个开关):图层键、中文名、图标路径、是否默认开启。
 type poiKind struct {
 	K       string `json:"k"`

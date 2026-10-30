@@ -378,6 +378,16 @@ npc_pets = {k: v["traverse_data_param"][0] for k, v in rows("NPC_CONF.json").ite
 npc_bosses = sorted(int(k) for k, v in rows("NPC_CONF.json").items()
                     if v.get("throwing_interact_type") == 4)
 
+# 采集物 NPC(实时地图「采集物」图层):NPC_CONF.genre 26=矿物、27=植物/花
+# (50900-50926 黄/蓝/紫/冰晶矿;50041 向阳花、65590 洋红珊瑚等)。实体同样走 0x014a/0x0413/0x0414
+# 的 AOI 下发,靠近才出现;这里只给 cfg_id -> 类别/名称,坐标由实体自己带。
+GATHER_GENRES = {26: "ore", 27: "plant"}
+gather_npcs = {
+    k: {"k": GATHER_GENRES[v["genre"]], "n": v.get("name", "")}
+    for k, v in rows("NPC_CONF.json").items()
+    if v.get("genre") in GATHER_GENRES
+}
+
 # ---- 炫彩(MDT_GLASS / GlassInfo)的外观描述 ----
 # 「炫彩」= PetData.mutation_type 的 bit3(Enum.MutationDiffType.MDT_GLASS),与 glass_info 非空
 # 严格等价(全部 pcap 363 只变异宠物零反例);glass_info 只是进一步说明**是哪一种**炫彩:
@@ -529,8 +539,8 @@ for v in rows("LAYERED_WORLD_MAP_CONF.json").values():
 # WORLD_MAP_CONF 是「地图元素」表:每行一个可在大地图/罗盘显示的元素,带图标(npcicon_* /
 # areaicon_* / npcicon_levelup)与文案(element_text_name),但**没有坐标**。坐标要再走两跳:
 #   WORLD_MAP_CONF.npc_refresh_ids → NPC_REFRESH_CONTENT_CONF.refresh_param
-#     refresh_type=1 → AREA_CONF[param].center_xyz          (炼金釜/魔力之源/守护地…)
-#     refresh_type=4 → SCENE_OBJECT_CONF[param].position_xyz(眠枭庇护所,actor 名 BP_NPCOwl_*)
+#     refresh_type=1 → AREA_CONF[param].center_xyz          (炼金釜/魔力之源)
+#     refresh_type=4 → SCENE_OBJECT_CONF[param].position_xyz(旧庇护所图层已移除,保留通用解算)
 # 注意 SCENE_OBJECT_AWARD 与 SCENE_OBJECT_CONF **id 相同但含义不同**(前者是可采集物),别取错表。
 #
 # 图层清单(k=键 / n=中文 / icon=图标原始文件名,须在 gen_icons.py 的 WORLDMAP 组里 / on=默认开启 /
@@ -539,9 +549,6 @@ for v in rows("LAYERED_WORLD_MAP_CONF.json").values():
 POI_KINDS = [
     {"k": "mana",        "n": "魔力之源",       "icon": "Interestplace_Campinglan_png",         "on": True},
     {"k": "alchemy",     "n": "炼金釜",         "icon": "Alchemy_png",                          "on": True},
-    {"k": "guard",       "n": "守护地",         "icon": "Interestplace_Underground_Unlock_png"},
-    {"k": "owl_big",     "n": "大型眠枭庇护所", "icon": "img_gaojimianxiao_weifangman_png"},
-    {"k": "owl_small",   "n": "小型眠枭庇护所", "icon": "img_dijimianxiao_weifangman_png"},
     {"k": "star_blue",   "n": "蓝色眠枭之星",   "icon": "img_miaoxianzhixing_lan_png",          "collect": True},
     {"k": "star_yellow", "n": "黄色眠枭之星",   "icon": "img_mianxiaozhixing_huang_png",        "collect": True},
     {"k": "star_purple", "n": "紫色眠枭之星",   "icon": "img_miaoxianzhixing_zi_png",           "collect": True},
@@ -625,7 +632,7 @@ world_map = rows("WORLD_MAP_CONF.json")
 # 已探索/未完成)。全空 = 纯触发体,游戏从不画它——如魔力之源的 5 行「空npc,用于分层地图切换」
 # (wmc 54001-54005,散落在真实魔力之源 65-260m 外,不加此过滤会在图上多出 5 个假图标)。
 # 不能只看大地图开关:有的元素按设计只上小地图/罗盘(如眠枭之星,大地图三个开关全空)。
-# 另尊重 is_disable:守护地搬家/换刷新行会留下停用的旧行(雪巨人 wmc 13260 在旧址 1.4km 外、
+# 另尊重 is_disable:元素搬家/换刷新行会留下停用的旧行(雪巨人 wmc 13260 在旧址 1.4km 外、
 # 不咕钟 wmc 13256 与现行行重叠),显示开关还开着,只有 is_disable 标记它已废弃。
 # 该过滤只影响 WORLD_MAP 匹配的图层;眠枭之星走 STAR_NPCS 白名单,不经此表。
 SHOW_FLAGS = [f"{s}_in_{m}" for m in ("map", "minimap", "compass")
@@ -914,6 +921,8 @@ data = {
     # 见上与 docs/data.md 3.5。
     "npc_pets": npc_pets,
     "npc_bosses": npc_bosses,
+    # 采集物 NPC: cfg_id -> {k: ore|plant, n: 名称}。实时地图靠近显示矿物/植物。
+    "gather_npcs": gather_npcs,
     # 异色刷新点: npc_content_cfg_id -> true(NPC_REFRESH_CONTENT_CONF.is_bonus_shining)。
     # 服务器下发实体带 npc_content_cfg_id,据此查表判定异色,无需进入战斗。
     "shiny_refresh": shiny_refresh,
