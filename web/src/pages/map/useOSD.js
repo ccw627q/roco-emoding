@@ -54,6 +54,9 @@ export function useOSD(active, onTap) {
       wrapVertical: false,
       gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: false, pinchToZoom: true, scrollToZoom: true, dragToPan: true },
       gestureSettingsTouch: { clickToZoom: false, dblClickToZoom: false, pinchToZoom: true, dragToPan: true },
+      // OSD 默认键盘里 F 翻转、R 旋转、0 复位、WASD/方向键平移；小窗里很容易误触。
+      // 地图操作已有按钮/拖动/滚轮,不需要这套快捷键。
+      keyboardNavEnabled: false,
       immediateRender: true,
       blendTime: 0,
       autoResize: true,

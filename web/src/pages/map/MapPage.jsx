@@ -380,17 +380,24 @@ export default function MapPage() {
   useOverlaySync(viewerRef, home.marks, nestBuildEl, nestUpdateEl, 'id', hasMap)
 
   // 涂色图层 overlay
+  // canvas/SVG 常驻,新格子只更新内容,不重建 overlay。PiP 下 canvas 会被搬进另一个
+  // document,每次 edge 变化都重建会在切换瞬间丢位图(跑图时涂地突然消失的根因)。
+  const paintPathRef = useRef(null)
   useEffect(() => {
     const viewer = viewerRef.current
     if (!viewer || !paint.on || !paint.ready) return
+    const rect = new OpenSeadragon.Rect(0, 0, 1, 1)
     const canvas = document.createElement('canvas')
     canvas.className = 'map-paint'
     canvas.width = paint.w
     canvas.height = paint.h
     canvas.style.position = 'absolute'
     canvas.style.pointerEvents = 'none'
+    const addCanvas = () => viewer.addOverlay(canvas, rect, OpenSeadragon.Placement.TOP_LEFT)
+    addCanvas()
+    // 先挂载再绘制:PiP 切换时 canvas 会被 OpenSeadragon 带进另一个 document,
+    // 若在挂载前 putImageData,移动/重挂后位图可能被清空。
     paint.attach(canvas)
-    viewer.addOverlay(canvas, new OpenSeadragon.Rect(0, 0, 1, 1), OpenSeadragon.Placement.TOP_LEFT)
     // SVG 描边
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('class', 'map-paint-edge')
@@ -406,12 +413,34 @@ export default function MapPage() {
     path.setAttribute('stroke-width', '1.2')
     path.setAttribute('vector-effect', 'non-scaling-stroke')
     svg.appendChild(path)
-    viewer.addOverlay(svg, new OpenSeadragon.Rect(0, 0, 1, 1), OpenSeadragon.Placement.TOP_LEFT)
+    paintPathRef.current = path
+    const addSvg = () => viewer.addOverlay(svg, rect, OpenSeadragon.Placement.TOP_LEFT)
+    addSvg()
+
+    // 换场景时 viewer.open() 会清掉所有 overlay,而涂地数据/尺寸可能没变;
+    // 不重新挂会一直消失,直到下次画布重建。
+    const onOpen = () => {
+      if (!canvas.isConnected) {
+        addCanvas()
+        paint.attach(canvas)
+      }
+      if (!svg.isConnected) addSvg()
+    }
+    viewer.addHandler('open', onOpen)
+
     return () => {
+      viewer.removeHandler('open', onOpen)
+      paintPathRef.current = null
+      paint.attach(null)
       viewer.removeOverlay(canvas)
       viewer.removeOverlay(svg)
     }
-  }, [paint.on, paint.ready, paint.w, paint.h, paint.edge, paint.attach, viewerRef, pip.pipOpen])
+  }, [paint.on, paint.ready, paint.w, paint.h, paint.attach, viewerRef, pip.pipOpen])
+
+  // edge 变化(SSE 新格子/重置)只更新 SVG 路径,不重建 overlay。
+  useEffect(() => {
+    if (paintPathRef.current) paintPathRef.current.setAttribute('d', paint.edge)
+  }, [paint.edge])
 
   // 洞穴层图 overlay
   const layerImgRef = useRef(null)
