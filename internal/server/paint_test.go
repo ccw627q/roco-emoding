@@ -33,6 +33,8 @@ func newTestServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatalf("打开数据库: %v", err)
 	}
+	// Windows 上打开着的 SQLite 文件无法删除,测试结束前关掉句柄,否则 t.TempDir 清理报错。
+	t.Cleanup(func() { st.Close() })
 	return New(st, NewHub(), db)
 }
 

@@ -1,5 +1,12 @@
 # 修改记录
 
+## 2026-11-01 修复实时地图涂色模式不可用
+
+- 症状：实时地图的「涂色」图层按钮置灰、走过/下发过的区域不再涂色。根因是新版 `WORLD_MAP_BLOCK_CONF` 删掉了 `is_world_map` 字段，`names.json` 的 `maps.*.world` 全部变成 `false`，而 `paintDims` 只给 `world=true` 的大世界开涂地。
+- `gen_gamedata.py` 增加兜底：`is_world_map` 缺失时按 `SCENE_CONF.scene_load_type`（1=大世界、2=家园/室内）经 `SCENE_RES_CONF` 的 res→scene 映射判断；`names.json` 中 10003 卡洛西亚大陆、10018 魔法学院恢复 `world=true`（家园 30001/30002 保持不可涂）。
+- 测试收尾补充 `Store.Close` 并在 `newTestServer` 里 `t.Cleanup` 关闭句柄：Windows 上打开着的 SQLite 文件无法删除，之前 `TempDir RemoveAll cleanup` 会让涂地测试全部误报失败。
+- 验证：`go test ./internal/server -run TestPaint` 与 gamedata/pipeline/server/scene/store 全量通过（涂地断言恢复）。
+
 ## 2026-10-30 地图 POI 精简与采集物图层
 
 - 移除实时地图的守护地、大型眠枭庇护所、小型眠枭庇护所三个图层（目前无用途）：`poi_kinds` 9→6，卡洛西亚大陆移除 79 个点位；保留魔力之源、炼金釜、三色眠枭之星、不咕钟零件。

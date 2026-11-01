@@ -49,7 +49,8 @@ TYPE_MAP = {
     17: '幽', 18: '恶', 19: '机械', 20: '幻', 21: '空'
 }
 
-SKILL_TYPE_MAP = {0: '物理', 1: '魔法', 2: '变化', 3: '属性'}
+# 技能伤害类型（damage_type）才是判定物伤/魔伤的依据；Skill_Type 只区分攻击/被动/变化
+DAMAGE_TYPE_MAP = {2: '物理', 3: '魔法', 4: '特殊', 1: '变化'}
 
 # 异色精灵ID映射（手动指定拥有异色形态的精灵）
 SHINY_PET_IDS = {
@@ -476,7 +477,21 @@ def convert_pets(bin_dir, output_dir):
                     'name': ms.get('machine_skill_name', '')
                 })
         entry['machine_skills'] = machine_skills
-        entry['legendary_skill'] = None
+
+        # 专属技能（如银月狼王的「月蚀」、翼王的「疾风连袭」、帕尔的「恶念交换」）
+        legendary_skill = None
+        if lsc_id and level_skill and str(lsc_id) in level_skill:
+            ls_data = level_skill[str(lsc_id)]
+            legend_id = ls_data.get('legendary_skill')
+            if legend_id:
+                sk = skill_map.get(int(legend_id), {})
+                dt = sk.get('skill_dam_type', 0)
+                legendary_skill = {
+                    'skill_id': int(legend_id),
+                    'name': sk.get('name', str(legend_id)),
+                    'type': TYPE_MAP.get(dt, str(dt))
+                }
+        entry['legendary_skill'] = legendary_skill
 
         pets.append(entry)
 
@@ -544,7 +559,7 @@ def convert_skills(bin_dir, output_dir):
         entry['desc'] = sk.get('desc', '')
         entry['flavor_text'] = sk.get('flavor_text', '')
         entry['type'] = TYPE_MAP.get(sk.get('type', 0), str(sk.get('type', '')))
-        entry['skill_type'] = SKILL_TYPE_MAP.get(sk.get('Skill_Type', 0), str(sk.get('Skill_Type', '')))
+        entry['skill_type'] = DAMAGE_TYPE_MAP.get(sk.get('damage_type'), '变化')
         entry['skill_dam_type'] = sk.get('skill_dam_type')
         entry['energy_cost'] = sk.get('energy_cost', [])
         entry['dam_para'] = sk.get('dam_para', [])

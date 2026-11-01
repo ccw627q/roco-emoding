@@ -57,6 +57,9 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 	return s, nil
 }
 
+// Close 关闭底层连接,释放 SQLite 文件句柄(测试收尾/进程退出用)。
+func (s *Store) Close() error { return s.db.Close() }
+
 func (s *Store) migrate() error {
 	_, err := s.db.Exec(`
 CREATE TABLE IF NOT EXISTS pets (

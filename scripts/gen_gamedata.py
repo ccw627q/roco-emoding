@@ -459,6 +459,15 @@ for k, v in rows("SCENE_RES_CONF.json").items():
 # 选层用 ZoneEnterSceneRsp.home_room_level;其余场景一张整图。
 HOME_INDOOR_RES, HOME_ROOM_LEVELS = 30001, 5
 
+# 2026-10 之后的版本删掉了 WORLD_MAP_BLOCK_CONF.is_world_map:改用 SCENE_CONF.scene_load_type
+# 兜底判断大世界(1=大世界,2=家园/室内),决定底图按 4096 还是 2048 输出。
+# 一个 scene 可对应多个 res(如魔法学院 10018 与大陆 10003 同属 scene 103),故按 res→scene 映射。
+scene_load = {int(v["id"]): int(v.get("scene_load_type") or 0)
+              for v in rows("SCENE_CONF.json").values() if v.get("id")}
+scene_world = {int(v["id"]): scene_load.get(int(v["scene_id"]), 0) == 1
+               for v in rows("SCENE_RES_CONF.json").values()
+               if v.get("id") and v.get("scene_id")}
+
 maps = {}
 for v in rows("WORLD_MAP_BLOCK_CONF.json").values():
     res, center, side = v.get("scene_res_id"), v.get("map_center_position_xyz"), v.get("side_length")
@@ -473,7 +482,8 @@ for v in rows("WORLD_MAP_BLOCK_CONF.json").values():
         "ox": int(cx - side / 2),
         "oy": int(cy - side / 2),
         "side": side,
-        "world": bool(v.get("is_world_map")),  # 大世界(底图出 4096²);家园场景小,出 2048²
+        # 大世界(底图出 4096²,可涂地);家园场景小,出 2048²。is_world_map 缺失时按场景类型兜底。
+        "world": bool(v["is_world_map"]) if "is_world_map" in v else scene_world.get(int(res), False),
         **({"rooms": HOME_ROOM_LEVELS} if int(res) == HOME_INDOOR_RES else {}),
     }
 
