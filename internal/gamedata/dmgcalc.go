@@ -18,10 +18,14 @@ import (
 
 // SkillBattle 是技能的伤害相关参数。
 type SkillBattle struct {
-	Power   int32 `json:"p"`           // 基础威力(dam_para[0])
-	DamType int32 `json:"d"`           // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
-	Elem    int32 `json:"t"`           // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
-	Hits    int32 `json:"h,omitempty"` // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
+	Power    int32 `json:"p"`            // 基础威力(dam_para[0])
+	DamType  int32 `json:"d"`            // 伤害类型:2=物攻 3=魔攻(其余为属性/无直接伤害)
+	Elem     int32 `json:"t"`            // 技能系别(skill_dam_type,对应 TYPE_DICTIONARY id)
+	Hits     int32 `json:"h,omitempty"`  // 连击段数(EFFECT_CONF order32,缺省=1;乱打=5)
+	Freeze   int32 `json:"fz,omitempty"` // 每段施加的冻结层数(打喷嚏=1;0=不施加)
+	Burn     int32 `json:"bu,omitempty"` // 每段施加的灼烧层数(引燃=10)
+	Poison   int32 `json:"po,omitempty"` // 每段施加的中毒层数(毒针=1)
+	Parasite int32 `json:"pa,omitempty"` // 每段施加的寄生层数(孢子=3)
 	// 敌方每有1层星陨印记连击+1(多维击打 7190260;幻系不引爆印记,只加段数)。
 	StarHits bool  `json:"xh,omitempty"`
 	GMode    int32 `json:"gm,omitempty"` // 威力永久增长:1=每次入场+N 2=每次使用后+N 3=每回合结束+N 4=每用1次其他ge系技能翻倍 5=每击败敌方翻倍 6=每用1次其他ge系技能+N 7=每用过其他系技能+N 8=每应对成功+N 9=上回合未用攻击技能+N(绵里藏针)
@@ -159,7 +163,9 @@ type BuffEffect struct {
 	// 该 buff 让攻击技能获得迸发(任意形态,含不加威力的 生物电 能耗-2 等);
 	// 首次行动触发时算一次「生效过的迸发」(雷暴累计用)。
 	BurstOn bool `json:"bq,omitempty"`
-	// 状态分类(BUFF_CONF.type):2=减益(萌化/冻结/中毒等) 4=印记/标记。
+	// 状态分类(BUFF_CONF.type):1=增益 2=减益(萌化/冻结/中毒等) 4=印记/标记。
+	// 变形活画按敌方增益层数加威力/速度,Gain 由生成器写入。
+	Gain   bool  `json:"g,omitempty"`
 	Debuff bool  `json:"db,omitempty"`
 	Mark   bool  `json:"mk,omitempty"`
 	Reduce int32 `json:"dr,omitempty"` // 受到伤害降低%(最终乘区)
@@ -247,6 +253,12 @@ func (db *DB) loadDmgCalc() error {
 	db.typeNames = typeNames
 	db.restraint = restraint
 	db.petCombat = pbc
+	db.petFeatureNames = make(map[string]bool)
+	for _, pc := range pbc {
+		if pc.FeatureName != "" {
+			db.petFeatureNames[pc.FeatureName] = true
+		}
+	}
 
 	var beRaw map[string]BuffEffect
 	if err := json.Unmarshal(buffBattleJSON, &beRaw); err != nil {
@@ -357,6 +369,11 @@ func (db *DB) TypeName(id int32) string { return db.typeNames[id] }
 func (db *DB) PetCombatOf(base int32) (PetCombat, bool) {
 	v, ok := db.petCombat[base]
 	return v, ok
+}
+
+// IsPetFeatureName 判断 name 是否为某个物种的 pet_feature(特性)名称。
+func (db *DB) IsPetFeatureName(name string) bool {
+	return name != "" && db.petFeatureNames[name]
 }
 
 // BuffEffectOf 按 buff_id(BUFF_CONF id)查该 buff 对伤害公式各乘区的贡献。

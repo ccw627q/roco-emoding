@@ -90,13 +90,14 @@ type DB struct {
 	sizeMedals []SizeMedal        // 按百分位自动授予的奖牌(体重两枚 + 嗓音两枚)
 	nestFurn   map[uint32]string  // 小窝家具 config_id -> 家具名(实测仅 1001071 精灵小窝)
 	// PVP 伤害预估表(见 dmgcalc.go):
-	skillBattle map[int32]SkillBattle       // 技能id -> 威力/伤害类型/系别
-	typeNames   map[int32]string            // 系别id -> 短名
-	restraint   map[int32]map[int32]float64 // 攻系别 -> {守系别: 倍率}
-	petCombat   map[int32]PetCombat         // petbase_id -> 系别/种族值
-	buffEffects map[int32]BuffEffect        // buff_id(BUFF_CONF id) -> 伤害公式各乘区贡献
-	skillDesc   map[int32]string            // 技能id -> 描述文案(SKILL_CONF.desc,PVP 悬浮提示)
-	itemNames   map[int32]string            // 道具conf_id -> 中文名(BAG/BATTLE_ITEM_CONF,PVP 携带道具展示)
+	skillBattle     map[int32]SkillBattle       // 技能id -> 威力/伤害类型/系别
+	typeNames       map[int32]string            // 系别id -> 短名
+	restraint       map[int32]map[int32]float64 // 攻系别 -> {守系别: 倍率}
+	petCombat       map[int32]PetCombat         // petbase_id -> 系别/种族值
+	petFeatureNames map[string]bool             // 所有 pet_feature 名称(识别挂到别处的特性标记)
+	buffEffects     map[int32]BuffEffect        // buff_id(BUFF_CONF id) -> 伤害公式各乘区贡献
+	skillDesc       map[int32]string            // 技能id -> 描述文案(SKILL_CONF.desc,PVP 悬浮提示)
+	itemNames       map[int32]string            // 道具conf_id -> 中文名(BAG/BATTLE_ITEM_CONF,PVP 携带道具展示)
 }
 
 // Load 加载 embed 的名称表。

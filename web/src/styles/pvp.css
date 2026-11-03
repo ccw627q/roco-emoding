@@ -270,6 +270,8 @@
 }
 .pvp-hpbar-deltas .pvp-hpbar-delta { min-width: 0; }
 .pvp-hpbar-delta.poison { color: #e0c7ff; }
+.pvp-hpbar-delta.burn { color: #ffc48a; }
+.pvp-hpbar-delta.parasite { color: #a7f3d0; }
 .pvp-hpbar.unknown .pvp-hpbar-track {
   background: repeating-linear-gradient(135deg, #1a222c 0 6px, #141b23 6px 12px);
 }
@@ -314,6 +316,13 @@
 }
 .pvp-freeze.lethal { color: #fff; background: var(--red); border-color: var(--red); }
 .pvp-freeze.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
+.pvp-snowman {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #cfe8ff; background: rgba(88, 166, 255, .12); border: 1px solid rgba(88, 166, 255, .4);
+}
+.pvp-snowman b { color: #fff; font-variant-numeric: tabular-nums; }
+.pvp-snowman.ready { color: #fff; background: rgba(88, 166, 255, .28); border-color: #58a6ff; }
 .pvp-shock {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -327,7 +336,20 @@
   color: #e0c7ff; background: rgba(168, 85, 247, .16); border: 1px solid rgba(192, 132, 252, .5);
 }
 .pvp-poison.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
-.pvp-freeze em, .pvp-shock em, .pvp-poison em {
+.pvp-burn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #ffc48a; background: rgba(249, 115, 22, .16); border: 1px solid rgba(249, 115, 22, .5);
+}
+.pvp-burn.grow { color: #fff; background: rgba(249, 115, 22, .3); border-color: #f97316; }
+.pvp-burn.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
+.pvp-parasite {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #a7f3d0; background: rgba(16, 185, 129, .16); border: 1px solid rgba(52, 211, 153, .5);
+}
+.pvp-parasite.immune { color: var(--fg-dim); background: var(--bg-2); border-color: var(--line); }
+.pvp-freeze em, .pvp-shock em, .pvp-poison em, .pvp-burn em, .pvp-parasite em {
   font-style: normal;
   font-weight: 600;
   font-size: 11px;
@@ -448,6 +470,13 @@
   color: #e3b341;
   font-weight: 700;
 }
+.pvp-skill-dmg.frost {
+  color: #58a6ff;
+  font-weight: 700;
+}
+.pvp-skill-dmg.burn { color: #f59e0b; font-weight: 700; }
+.pvp-skill-dmg.poison { color: #c084fc; font-weight: 700; }
+.pvp-skill-dmg.parasite { color: #34d399; font-weight: 700; }
 
 /* 技能悬浮提示卡:fixed 定位,图标上方弹出,近顶时翻到下方 */
 .pvp-skill-tip {
@@ -481,6 +510,13 @@
 .pvp-skill-tip-cost.down { color: #3fb950; }
 .pvp-skill-tip-star { color: #e3b341; }
 .pvp-skill-tip-star.bad { color: #f85149; }
+.pvp-skill-tip-frost { color: #58a6ff; }
+.pvp-skill-tip-frost.kill { color: #f85149; font-weight: 700; }
+.pvp-skill-tip-burn { color: #f59e0b; }
+.pvp-skill-tip-poison { color: #c084fc; }
+.pvp-skill-tip-parasite { color: #34d399; }
+.pvp-skill-tip-burn.muted, .pvp-skill-tip-poison.muted, .pvp-skill-tip-parasite.muted { color: var(--fg-dim); }
+.pvp-skill-tip-dot { color: #f85149; font-weight: 700; }
 
 /* 窄屏:两栏堆叠,VS 居中 */
 @media (max-width: 760px) {

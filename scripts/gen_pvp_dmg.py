@@ -1,5 +1,7 @@
 # 导出 PVP 伤害预估所需三张表(源:解包 BinDataCompressed):
 #   skill_battle.json   技能id -> {p:基础威力(dam_para[0]), d:伤害类型(2物攻/3魔攻), t:系别(skill_dam_type)}
+#     h:连击段数; fz:每段冻结; bu:每段灼烧; po:每段中毒; pa:每段寄生
+#        (状态层数来自 skill_buff_levels.json,多段技能在 Go 侧按段累加)
 #     pr:skill_priority(5=常规, >5 先制, <5 后制); fp:先手时本次技能威力%(扇风+50)
 #     fh:先手时连击段数(疾风刺 1→3)
 #     ec:技能能耗; xp:使用后能量耗尽时固定加威力(触底强击+120)
@@ -18,6 +20,7 @@
 #                       TYPE_DICTIONARY 行=攻击系别,type_restraintX: 1→×2, -1→×0.5, 缺省×1
 #   petbase_battle.json petbase_id -> {u:系别列表, hp/pa/sa/pd/sd/sp:种族值, em:能量上限}
 #   buff_battle.json     buff_id(BUFF_CONF id,战场上战斗消息下发的 buff_id 同此)→ 各乘区贡献:
+#     g:BUFF_CONF.type=1 增益(变形活画按敌方增益层数加威力/速度)
 #     a/m:攻击方物攻/魔攻提升万分比  pu/mu:防守方物防/魔防提升万分比(攻防等级分母)
 #     su:速度百分比(万分比)  sf:速度固定点数(BUFFBASE order1 速度码 6;减速印记 -10/层)
 #     pd/md:防守方物防/魔防降低万分比(攻防等级分子)  pp:本次技能威力万分比(有效威力层)
@@ -80,6 +83,14 @@ def main():
         return 0
 
     skills = {}
+    # 技能自带状态层数:enrich_candymo 从 BUFF_CONF 的 buff_group_level 提取。
+    # 引燃 [20070020,10] / 毒针 [20070010,1] / 孢子 [20050010,3] 等;
+    # 多段技能这里是每段层数(易燃物质 2 层 × 2 段)。
+    status_levels = {}
+    lv_path = os.path.join(OUT, "skill_buff_levels.json")
+    if os.path.exists(lv_path):
+        with open(lv_path, encoding="utf-8") as f:
+            status_levels = json.load(f)
     # 魔能爆:damage_rule=36 + energy_rule=1,dam_para[1..11] 是 0~10 能量的威力
     # (450000/10000=45 … 2100000/10000=210)。PVE/PVP 两版数值不同(PVP 为 5% 缩放),
     # 取威力最高的一版,避免误用 PVP 缩放值;战斗里按当前能量查表。
@@ -105,12 +116,41 @@ def main():
         nm = (e.get("name") or "").strip()
         if nm in mana_tables:
             rec["ep"] = mana_tables[nm]
+        # 状态层数(每段):灼烧/中毒/寄生/冻结。打喷嚏等特殊技能在下面仍会兜底。
+        for row in (status_levels.get(str(sid)) or []):
+            if not row or len(row) < 2:
+                continue
+            bid, lvl = row[0], row[1]
+            try:
+                lvl = int(lvl)
+            except (TypeError, ValueError):
+                continue
+            if lvl <= 0:
+                continue
+            if bid == 20070020:
+                rec["bu"] = rec.get("bu", 0) + lvl
+            elif bid == 20070010:
+                rec["po"] = rec.get("po", 0) + lvl
+            elif bid == 20050010:
+                rec["pa"] = rec.get("pa", 0) + lvl
+            elif bid == 20580010 and not rec.get("fz"):
+                rec["fz"] = lvl
         if rec["p"] > 0:
             for sr in (e.get("skill_result") or []):
                 h = eff_hits.get(sr.get("effect_id"))
                 if h and h > 1:
                     rec["h"] = h
                     break
+        # 打喷嚏(dam_para=0 的状态型多段技能):3/2 连击各施加 1 层冻结。
+        # 段数用于冻结斩杀线预估,伤害仍不建模;加个雪球在 Go 侧按圣代甜甜 pet_feature 判断。
+        if nm == "打喷嚏":
+            for sr in (e.get("skill_result") or []):
+                h = eff_hits.get(sr.get("effect_id"))
+                if h and h > 1:
+                    rec["h"] = h
+                    break
+            if any(sr.get("effect_id") == 20580010 for sr in (e.get("skill_result") or [])):
+                rec["fz"] = 1
         desc = re.sub(r"<[^>]+>", "", e.get("desc") or "")
         # 多维击打(7190260):敌方每有 1 层星陨印记,本次技能连击数 +1(幻系不引爆,只加段)。
         if "每有1层星陨印记" in desc and "连击数+1" in desc:
@@ -676,6 +716,9 @@ def main():
         direct = bid in direct_traits
         btype = e.get("type")
         is_debuff, is_mark = btype == 2, btype == 4
+        is_gain = btype == 1  # 「增益」:增加属性/威力/连击、降能耗、吸血、过载等(不含印记/特性/其他)
+        if is_gain:
+            eff["g"] = True
         # 龙系蓄力状态(order88;20880010 物攻侧/20880020 魔攻侧):没有名称和数值,单独入表供 UI 展示。
         is_charge = bid in {20880010, 20880020}
         if is_charge:

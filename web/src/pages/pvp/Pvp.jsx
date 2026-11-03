@@ -135,6 +135,44 @@ function SkillTip({ tip }) {
               : `星陨斩杀线：至少 ${tip.starNeed} 层（当前 ${tip.starStacks} 层${tip.starCake > 0 ? `，含雪糕 +${tip.starCake}` : ''}，${tip.starNeed <= tip.starStacks ? '已满足' : `还差 ${tip.starNeed - tip.starStacks} 层`}）`}
         </div>
       )}
+      {tip.freeze > 0 && (
+        <div className={'pvp-skill-tip-desc pvp-skill-tip-frost' + (tip.freezeKill ? ' kill' : '')}>
+          冻结 +{tip.freeze} 层{tip.freezeTrait ? `（含${tip.freezeTrait} +${tip.freezeTraitN}）` : ''}
+          {' '}· 结算后斩杀线 {tip.freezePct}%{tip.freezeHp > 0 ? `（${tip.freezeHp} HP）` : ''}
+          {tip.freezeKill ? ' · 当前可直接斩杀' : ''}
+        </div>
+      )}
+      {tip.freezeImmune && (
+        <div className="pvp-skill-tip-desc muted">目标冰系，免疫冻结</div>
+      )}
+      {tip.burn > 0 && (
+        <div className={'pvp-skill-tip-desc pvp-skill-tip-burn' + (tip.burnImmune ? ' muted' : '')}>
+          灼烧 +{tip.burn} 层{tip.burnTrait ? `（含${tip.burnTrait} +${tip.burnTraitN}）` : ''}
+          {' '}· 结算后 {tip.burnAfter} 层 · 回合末≈{tip.burnDmg}
+          {tip.burnGrow ? ` · 煤渣草：下回合增至 ${tip.burnNext} 层` : ` · 随后衰减至 ${tip.burnNext} 层`}
+          {tip.burnImmune ? ' · 火系免疫' : ''}
+        </div>
+      )}
+      {tip.poison > 0 && (
+        <div className={'pvp-skill-tip-desc pvp-skill-tip-poison' + (tip.poisonImmune ? ' muted' : '')}>
+          中毒 +{tip.poison} 层{tip.poisonTrait ? `（含${tip.poisonTrait} +${tip.poisonTraitN}）` : ''}
+          {' '}· 结算后 {tip.poisonAfter} 层 · 回合末≈{tip.poisonDmg}
+          {tip.poisonMarkDmg > 0 ? `（含印记≈${tip.poisonMarkDmg}）` : ''}
+          {tip.poisonImmune ? ' · 毒系免疫（印记仍结算）' : ''}
+        </div>
+      )}
+      {tip.parasite > 0 && (
+        <div className={'pvp-skill-tip-desc pvp-skill-tip-parasite' + (tip.parasiteImmune ? ' muted' : '')}>
+          寄生 +{tip.parasite} 层{tip.parasiteTrait ? `（含${tip.parasiteTrait} +${tip.parasiteTraitN}）` : ''}
+          {' '}· 结算后 {tip.parasiteAfter} 层 · 回合末≈{tip.parasiteDmg}（敌方回等量）
+          {tip.parasiteImmune ? ' · 草系免疫' : ''}
+        </div>
+      )}
+      {tip.dotKill && !tip.kill && (
+        <div className="pvp-skill-tip-desc pvp-skill-tip-dot">
+          回合末状态可击杀：直接伤害≈{tip.dmg || 0} + 灼烧/中毒/寄生≈{tip.dotDmg} = ≈{tip.dotTotal}
+        </div>
+      )}
       {tip.srv > 0 && (
         <div className="pvp-skill-tip-desc">服务器数值 {tip.srv}（伤害预览，非实际扣血）</div>
       )}
@@ -220,6 +258,20 @@ function PoisonIcon() {
     </svg>
   )
 }
+function FlameIcon() {
+  return (
+    <svg className="pvp-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2c2.2 4.2 5.4 6.1 5.4 10.2A5.4 5.4 0 0 1 12 17.6a5.4 5.4 0 0 1-5.4-5.4c0-2.1 1.1-3.3 2.2-4.4.1 2.1 1 3 2 3.2-.3-3.2 0-5.9 1.2-9z" fill="currentColor" />
+    </svg>
+  )
+}
+function ParasiteIcon() {
+  return (
+    <svg className="pvp-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 22c0-6.2 2.8-9.6 7.5-11-4.7-1.4-7.5-4.8-7.5-11-0 6.2-2.8 9.6-7.5 11 4.7 1.4 7.5 4.8 7.5 11z" fill="currentColor" />
+    </svg>
+  )
+}
 
 // HpBar 游戏同款血条:绿色圆角条 + 居中「当前 / 上限」。
 // 冻结在左侧画出斩杀区与冻结线;引电把即将扣除的血量画成条尾的斜纹预览。
@@ -249,6 +301,10 @@ function HpBar({ pet, compact, assumeFull = true }) {
   if (poison?.s > 0) poisonParts.push(poison.immune ? `中毒${poison.s}层免疫` : `中毒${poison.s}层≈${poison.pdmg}`)
   if (poison?.m > 0) poisonParts.push(`印记${poison.m}层≈${poison.mdmg}`)
   const poisonPct = hasMax && poisonDmg > 0 ? Math.min(pct, (poisonDmg / max) * 100) : 0
+  const burn = pet?.burn
+  const burnDmg = hasMax && !unsynced && !dead && burn?.s > 0 ? burn.dmg : 0
+  const parasite = pet?.parasite
+  const parasiteDmg = hasMax && !unsynced && !dead && parasite?.s > 0 ? parasite.dmg : 0
   const dualPreview = shockPct > 0 && poisonPct > 0
   const title = hasMax
     ? unsynced
@@ -258,6 +314,8 @@ function HpBar({ pet, compact, assumeFull = true }) {
         freezePct > 0 ? `冻结线 ${f.pct}%：剩余 ≤ ${f.hp} HP 时力竭` : '',
         shockDmg > 0 ? `引电${s.s >= 2 ? '引爆' : '叠满 2 层引爆'}将扣 ≈${shockDmg} HP` : '',
         poisonDmg > 0 ? `中毒/印记回合末将扣 ≈${poisonDmg} HP（${poisonParts.join(' + ')}${poison.resist && !poison.immune ? '，中毒部分效果抗性 -50% 已计入' : ''}）` : '',
+        burnDmg > 0 ? `灼烧 ${burn.s} 层回合末将扣 ≈${burnDmg} HP${burn.grow ? '（煤渣草：层数不减半，下回合继续增长）' : `，随后衰减至 ${burn.nextS} 层`}` : '',
+        parasiteDmg > 0 ? `寄生 ${parasite.s} 层回合末将扣 ≈${parasiteDmg} HP（敌方回复等量生命）` : '',
       ].filter(Boolean).join('\n')
     : '生命上限未下发，等待服务器数据'
   return (
@@ -276,7 +334,7 @@ function HpBar({ pet, compact, assumeFull = true }) {
         {freezePct > 0 && <div className="pvp-hpbar-frost-line" style={{ left: `${freezePct}%` }} />}
         <span className="pvp-hpbar-text">{hasMax ? (unsynced ? `— / ${max}` : `${shownHp} / ${max}`) : '— / —'}</span>
       </div>
-      {(shockDmg > 0 || poisonDmg > 0) && (
+      {(shockDmg > 0 || poisonDmg > 0 || burnDmg > 0 || parasiteDmg > 0) && (
         <span className="pvp-hpbar-deltas">
           {shockDmg > 0 && (
             <span className={'pvp-hpbar-delta' + (lethal ? ' lethal' : '')}
@@ -286,9 +344,36 @@ function HpBar({ pet, compact, assumeFull = true }) {
             <span className="pvp-hpbar-delta poison"
               title={`中毒/印记回合末预计扣血${poison.immune ? '（中毒对毒系无效，仅印记结算）' : poison.resist ? '（中毒部分效果抗性已减半）' : ''}`}>−{poisonDmg}</span>
           )}
+          {burnDmg > 0 && (
+            <span className={'pvp-hpbar-delta burn' + (burn.lethal ? ' lethal' : '')}
+              title={`灼烧回合末预计扣血${burn.lethal ? '，可直接打倒' : ''}；${burn.grow ? '煤渣草在场，层数改为增长' : `随后衰减至 ${burn.nextS} 层`}`}>−{burnDmg}</span>
+          )}
+          {parasiteDmg > 0 && (
+            <span className={'pvp-hpbar-delta parasite' + (parasite.lethal ? ' lethal' : '')}
+              title={`寄生回合末预计扣血${parasite.lethal ? '，可直接打倒' : ''}，敌方回复等量生命`}>−{parasiteDmg}</span>
+          )}
         </span>
       )}
     </div>
+  )
+}
+
+// 大雪球(小雪人/雪怪):显示已用不同冰系技能进度(0/2、1/2)和累计触发次数。
+function SnowmanChip({ pet }) {
+  const s = pet?.snowman
+  const n = s?.n || 0
+  if (n <= 0) return null // 只在场上用过至少一个冰系技能后显示
+  const need = s.need || 2
+  const trig = s.trig || 0
+  const ready = n + 1 >= need
+  const title = `大雪球：已使用 ${n}/${need} 个不同冰系技能，累计触发 ${trig} 次` +
+    (ready
+      ? '；再用 1 个不同冰系技能，敌方获得 4 层冻结（20% 斩杀线）'
+      : `；再用 ${need - n} 个不同冰系技能触发`)
+  return (
+    <span className={'pvp-snowman' + (ready ? ' ready' : '')} title={title}>
+      大雪球 <b>{n}/{need}</b>{trig > 0 ? ` ×${trig}` : ''}
+    </span>
   )
 }
 
@@ -368,6 +453,43 @@ function PoisonChip({ pet }) {
   )
 }
 
+// 灼烧:回合末 2% 生命 × 层数,火系免疫;常规层数减半,燃薪虫「煤渣草」在场时改为增长。
+function BurnChip({ pet }) {
+  const b = pet?.burn
+  if (!b || !(b.s > 0)) return null
+  const immune = !!b.immune
+  const grow = !!b.grow
+  const main = immune ? '灼烧免疫' : `灼烧 ×${b.s}`
+  const sub = immune ? '火系' : grow ? `回合末≈${b.dmg} · 增长` : `回合末≈${b.dmg}`
+  const title = immune
+    ? `灼烧 ${b.s} 层(火系精灵免疫)`
+    : `灼烧 ${b.s} 层:回合末受到 2% 生命 × 层数的火系伤害≈${b.dmg} HP` +
+      (grow
+        ? `;煤渣草在场,层数不减半,下回合增至 ${b.nextS} 层(回合末≈${b.nextDmg})`
+        : `;随后衰减至 ${b.nextS} 层(回合末≈${b.nextDmg})`)
+  return (
+    <span className={'pvp-burn' + (immune ? ' immune' : grow ? ' grow' : '')} title={title}>
+      <FlameIcon />{main}<em>{sub}</em>
+    </span>
+  )
+}
+
+// 寄生:回合末 2% 生命 × 层数,并给敌方回复等量生命;草系免疫,层数不衰减。
+function ParasiteChip({ pet }) {
+  const p = pet?.parasite
+  if (!p || !(p.s > 0)) return null
+  const immune = !!p.immune
+  const title = immune
+    ? `寄生 ${p.s} 层(草系精灵免疫)`
+    : `寄生 ${p.s} 层:回合末受到 2% 生命 × 层数伤害≈${p.dmg} HP,敌方回复等量生命`
+  return (
+    <span className={'pvp-parasite' + (immune ? ' immune' : '')} title={title}>
+      <ParasiteIcon />{immune ? '寄生免疫' : `寄生 ×${p.s}`}
+      <em>{immune ? '草系' : `回合末≈${p.dmg}`}</em>
+    </span>
+  )
+}
+
 // 当前能量:常规宠显示「当前 / 上限」;上限异常(99/9999 等首领值)只显示当前。
 function energyText(pet) {
   if (!pet?.hasEnergy) return '—'
@@ -388,6 +510,57 @@ function speedTitle(pet) {
       : `服务器速度 ${pet.spdBase}，速度 buff 后 ${pet.spd}`
   }
   return undefined
+}
+
+// 技能图标角标:直接伤害 > 冻结 > 状态附加 > 回合末补刀 > 服务器数值。
+function skillBadge(s, extra = false) {
+  const pre = extra ? '额外技能 ' : ''
+  if (s.dmg > 0) {
+    return {
+      cls: s.kill ? ' kill' : '',
+      text: s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`),
+      title: `${pre}公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`,
+    }
+  }
+  if (s.freeze > 0) {
+    return {
+      cls: s.freezeKill ? ' kill' : ' frost',
+      text: s.freezeKill ? '冻结斩杀' : `冻结+${s.freeze}`,
+      title: `${pre}冻结 +${s.freeze} 层；结算后斩杀线 ${s.freezePct}%${s.freezeHp > 0 ? `（${s.freezeHp} HP）` : ''}${s.freezeKill ? '，当前可直接斩杀' : ''}`,
+    }
+  }
+  if (s.dotKill && !s.kill) {
+    return {
+      cls: ' kill',
+      text: '回合杀',
+      title: `${pre}回合末灼烧/中毒/寄生≈${s.dotDmg}，连同直接伤害≈${s.dotTotal}，可击杀`,
+    }
+  }
+  if (s.burn > 0) {
+    return {
+      cls: ' burn',
+      text: s.burnImmune ? '灼烧免疫' : `灼烧+${s.burn}`,
+      title: `${pre}灼烧 +${s.burn} 层；结算后 ${s.burnAfter} 层，回合末≈${s.burnDmg}${s.burnGrow ? `，煤渣草使下回合增至 ${s.burnNext} 层` : `，随后衰减至 ${s.burnNext} 层`}${s.burnImmune ? '；目标火系免疫' : ''}`,
+    }
+  }
+  if (s.poison > 0) {
+    return {
+      cls: ' poison',
+      text: s.poisonImmune ? '中毒免疫' : `中毒+${s.poison}`,
+      title: `${pre}中毒 +${s.poison} 层；结算后 ${s.poisonAfter} 层，回合末≈${s.poisonDmg}${s.poisonImmune ? '；目标毒系免疫(印记仍结算)' : ''}`,
+    }
+  }
+  if (s.parasite > 0) {
+    return {
+      cls: ' parasite',
+      text: s.parasiteImmune ? '寄生免疫' : `寄生+${s.parasite}`,
+      title: `${pre}寄生 +${s.parasite} 层；结算后 ${s.parasiteAfter} 层，回合末≈${s.parasiteDmg}（敌方回等量）${s.parasiteImmune ? '；目标草系免疫' : ''}`,
+    }
+  }
+  if (s.srv > 0) {
+    return { cls: ' srv', text: `伤${s.srv}`, title: `${pre}服务器数值 ${s.srv}（伤害预览，非实际扣血）` }
+  }
+  return null
 }
 
 // PetCard 当前出战精灵:头部(名字/类型/等级/能量)+ buff 徽章 + 四维(生命/速度/物攻/魔攻)+ 4 技能图标。
@@ -420,51 +593,50 @@ function PetCard({ pet, onTip, onTipHide, weather }) {
         <span>物防 <b>{pet?.pdef > 0 ? pet.pdef : '—'}</b></span>
         <span>魔防 <b>{pet?.mdef > 0 ? pet.mdef : '—'}</b></span>
         <FreezeChip pet={pet} />
+        <SnowmanChip pet={pet} />
         <ChargeChip pet={pet} />
         <PoisonChip pet={pet} />
+        <BurnChip pet={pet} />
+        <ParasiteChip pet={pet} />
         <ShockChip pet={pet} weather={weather} />
       </div>
       <div className="pvp-pet-skills">
-        {skills.length ? skills.map((s) => (
-          <div key={s.id} className="pvp-skill">
-            {s.pos > 0 && <span className="pvp-skill-pos" title={`技能位 ${s.pos}`}>{s.pos}</span>}
-            {s.icon
-              ? <img className="pvp-skill-icon" src={imgURL(s.icon)} alt={s.name}
-                  onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
-              : <div className="pvp-skill-icon pvp-skill-none"
-                  onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
-            {(s.dmg > 0 || s.srv > 0) && (
-              <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
-                title={s.dmg > 0
-                  ? `公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`
-                  : `服务器数值 ${s.srv}（伤害预览，非实际扣血）`}>
-                {s.dmg > 0
-                  ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`))
-                  : `伤${s.srv}`}
-              </span>
-            )}
-          </div>
-        ))
+        {skills.length ? skills.map((s) => {
+          const badge = skillBadge(s)
+          return (
+            <div key={s.id} className="pvp-skill">
+              {s.pos > 0 && <span className="pvp-skill-pos" title={`技能位 ${s.pos}`}>{s.pos}</span>}
+              {s.icon
+                ? <img className="pvp-skill-icon" src={imgURL(s.icon)} alt={s.name}
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+                : <div className="pvp-skill-icon pvp-skill-none"
+                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
+              {badge && (
+                <span className={'pvp-skill-dmg' + badge.cls} title={badge.title}>{badge.text}</span>
+              )}
+            </div>
+          )
+        })
           : <span className="pvp-skill-empty muted">技能获取中…</span>}
       </div>
       {extras.length > 0 && (
         <div className="pvp-extra-skills">
           <span className="pvp-extra-label">额外技能</span>
-          {extras.map((s) => (
-            <div key={s.id} className="pvp-skill pvp-skill-extra">
-              {s.icon
-                ? <img className="pvp-skill-icon pvp-skill-extra-icon" src={imgURL(s.icon)} alt={s.name}
-                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
-                : <div className="pvp-skill-icon pvp-skill-extra-icon pvp-skill-none"
-                    onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
-              {(s.dmg > 0 || s.srv > 0) && (
-                <span className={'pvp-skill-dmg' + (s.dmg > 0 ? (s.kill ? ' kill' : '') : ' srv')}
-                  title={s.dmg > 0 ? `额外技能 公式预估≈${s.dmg}（血量伤害）` : `额外技能 服务器数值 ${s.srv}`}>
-                  {s.dmg > 0 ? (s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`)) : `伤${s.srv}`}
-                </span>
-              )}
-            </div>
-          ))}
+          {extras.map((s) => {
+            const badge = skillBadge(s, true)
+            return (
+              <div key={s.id} className="pvp-skill pvp-skill-extra">
+                {s.icon
+                  ? <img className="pvp-skill-icon pvp-skill-extra-icon" src={imgURL(s.icon)} alt={s.name}
+                      onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide} />
+                  : <div className="pvp-skill-icon pvp-skill-extra-icon pvp-skill-none"
+                      onMouseEnter={(e) => onTip(e, s)} onMouseLeave={onTipHide}>{(s.name || '?').slice(0, 2)}</div>}
+                {badge && (
+                  <span className={'pvp-skill-dmg' + badge.cls} title={badge.title}>{badge.text}</span>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
     </div>
@@ -493,6 +665,8 @@ function PetBrief({ pet, onTip, onTipHide, weather }) {
         <FreezeChip pet={pet} />
         <ChargeChip pet={pet} />
         <PoisonChip pet={pet} />
+        <BurnChip pet={pet} />
+        <ParasiteChip pet={pet} />
         <ShockChip pet={pet} weather={weather} />
       </div>
       {skills.length > 0 && (
@@ -609,6 +783,15 @@ export default function Pvp() {
       name: s.name, desc: s.desc, charge: s.charge, extra: s.extra, dmg: s.dmg, hits: s.hits, hitsExtra: s.hitsExtra, starHits: s.starHits, kill: s.kill,
       copiedFrom: s.copiedFrom, copiedName: s.copiedName,
       srv: s.srv, cost: s.cost, costBase: s.costBase, pos: s.pos, tr: s.tr, trTrait: s.trTrait, trSkill: s.trSkill, gp: s.gp, gpN: s.gpN,
+      freeze: s.freeze, freezePct: s.freezePct, freezeHp: s.freezeHp, freezeKill: s.freezeKill, freezeImmune: s.freezeImmune,
+      freezeTrait: s.freezeTrait, freezeTraitN: s.freezeTraitN,
+      burn: s.burn, burnTrait: s.burnTrait, burnTraitN: s.burnTraitN, burnAfter: s.burnAfter, burnDmg: s.burnDmg,
+      burnNext: s.burnNext, burnGrow: s.burnGrow, burnImmune: s.burnImmune,
+      poison: s.poison, poisonTrait: s.poisonTrait, poisonTraitN: s.poisonTraitN, poisonAfter: s.poisonAfter,
+      poisonDmg: s.poisonDmg, poisonMarkDmg: s.poisonMarkDmg, poisonImmune: s.poisonImmune,
+      parasite: s.parasite, parasiteTrait: s.parasiteTrait, parasiteTraitN: s.parasiteTraitN,
+      parasiteAfter: s.parasiteAfter, parasiteDmg: s.parasiteDmg, parasiteImmune: s.parasiteImmune,
+      dotDmg: s.dotDmg, dotKill: s.dotKill, dotTotal: s.dotTotal,
       slotPow: s.slotPow, slotHits: s.slotHits, slotCost: s.slotCost, slotPrio: s.slotPrio,
       adjMode: s.adjMode, adjDiv: s.adjDiv, adjL: s.adjL, adjR: s.adjR, adjVal: s.adjVal,
       nearPow: s.nearPow, nearCost: s.nearCost, choice: s.choice,

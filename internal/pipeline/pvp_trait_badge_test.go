@@ -44,3 +44,20 @@ func TestPvpTraitByFeatureName(t *testing.T) {
 		}
 	}
 }
+
+// 服务器会把对面特性标记挂到本侧精灵身上:闪电鳗鱼(生物电)不能显示
+// 沉铁兽的「变形活画」,但本侧自己的特性仍要保留。
+func TestPvpForeignTraitNotShown(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Pipeline{db: db}
+	u := &pvpPet{PetID: 405, Base: 3267, Name: "闪电鳗鱼", Lv: 60, Hp: 355,
+		Buffs: []pvpBuff{{ID: 20930030, Stack: 1}, {ID: 20630080, Stack: 1}}}
+	brief := p.pvpPetBrief(u, map[int32]int32{405: 335})
+	buffs, _ := brief["buffs"].([]map[string]any)
+	if len(buffs) != 1 || buffs[0]["k"] != "t" || buffs[0]["n"] != "生物电" {
+		t.Fatalf("foreign trait should be hidden, got %+v", buffs)
+	}
+}

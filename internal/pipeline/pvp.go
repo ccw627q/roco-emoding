@@ -190,6 +190,10 @@ type pvpState struct {
 	entryRound map[int32]int32           // 双方 pet_id → 最近一次入场所属回合(专注力等「入场首回合」特性)
 	casts      map[int32]map[int32]int32 // 双方 pet_id → skill_id → 已使用次数(威力增长类技能预估)
 	elemCasts  map[int32]map[int32]int32 // 双方 pet_id → 系别id → 该系技能已使用次数(其他系触发类)
+	// 大雪球(小雪人/雪怪):pet_id → 本轮已用过的不同冰系技能;第 2 个不同冰系技能触发 4 层冻结后清空。
+	snowmanIce map[int32]map[int32]bool
+	// 大雪球累计触发次数(用于界面显示特性已发动多少次)。
+	snowmanTrig map[int32]int32
 	// 机械系传动:skill_round_data.pos 变化即位置变化(齿轮扭矩每回合 +15 威力),
 	// posSnap 保存上一回合的技能位快照,posRound 防止同一回合重复计数。
 	posSnap  map[int32]map[int32]int32
@@ -228,6 +232,8 @@ func (st *pvpState) reset(battleID int32) {
 	st.entryRound = map[int32]int32{}
 	st.casts = map[int32]map[int32]int32{}
 	st.elemCasts = map[int32]map[int32]int32{}
+	st.snowmanIce = map[int32]map[int32]bool{}
+	st.snowmanTrig = map[int32]int32{}
 	st.posSnap = map[int32]map[int32]int32{}
 	st.posRound = map[int32]int32{}
 	st.skillPosChanges = map[int32]map[int32]int32{}
@@ -312,6 +318,35 @@ var pvpEyeTraitBuffIDs = map[int32]bool{20401120: true}
 // 月牙雪糕(月牙雪熊特性):使用攻击技能时,敌方每有 1 层冻结,攻击前叠 1 层星陨印记。
 var pvpCakeTraitBuffIDs = map[int32]bool{20231130: true, 20011577: true}
 
+// 变形活画:行动时敌方每有 1 层增益,本次技能威力 +10%、速度 +5。
+// 20401010/20401020 是服务器挂在对方身上的标记,不能用来判定本宠是否拥有该特性。
+var pvpMimicTraitBuffIDs = map[int32]bool{20630080: true, 28910166: true}
+
+// 血型吸引:敌方每携带 1 种系别的技能,自己攻击时威力 +10。
+var pvpBloodTraitBuffIDs = map[int32]bool{20890050: true}
+
+// 状态附加特性:技能命中时按系别/能耗额外给目标上灼烧、中毒、寄生或冻结。
+// 20401010/20401020 这类敌方标记不能用来判定归属,统一用 pvpOwnTrait 按 pet_feature 判断。
+var (
+	pvpSoulBurnTraitBuffIDs = map[int32]bool{
+		20230840: true, 20230850: true, 28910083: true, 28910084: true,
+	}
+	pvpCornTraitBuffIDs = map[int32]bool{
+		20350890: true, 20350900: true, 28910209: true, 28910210: true,
+	}
+	pvpBioAlkaliTraitBuffIDs     = map[int32]bool{20350270: true, 28910001: true}
+	pvpHighBioAlkaliTraitBuffIDs = map[int32]bool{20350460: true, 28910243: true}
+	pvpPoisonGlandTraitBuffIDs   = map[int32]bool{20530050: true, 28910067: true}
+	pvpPoisonPowderTraitIDs      = map[int32]bool{20350060: true}
+	pvpPoisonClawTraitIDs        = map[int32]bool{20350070: true}
+	pvpDiffusionErosionTraitIDs  = map[int32]bool{20230410: true, 28910015: true}
+	pvpDissolveTraitBuffIDs      = map[int32]bool{1064001: true, 1880008: true}
+	pvpDissolveCorrodeTraitIDs   = map[int32]bool{1064011: true, 1880060: true}
+	pvpGreedyTraitBuffIDs        = map[int32]bool{20770090: true, 20770100: true}
+	// 煤渣草:在场时所有灼烧的衰减变为增长(燃薪虫)。
+	pvpCinderTraitBuffIDs = map[int32]bool{20230800: true, 21110010: true, 28910127: true}
+)
+
 func (p *Pipeline) pvpTraitActive(u *pvpPet, name string, buffIDs map[int32]bool) bool {
 	if u == nil {
 		return false
@@ -325,6 +360,183 @@ func (p *Pipeline) pvpTraitActive(u *pvpPet, name string, buffIDs map[int32]bool
 		}
 	}
 	return false
+}
+
+// pvpOwnTrait 只按物种自身的 pet_feature 判定特性归属;物种数据缺失时才退回 buff 标记。
+// 服务器会把对手特性的标记 buff 挂到本侧精灵(如沉铁兽「变形活画」),不能仅凭敌方标记
+// 就把特性算到自己头上。
+func (p *Pipeline) pvpOwnTrait(u *pvpPet, name string, buffIDs map[int32]bool) bool {
+	if u == nil {
+		return false
+	}
+	if pc, ok := p.db.PetCombatOf(u.Base); ok && pc.FeatureName != "" {
+		return pc.FeatureName == name
+	}
+	for _, b := range u.Buffs {
+		if buffIDs[b.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// pvpGainStacks 统计「增益」层数:BUFF_CONF.type=1(增加属性/威力/连击、降能耗、吸血、过载等),
+// 不含减益、印记、特性。变形活画按这个层数加威力与速度。
+func (p *Pipeline) pvpGainStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		e, ok := p.db.BuffEffectOf(b.ID)
+		if !ok || !e.Gain {
+			continue
+		}
+		s := b.Stack
+		if s < 1 {
+			s = 1
+		}
+		n += s
+	}
+	return n
+}
+
+// pvpBurnGrows 场上是否有煤渣草(燃薪虫):在场时所有灼烧的衰减改为增长。
+func (p *Pipeline) pvpBurnGrows(st *pvpState) bool {
+	if st == nil {
+		return false
+	}
+	if p.pvpOwnTrait(pvpPetOf(st, st.meActive), "煤渣草", pvpCinderTraitBuffIDs) {
+		return true
+	}
+	return p.pvpOwnTrait(pvpPetOf(st, st.foeActive), "煤渣草", pvpCinderTraitBuffIDs)
+}
+
+// pvpTraitElem 判断技能系别是否满足特性条件:基础系别,或「或本系」变体里属于自身系别。
+func (p *Pipeline) pvpTraitElem(u *pvpPet, elem, base, ownVariant int32) bool {
+	if elem == base {
+		return true
+	}
+	if u == nil || ownVariant == 0 || !pvpHasBuffID(u.Buffs, ownVariant) {
+		return false
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	return ok && pvpTypeHas(pc.Types, elem)
+}
+
+// pvpStatusApplication 一次技能会给目标附加的负面状态层数,以及其中来自特性的部分。
+type pvpStatusApplication struct {
+	burn, poison, parasite                int32
+	burnTrait, poisonTrait, parasTrait    string
+	burnTraitN, poisonTraitN, parasTraitN int32
+}
+
+// pvpStatusApplications 汇总技能自身 + 特性附加的灼烧/中毒/寄生层数。
+// 冻结仍由 pvpFreezeApply 单独结算(含加个雪球/大雪球)。
+func (p *Pipeline) pvpStatusApplications(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTarget) pvpStatusApplication {
+	var out pvpStatusApplication
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok || u == nil {
+		return out
+	}
+	hits := sb.Hits
+	if hits < 1 {
+		hits = 1
+	}
+	out.burn = sb.Burn * hits
+	out.poison = sb.Poison * hits
+	out.parasite = sb.Parasite * hits
+	elem := pvpEffectiveElem(st, id, sb.Elem)
+	addBurn := func(name string, n int32) {
+		if n <= 0 {
+			return
+		}
+		out.burn += n
+		if out.burnTrait == "" {
+			out.burnTrait = name
+		}
+		out.burnTraitN += n
+	}
+	addPoison := func(name string, n int32) {
+		if n <= 0 {
+			return
+		}
+		out.poison += n
+		if out.poisonTrait == "" {
+			out.poisonTrait = name
+		}
+		out.poisonTraitN += n
+	}
+	addParasite := func(name string, n int32) {
+		if n <= 0 {
+			return
+		}
+		out.parasite += n
+		if out.parasTrait == "" {
+			out.parasTrait = name
+		}
+		out.parasTraitN += n
+	}
+	// 灵魂灼伤:冰系技能 +4 灼烧;火系技能 +2 冻结(在 pvpFreezeTrait 里)。
+	if p.pvpOwnTrait(u, "灵魂灼伤", pvpSoulBurnTraitBuffIDs) && elem == 9 {
+		addBurn("灵魂灼伤", 4)
+	}
+	// 爆裂玉米:草系 +4 灼烧,火系 +1 寄生。
+	if p.pvpOwnTrait(u, "爆裂玉米", pvpCornTraitBuffIDs) {
+		if elem == 3 {
+			addBurn("爆裂玉米", 4)
+		}
+		if elem == 4 {
+			addParasite("爆裂玉米", 1)
+		}
+	}
+	// 生物碱/高浓生物碱:草系或本系技能 +2/+3 中毒。
+	if p.pvpOwnTrait(u, "生物碱", pvpBioAlkaliTraitBuffIDs) &&
+		p.pvpTraitElem(u, elem, 3, 28910001) {
+		addPoison("生物碱", 2)
+	}
+	if p.pvpOwnTrait(u, "高浓生物碱", pvpHighBioAlkaliTraitBuffIDs) &&
+		p.pvpTraitElem(u, elem, 3, 28910243) {
+		addPoison("高浓生物碱", 3)
+	}
+	// 毒腺:能耗 ≤1 的技能 +4 中毒。
+	if p.pvpOwnTrait(u, "毒腺", pvpPoisonGlandTraitBuffIDs) && p.pvpSkillCost(st, u, id) <= 1 {
+		addPoison("毒腺", 4)
+	}
+	// 毒毒粉/毒毒爪会作用于全体敌方,这里按当前出战目标预估。
+	if p.pvpOwnTrait(u, "毒毒粉", pvpPoisonPowderTraitIDs) && elem == 3 {
+		addPoison("毒毒粉", 1)
+	}
+	if p.pvpOwnTrait(u, "毒毒爪", pvpPoisonClawTraitIDs) && sb.DamType == 3 {
+		addPoison("毒毒爪", 1)
+	}
+	// 扩散侵蚀:水系或本系技能,按目标当前中毒印记层数 ×2 施加中毒。
+	if p.pvpOwnTrait(u, "扩散侵蚀", pvpDiffusionErosionTraitIDs) &&
+		p.pvpTraitElem(u, elem, 5, 28910015) && tgt != nil && tgt.mark > 0 {
+		addPoison("扩散侵蚀", tgt.mark*2)
+	}
+	// 溶解扩散/溶解腐蚀:水系技能,按自己携带的毒系技能数量施加中毒。
+	if (p.pvpOwnTrait(u, "溶解扩散", pvpDissolveTraitBuffIDs) ||
+		p.pvpOwnTrait(u, "溶解腐蚀", pvpDissolveCorrodeTraitIDs)) && elem == 5 {
+		n := pvpPoisonSkillCount(p.db, u.Skills)
+		if p.pvpOwnTrait(u, "溶解腐蚀", pvpDissolveCorrodeTraitIDs) {
+			addPoison("溶解腐蚀", n*2)
+		} else {
+			addPoison("溶解扩散", n)
+		}
+	}
+	// 贪心算法:1 号位技能 +6 灼烧。
+	if p.pvpOwnTrait(u, "贪心算法", pvpGreedyTraitBuffIDs) && pvpSkillPos(u, id) == 1 {
+		addBurn("贪心算法", 6)
+	}
+	return out
+}
+
+func pvpPoisonSkillCount(db *gamedata.DB, skills []int32) int32 {
+	var n int32
+	for _, sid := range skills {
+		if sb, ok := db.SkillBattleOf(sid); ok && sb.Elem == 12 {
+			n++
+		}
+	}
+	return n
 }
 
 // pvpMarkKinds 统计双方场上不同种类的印记(BuffEffect.Mark),用于和弦共振。
@@ -421,6 +633,104 @@ func pvpPoisonMarkStacks(buffs []pvpBuff) int32 {
 		n += s
 	}
 	return n
+}
+
+// 灼烧(20070020):回合结束造成 2% 生命 × 层数的火系伤害,并衰减一半层数;火系免疫。
+var pvpBurnBuffIDs = map[int32]bool{20070020: true}
+
+// 寄生(20050010):回合结束造成 2% 生命 × 层数伤害,并给敌方回复等量生命;草系免疫。
+var pvpParasiteBuffIDs = map[int32]bool{20050010: true}
+
+func pvpBurnStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if !pvpBurnBuffIDs[b.ID] {
+			continue
+		}
+		s := b.Stack
+		if s < 1 {
+			s = 1
+		}
+		n += s
+	}
+	return n
+}
+
+func pvpParasiteStacks(buffs []pvpBuff) int32 {
+	var n int32
+	for _, b := range buffs {
+		if !pvpParasiteBuffIDs[b.ID] {
+			continue
+		}
+		s := b.Stack
+		if s < 1 {
+			s = 1
+		}
+		n += s
+	}
+	return n
+}
+
+// pvpBurnNextStacks 灼烧回合末的层数:常规减半;煤渣草在场时改为增长(增加一半,向上取整)。
+func pvpBurnNextStacks(stacks int32, grow bool) int32 {
+	if stacks <= 0 {
+		return 0
+	}
+	var n int32
+	if grow {
+		n = stacks + (stacks+1)/2
+	} else {
+		n = stacks / 2
+	}
+	if n > 99 {
+		n = 99
+	}
+	return n
+}
+
+// pvpBurnDamage 灼烧回合末伤害:2% 生命 × 层数 × 火系对目标的克制倍率;火系免疫。
+// 参照伤害模拟器,基数按 min(最大生命, 1000) 计算(PVP 生命低于 1000 时即最大生命)。
+func (p *Pipeline) pvpBurnDamage(maxHp, stacks int32, types []int32) (int32, float64, bool) {
+	immune := pvpTypeHas(types, 4)
+	if immune || maxHp <= 0 || stacks <= 0 {
+		return 0, 0, immune
+	}
+	mult := p.db.RestrainMulti(4, types)
+	base := maxHp
+	if base > 1000 {
+		base = 1000
+	}
+	return int32(math.Floor(float64(base) * float64(stacks) * 0.02 * mult)), mult, false
+}
+
+// pvpParasiteDamage 寄生回合末伤害:2% 生命 × 层数;草系免疫。伤害同时给敌方回血。
+func (p *Pipeline) pvpParasiteDamage(maxHp, stacks int32, types []int32) (int32, bool) {
+	immune := pvpTypeHas(types, 3)
+	if immune || maxHp <= 0 || stacks <= 0 {
+		return 0, immune
+	}
+	return int32(math.Floor(float64(maxHp) * float64(stacks) * 0.02)), false
+}
+
+// pvpPoisonDamage 中毒+中毒印记的回合末伤害:3% 生命 × 层数 × 毒系克制倍率;
+// 中毒对毒系免疫,印记照常结算;效果抗性 21660020 只减半中毒部分。
+func (p *Pipeline) pvpPoisonDamage(maxHp, poison, mark int32, types []int32, resist bool) (int32, int32, bool) {
+	immune := pvpTypeHas(types, 12)
+	if maxHp <= 0 {
+		return 0, 0, immune
+	}
+	mult := p.db.RestrainMulti(12, types)
+	var pdmg, mdmg int32
+	if !immune && poison > 0 {
+		pdmg = int32(math.Floor(float64(maxHp) * float64(poison) * 0.03 * mult))
+		if resist {
+			pdmg /= 2
+		}
+	}
+	if mark > 0 {
+		mdmg = int32(math.Floor(float64(maxHp) * float64(mark) * 0.03 * mult))
+	}
+	return pdmg, mdmg, immune
 }
 
 func pvpTypeHas(types []int32, id int32) bool {
@@ -612,6 +922,151 @@ func pvpFreezeThreshold(maxHp, stacks int32) int32 {
 		pct = 100
 	}
 	return maxHp * pct / 100
+}
+
+// pvpSnowball 判断是否拥有「加个雪球」特性。该特性只有圣代甜甜的 pet_feature
+// (200122)拥有,不能按通用 buff 名判断,避免别的精灵同名效果误加冻结。
+func (p *Pipeline) pvpSnowball(u *pvpPet) bool {
+	if u == nil {
+		return false
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	return ok && pc.FeatureName == "加个雪球"
+}
+
+// pvpFreezeTrait 返回本次技能由特性额外附加的冻结层数及特性名(无则 0)。
+func (p *Pipeline) pvpFreezeTrait(st *pvpState, u *pvpPet, id int32) (string, int32) {
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok {
+		return "", 0
+	}
+	if p.pvpSnowmanTrigger(st, u, id) {
+		return "大雪球", pvpSnowmanFreeze
+	}
+	if sb.Freeze > 0 && p.pvpSnowball(u) {
+		hits := sb.Hits
+		if hits < 1 {
+			hits = 1
+		}
+		return "加个雪球", 2 * hits
+	}
+	// 灵魂灼伤:火系技能使目标额外获得 2 层冻结(冰系技能 +4 灼烧在状态附加里)。
+	if pvpEffectiveElem(st, id, sb.Elem) == 4 &&
+		p.pvpOwnTrait(u, "灵魂灼伤", pvpSoulBurnTraitBuffIDs) {
+		return "灵魂灼伤", 2
+	}
+	return "", 0
+}
+
+// pvpFreezeApply 返回本次技能会给目标施加的冻结层数:技能自身 + 特性附加。
+func (p *Pipeline) pvpFreezeApply(st *pvpState, u *pvpPet, id int32) int32 {
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok {
+		return 0
+	}
+	hits := sb.Hits
+	if hits < 1 {
+		hits = 1
+	}
+	n := sb.Freeze * hits
+	if _, add := p.pvpFreezeTrait(st, u, id); add > 0 {
+		n += add
+	}
+	return n
+}
+
+// 大雪球(200291):小雪人/雪怪使用 2 次不同的冰系技能后,敌方获得 4 层冻结并重置。
+const pvpSnowmanFreeze int32 = 4
+
+func (p *Pipeline) pvpSnowman(u *pvpPet) bool {
+	if u == nil {
+		return false
+	}
+	pc, ok := p.db.PetCombatOf(u.Base)
+	return ok && pc.FeatureName == "大雪球"
+}
+
+// pvpSnowmanTrigger 当前技能是否会触发大雪球(已有1个不同冰系技能,本次再补第2个)。
+func (p *Pipeline) pvpSnowmanTrigger(st *pvpState, u *pvpPet, id int32) bool {
+	if st == nil || !p.pvpSnowman(u) {
+		return false
+	}
+	sb, ok := p.db.SkillBattleOf(id)
+	if !ok || pvpEffectiveElem(st, id, sb.Elem) != 9 {
+		return false
+	}
+	used := st.snowmanIce[u.PetID]
+	return len(used) == 1 && !used[id]
+}
+
+// pvpRecordSnowman 记录主动使用的冰系技能;第 2 个不同冰系技能触发特性后清空,
+// 下一轮重新从 0 开始计数。
+func (p *Pipeline) pvpRecordSnowman(st *pvpState, caster, skill int32) {
+	if st == nil || caster == 0 || skill == 0 {
+		return
+	}
+	u := pvpPetOf(st, caster)
+	if !p.pvpSnowman(u) {
+		return
+	}
+	sb, ok := p.db.SkillBattleOf(skill)
+	if !ok || pvpEffectiveElem(st, skill, sb.Elem) != 9 {
+		return
+	}
+	if st.snowmanIce == nil {
+		st.snowmanIce = map[int32]map[int32]bool{}
+	}
+	if st.snowmanIce[caster] == nil {
+		st.snowmanIce[caster] = map[int32]bool{}
+	}
+	st.snowmanIce[caster][skill] = true
+	if len(st.snowmanIce[caster]) >= 2 {
+		if st.snowmanTrig == nil {
+			st.snowmanTrig = map[int32]int32{}
+		}
+		st.snowmanTrig[caster]++
+		delete(st.snowmanIce, caster) // 特性已触发,重新计数
+	}
+}
+
+// pvpSnowmanLeave 清空一只宠的大雪球进度与触发计数(下场或阵亡)。
+func pvpSnowmanLeave(st *pvpState, petID int32) {
+	if st == nil || petID == 0 {
+		return
+	}
+	delete(st.snowmanIce, petID)
+	delete(st.snowmanTrig, petID)
+}
+
+// pvpSnowmanState 输出大雪球进度:已用多少个不同冰系技能、累计触发次数。
+func (p *Pipeline) pvpSnowmanState(st *pvpState, u *pvpPet) map[string]any {
+	if !p.pvpSnowman(u) {
+		return nil
+	}
+	n := 0
+	if st != nil {
+		n = len(st.snowmanIce[u.PetID])
+	}
+	trig := int32(0)
+	if st != nil {
+		trig = st.snowmanTrig[u.PetID]
+	}
+	return map[string]any{"n": int32(n), "need": int32(2), "trig": trig}
+}
+
+// pvpKillThreshold 返回结算本次技能后的冻结斩杀线(含本次新施加的冻结层数)。
+func pvpKillThreshold(tgt *pvpDmgTarget, freezeApply int32) int32 {
+	if tgt == nil {
+		return 0
+	}
+	th := tgt.freezeThreshold
+	if freezeApply <= 0 || pvpTypeIsIce(tgt.types) {
+		return th
+	}
+	if n := pvpFreezeThreshold(tgt.maxHp, tgt.freeze+freezeApply); n > th {
+		return n
+	}
+	return th
 }
 
 // pvpWeatherName 天气中文名。PVP 只有落雨/沙涌/冬至/惊雷四种天气技能
@@ -1304,12 +1759,18 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		meteorLogLine("PVP CHANGE owner=%d me=%d foe=%d pet=%d(%q) pos=%d sk=%v",
 			c.Owner, st.me.Uin, st.foe.Uin, c.Pet.PetID, c.Pet.Name, c.Pet.Pos, c.Pet.Skills)
 		if c.Owner == st.me.Uin {
+			if st.meActive != 0 && st.meActive != c.Pet.PetID {
+				pvpSnowmanLeave(st, st.meActive) // 下场清空大雪球进度
+			}
 			mergePvpTeam(&st.me, pvpTeam{Pets: []pvpPet{c.Pet}})
 			if c.Pet.PetID != 0 {
 				st.meActive = c.Pet.PetID // 换上新宠即当前出战
 			}
 			st.meDown = false
 		} else if c.Owner == st.foe.Uin || c.Owner == 0 {
+			if st.foeActive != 0 && st.foeActive != c.Pet.PetID {
+				pvpSnowmanLeave(st, st.foeActive) // 下场清空大雪球进度
+			}
 			mergePvpTeam(&st.foe, pvpTeam{Pets: []pvpPet{c.Pet}})
 			if c.Pet.PetID != 0 {
 				st.foeActive = c.Pet.PetID
@@ -1355,6 +1816,7 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		// 双方施法计数(「每次使用后威力+N」「每用其他系技能+N」类预估用;
 		// 0x131a 的回放不重复计,被动触发不算主动使用)。
 		if c.skillID != 0 && !c.passive {
+			p.pvpRecordSnowman(st, c.caster, c.skillID)
 			if st.casts == nil {
 				st.casts = map[int32]map[int32]int32{}
 			}
@@ -2102,6 +2564,7 @@ func pvpMarkDead(st *pvpState, petID int32) {
 	if petID == 0 {
 		return
 	}
+	pvpSnowmanLeave(st, petID)
 	if pvpTeamHas(st.me, petID) {
 		if !st.meDown {
 			meteorLogLine("PVP DEAD me pet=%d", petID)
@@ -2213,11 +2676,16 @@ type pvpDmgTarget struct {
 	maxHp           int32     // 生命上限(燃尽等按敌方已损失生命算威力用)
 	poison          int32     // 目标中毒层数(20070010/28810018)
 	mark            int32     // 目标中毒印记层数(20070011/20070012;侵蚀、回合末毒伤都按中毒效果统计)
+	burn            int32     // 目标灼烧层数(20070020)
+	parasite        int32     // 目标寄生层数(20050010)
 	buffs           []pvpBuff // 防守方当前 buff(拆礼物/极寒领域/星痕的条件判定用)
 	mixed           bool      // 防守方是否混血精灵(色散+50%)
 	// lightSkill 防守方(对位)当前携带光系技能;透镜实验(7060260)+50 的条件。
 	// 只统计这一只精灵的技能(主 4 + 额外),不看敌方全队。
 	lightSkill bool
+	// skillKinds 防守方当前携带(主 4)技能的不同系别数;血型吸引每系 +10 威力。
+	// 额外技能来自夺目等临时获得、不算「携带」,不参与此计数。
+	skillKinds int32
 	// 防守方 buff 折算(万分比,攻防等级分子/分母与最终乘区):
 	pdefUp int32 // 物防提升(分母)
 	mdefUp int32 // 魔防提升(分母)
@@ -2368,6 +2836,14 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 			}
 		}
 	}
+	// 血型吸引:统计主 4 技能的不同系别数(额外技能是夺目临时获得,不算携带)。
+	seenElem := map[int32]bool{}
+	for _, sid := range u.Skills {
+		if sb, ok := p.db.SkillBattleOf(sid); ok && sb.Elem > 0 {
+			seenElem[sb.Elem] = true
+		}
+	}
+	t.skillKinds = int32(len(seenElem))
 	// 敌方 battle_attr 常把双防抹成 0;优先用 attribute_info 的实际面板,
 	// 没有时才退回种族值估算。
 	if t.pdef == 0 && u.PdefAttr > 0 {
@@ -2392,6 +2868,8 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 	t.freeze = pvpFreezeStacks(u.Buffs)
 	t.poison = pvpPoisonStacks(u.Buffs)
 	t.mark = pvpPoisonMarkStacks(u.Buffs)
+	t.burn = pvpBurnStacks(u.Buffs)
+	t.parasite = pvpParasiteStacks(u.Buffs)
 	if t.freeze > 0 && !pvpTypeIsIce(t.types) {
 		t.freezeThreshold = pvpFreezeThreshold(u.Hp, t.freeze)
 	}
@@ -2480,13 +2958,27 @@ func (p *Pipeline) pvpEffectiveSpeed(u *pvpPet) int32 {
 	return int32(math.Round(v))
 }
 
+// pvpActionSpeed 返回本次行动用于先手判定的速度:变形活画会按敌方当前增益层数临时加速。
+func (p *Pipeline) pvpActionSpeed(u *pvpPet, tgt *pvpDmgTarget) int32 {
+	spd := p.pvpEffectiveSpeed(u)
+	if spd <= 0 || tgt == nil {
+		return spd
+	}
+	if p.pvpOwnTrait(u, "变形活画", pvpMimicTraitBuffIDs) {
+		if n := p.pvpGainStacks(tgt.buffs); n > 0 {
+			spd += 5 * n
+		}
+	}
+	return spd
+}
+
 func (p *Pipeline) pvpStatDiff(u *pvpPet, tgt *pvpDmgTarget, stat int32) int32 {
 	var a, d int32
 	switch stat {
 	case 4:
 		a, d = u.Pdef, tgt.pdef
 	case 6:
-		a, d = p.pvpEffectiveSpeed(u), tgt.spd
+		a, d = p.pvpActionSpeed(u, tgt), tgt.spd
 	default:
 		return 0
 	}
@@ -3097,15 +3589,16 @@ func (p *Pipeline) pvpSkillCost(st *pvpState, u *pvpPet, id int32) int32 {
 
 // pvpDamageParts 是伤害公式中间结果:disp=界面显示威力,per=单段伤害,hits=段数。
 type pvpDamageParts struct {
-	disp       float64
-	per        float64
-	hits       int32
-	hitsExtra  int32   // 侵蚀等按目标中毒效果层数追加的连击段数
-	starHits   int32   // 多维击打等按目标星陨印记层数追加的连击段数
-	star       float64 // 星陨引爆的额外伤害(单次,已含减伤)
-	starPower  int32
-	starStacks int32 // 实际引爆层数(含月牙雪糕按冻结层数补的印记)
-	starCake   int32 // 其中由月牙雪糕按目标冻结层数补入的层数
+	disp        float64
+	per         float64
+	hits        int32
+	hitsExtra   int32   // 侵蚀等按目标中毒效果层数追加的连击段数
+	starHits    int32   // 多维击打等按目标星陨印记层数追加的连击段数
+	freezeApply int32   // 本次技能新施加的冻结层数(含加个雪球)
+	star        float64 // 星陨引爆的额外伤害(单次,已含减伤)
+	starPower   int32
+	starStacks  int32 // 实际引爆层数(含月牙雪糕按冻结层数补的印记)
+	starCake    int32 // 其中由月牙雪糕按目标冻结层数补入的层数
 	// 星陨斩杀线反算所需系数:星陨伤害 = f(层数),由这些字段固定。
 	starAllowed bool
 	starAtk     int32
@@ -3145,7 +3638,9 @@ func pvpDamageOut(c pvpDamageParts, tgt *pvpDmgTarget) (int32, int32, bool) {
 		return out, c.hits, false
 	}
 	// 冻结不是直接伤害:技能结算后若剩余生命落到冻结斩杀线(每层5%,冰系免疫),同样判力竭。
-	if out >= tgt.curHp || (tgt.freezeThreshold > 0 && tgt.curHp-out <= tgt.freezeThreshold) {
+	// 阈值要把本技能即将施加的冻结层数算进去(打喷嚏+加个雪球一次可叠多层)。
+	th := pvpKillThreshold(tgt, c.freezeApply)
+	if out >= tgt.curHp || (th > 0 && tgt.curHp-out <= th) {
 		return out, c.hits, true
 	}
 	return out, c.hits, false
@@ -3172,9 +3667,10 @@ func pvpMinStarForKill(c pvpDamageParts, tgt *pvpDmgTarget) (int32, bool) {
 		return 0, false
 	}
 	skillTotal := c.per * float64(c.hits)
+	th := pvpKillThreshold(tgt, c.freezeApply)
 	for n := int32(0); n <= 99; n++ {
 		out := int32(math.Floor(skillTotal + pvpStarDamageFor(c, n)))
-		if out >= tgt.curHp || (tgt.freezeThreshold > 0 && tgt.curHp-out <= tgt.freezeThreshold) {
+		if out >= tgt.curHp || (th > 0 && tgt.curHp-out <= th) {
 			return n, true
 		}
 	}
@@ -3308,7 +3804,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		return pvpDamageParts{}, false
 	}
 	// 槽位先手修正(拖拉机 1 号位 +1)与技能优先级同表比较。
-	first := pvpActsFirst(p.pvpEffectiveSpeed(u), tgt.spd, pvpSkillPriority(sb, pos))
+	first := pvpActsFirst(p.pvpActionSpeed(u, tgt), tgt.spd, pvpSkillPriority(sb, pos))
 	// 「入场首回合」特性(音速犬专注力等):只在入场回合、且该宠尚未行动时补入
 	// (burstPending 在首次非被动行动后清除),服务器快照里还没带同效果 buff 时也能算对;
 	// 用一次即失效,换下再上场才重新触发。
@@ -3395,6 +3891,16 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	// 冰钻特性:自己攻击时,按敌方身上的冰钻层数(对方技能总能耗)每层威力+10%。
 	if tgt.iceDrill > 0 && (pvpHasBuffID(u.Buffs, 20630190) || pvpHasBuffID(u.Buffs, 28910052)) {
 		powPct += tgt.iceDrill * 1000
+	}
+	// 变形活画:敌方每有 1 层增益,本次行动技能威力 +10%(速度加成在 pvpActionSpeed 里)。
+	if p.pvpOwnTrait(u, "变形活画", pvpMimicTraitBuffIDs) {
+		if n := p.pvpGainStacks(tgt.buffs); n > 0 {
+			powPct += n * 1000
+		}
+	}
+	// 血型吸引:敌方每携带 1 种系别的技能,本次固定威力 +10。
+	if p.pvpOwnTrait(u, "血型吸引", pvpBloodTraitBuffIDs) {
+		power += tgt.skillKinds * 10
 	}
 	// 指定技能固定加威力(BUFFBASE order64,如超级糖果隐藏 +60;服务器下发该 buff 才生效)。
 	for _, b := range buffs {
@@ -3532,7 +4038,8 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	return pvpDamageParts{
 		disp: disp, per: per, hits: hits, hitsExtra: hitsExtra, starHits: starHits,
-		star: starDmg, starPower: starPower, starStacks: starStacks, starCake: starCake,
+		freezeApply: p.pvpFreezeApply(st, u, id),
+		star:        starDmg, starPower: starPower, starStacks: starStacks, starCake: starCake,
 		starAllowed: starAllowed, starAtk: atk, starDef: def,
 		starLf: lf, starMul: mul, starRestr: starRestr, starStage: stage, starBoost: starBoost,
 	}, true
@@ -3713,41 +4220,48 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 		for _, list := range [][]map[string]any{skills, extraSkills} {
 			for _, s := range list {
 				c, ok := p.pvpCalcDamage(st, u, s["id"].(int32), tgt, 0)
-				if !ok {
-					continue
+				dmg, hits, kill := int32(0), int32(0), false
+				if ok {
+					dmg, hits, kill = pvpDamageOut(c, tgt)
 				}
-				dmg, hits, kill := pvpDamageOut(c, tgt)
-				if dmg <= 0 {
-					continue
-				}
-				s["dmg"] = dmg
-				s["hits"] = hits
-				if c.hitsExtra > 0 {
-					s["hitsExtra"] = c.hitsExtra
-				}
-				if c.starHits > 0 {
-					s["starHits"] = c.starHits // 多维击打:按目标星陨层数追加的连击段数
-				}
-				s["kill"] = kill
-				if c.star > 0 {
-					star := int32(math.Floor(c.star))
-					s["star"] = star
-					s["starStacks"] = c.starStacks
-					s["starPower"] = c.starPower
-					if c.starCake > 0 {
-						s["starCake"] = c.starCake // 其中月牙雪糕按冻结层数补的层数
+				if dmg > 0 {
+					s["dmg"] = dmg
+					s["hits"] = hits
+					if c.hitsExtra > 0 {
+						s["hitsExtra"] = c.hitsExtra
 					}
-					s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
+					if c.starHits > 0 {
+						s["starHits"] = c.starHits // 多维击打:按目标星陨层数追加的连击段数
+					}
+					s["kill"] = kill
+					if c.star > 0 {
+						star := int32(math.Floor(c.star))
+						s["star"] = star
+						s["starStacks"] = c.starStacks
+						s["starPower"] = c.starPower
+						if c.starCake > 0 {
+							s["starCake"] = c.starCake // 其中月牙雪糕按冻结层数补的层数
+						}
+						s["skillDmg"] = dmg - star // 保证 tooltip 的技能+引爆正好等于总伤害
+					}
+					if c.starStacks > 0 && c.starAllowed {
+						need, ok := pvpMinStarForKill(c, tgt)
+						s["starNeed"] = need
+						s["starNeedOK"] = ok
+					}
 				}
-				if c.starStacks > 0 && c.starAllowed {
-					need, ok := pvpMinStarForKill(c, tgt)
-					s["starNeed"] = need
-					s["starNeedOK"] = ok
+				// 回合末状态伤害:技能直接伤害之后若被灼烧/中毒/寄生补刀,单独标出。
+				if dot, _ := s["dotDmg"].(int32); dot > 0 && tgt.curHp > 0 {
+					s["dotKill"] = dmg+dot >= tgt.curHp
+					s["dotTotal"] = dmg + dot
 				}
 			}
 		}
 	}
-	pet := p.pvpPetBrief(p.pvpEntryBuffPet(st, u), hp)
+	pet := p.pvpPetBriefWith(st, p.pvpEntryBuffPet(st, u), hp)
+	if sm := p.pvpSnowmanState(st, u); sm != nil {
+		pet["snowman"] = sm
+	}
 	pet["skills"] = skills
 	if len(extraSkills) > 0 {
 		pet["extraSkills"] = extraSkills
@@ -3772,7 +4286,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 		if o.PetID == u.PetID || (o.Name == "" && o.Gid == 0) {
 			continue
 		}
-		b := p.pvpPetBrief(o, hp)
+		b := p.pvpPetBriefWith(st, o, hp)
 		b["skills"] = p.pvpPetSkills(st, o, tgt)
 		if len(o.ExtraSkills) > 0 {
 			b["extraSkills"] = p.pvpExtraSkills(st, o, tgt)
@@ -3817,6 +4331,7 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 		}
 	}
 	out := make([]map[string]any, 0, len(ids))
+	burnGrows := p.pvpBurnGrows(st)
 	for _, id := range ids {
 		s := map[string]any{
 			"id":   id,
@@ -3844,7 +4359,9 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 		if dmg := u.SkillDamage[id]; dmg > 0 {
 			s["srv"] = dmg // 服务器下发的 damage_param(技能伤害预览,非实际扣血)
 		}
+		direct := false
 		if sb, ok := p.db.SkillBattleOf(id); ok {
+			direct = sb.DamType == 2 || sb.DamType == 3
 			// 服务器下发的 cost_energy 是当前实际能耗(可能被双方特性加减);
 			// 与基础能耗不同时一并给出,前端标红「+N」。
 			cost := p.pvpSkillCost(st, u, id)
@@ -3904,6 +4421,89 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 				}
 			}
 		}
+		// 本次技能会施加冻结时,预算结算后的斩杀线(打喷嚏 3 连击 + 加个雪球 = 9 层)。
+		if apply := p.pvpFreezeApply(st, u, id); apply > 0 && tgt != nil {
+			if pvpTypeIsIce(tgt.types) {
+				s["freezeImmune"] = true
+			} else {
+				total := tgt.freeze + apply
+				pct := total * 5
+				if pct > 100 {
+					pct = 100
+				}
+				th := pvpFreezeThreshold(tgt.maxHp, total)
+				s["freeze"] = apply
+				s["freezePct"] = pct
+				s["freezeHp"] = th
+				if name, add := p.pvpFreezeTrait(st, u, id); add > 0 {
+					s["freezeTrait"] = name
+					s["freezeTraitN"] = add
+				}
+				if tgt.curHp > 0 && th > 0 && tgt.curHp <= th {
+					s["freezeKill"] = true
+				}
+			}
+		}
+		// 技能自身 + 特性附加的灼烧/中毒/寄生,以及结算后的回合末伤害。
+		if tgt != nil {
+			app := p.pvpStatusApplications(st, u, id, tgt)
+			burnAfter := tgt.burn + app.burn
+			if burnAfter > 99 {
+				burnAfter = 99
+			}
+			poisonAfter := tgt.poison + app.poison
+			if poisonAfter > 99 {
+				poisonAfter = 99
+			}
+			parasiteAfter := tgt.parasite + app.parasite
+			if parasiteAfter > 99 {
+				parasiteAfter = 99
+			}
+			burnDmg, burnMult, burnImmune := p.pvpBurnDamage(tgt.maxHp, burnAfter, tgt.types)
+			resist := pvpHasBuffID(tgt.buffs, 21660020)
+			pdmg, mdmg, poisonImmune := p.pvpPoisonDamage(tgt.maxHp, poisonAfter, tgt.mark, tgt.types, resist)
+			parasiteDmg, parasiteImmune := p.pvpParasiteDamage(tgt.maxHp, parasiteAfter, tgt.types)
+			if app.burn > 0 {
+				s["burn"] = app.burn
+				s["burnAfter"] = burnAfter
+				s["burnDmg"] = burnDmg
+				s["burnMult"] = burnMult
+				s["burnGrow"] = burnGrows
+				s["burnNext"] = pvpBurnNextStacks(burnAfter, burnGrows)
+				if app.burnTrait != "" {
+					s["burnTrait"] = app.burnTrait
+					s["burnTraitN"] = app.burnTraitN
+				}
+				if burnImmune {
+					s["burnImmune"] = true
+				}
+			}
+			if app.poison > 0 {
+				s["poison"] = app.poison
+				s["poisonAfter"] = poisonAfter
+				s["poisonDmg"] = pdmg + mdmg
+				s["poisonMarkDmg"] = mdmg
+				s["poisonImmune"] = poisonImmune
+				if app.poisonTrait != "" {
+					s["poisonTrait"] = app.poisonTrait
+					s["poisonTraitN"] = app.poisonTraitN
+				}
+			}
+			if app.parasite > 0 {
+				s["parasite"] = app.parasite
+				s["parasiteAfter"] = parasiteAfter
+				s["parasiteDmg"] = parasiteDmg
+				s["parasiteImmune"] = parasiteImmune
+				if app.parasTrait != "" {
+					s["parasiteTrait"] = app.parasTrait
+					s["parasiteTraitN"] = app.parasTraitN
+				}
+			}
+			dot := burnDmg + pdmg + mdmg + parasiteDmg
+			if dot > 0 && (direct || app.burn > 0 || app.poison > 0 || app.parasite > 0) {
+				s["dotDmg"] = dot
+			}
+		}
 		out = append(out, s)
 	}
 	return out
@@ -3912,6 +4512,12 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 // pvpPetBrief 一只精灵的基础信息(名字/等级/类型/当前与上限血量/四维),不含技能。
 // 类型标签:PVP 不显示异色(mutation_type),只显示血脉/首领(blood_id)。
 func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
+	return p.pvpPetBriefWith(nil, u, hp)
+}
+
+// pvpPetBriefWith 同 pvpPetBrief,额外带对局状态:煤渣草在场时灼烧层数改为增长。
+func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) map[string]any {
+	burnGrows := p.pvpBurnGrows(st)
 	typeName := p.db.BloodName(uint32(u.Blood))
 	if typeName == "" && u.Blood == 0 {
 		typeName = "普通"
@@ -4010,6 +4616,44 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 			"immune": poisonImmune, "resist": resist,
 		}
 	}
+	// 灼烧:回合末 2% 生命 × 层数,火系免疫;常规层数减半,煤渣草在场时改为增长。
+	// 伤害吃火系对目标系别的克制倍率(与中毒一致),按 min(最大生命,1000) 计基数。
+	if n := pvpBurnStacks(u.Buffs); n > 0 {
+		types := []int32{}
+		if hasPC {
+			types = pc.Types
+		}
+		dmg, mult, immune := p.pvpBurnDamage(u.Hp, n, types)
+		nextS := pvpBurnNextStacks(n, burnGrows)
+		nextDmg, _, _ := p.pvpBurnDamage(u.Hp, nextS, types)
+		pct := n * 2
+		if pct > 100 {
+			pct = 100
+		}
+		cur := hp[u.PetID]
+		out["burn"] = map[string]any{
+			"s": n, "pct": pct, "dmg": dmg, "mult": mult, "immune": immune,
+			"nextS": nextS, "nextDmg": nextDmg, "grow": burnGrows,
+			"lethal": !immune && dmg > 0 && cur > 0 && dmg >= cur,
+		}
+	}
+	// 寄生:回合末 2% 生命 × 层数并给敌方回等量生命,草系免疫;层数不衰减。
+	if n := pvpParasiteStacks(u.Buffs); n > 0 {
+		types := []int32{}
+		if hasPC {
+			types = pc.Types
+		}
+		dmg, immune := p.pvpParasiteDamage(u.Hp, n, types)
+		pct := n * 2
+		if pct > 100 {
+			pct = 100
+		}
+		cur := hp[u.PetID]
+		out["parasite"] = map[string]any{
+			"s": n, "pct": pct, "dmg": dmg, "heal": dmg, "immune": immune,
+			"lethal": !immune && dmg > 0 && cur > 0 && dmg >= cur,
+		}
+	}
 	// 引电:2 层自动引爆,25% 最大生命的电系伤害;电系精灵免疫。
 	// 伤害只吃电系克制/抵抗,不吃攻防面板。
 	if n := pvpShockStacks(u.Buffs); n > 0 {
@@ -4067,6 +4711,12 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		if pvpPoisonMarkBuffIDs[b.ID] {
 			continue // 中毒印记并入中毒胶囊,避免重复徽章
 		}
+		if pvpBurnBuffIDs[b.ID] {
+			continue // 灼烧由专用胶囊展示层数与回合末伤害
+		}
+		if pvpParasiteBuffIDs[b.ID] {
+			continue // 寄生由专用胶囊展示层数与回合末伤害
+		}
 		e, ok := p.db.BuffEffectOf(b.ID)
 		if !ok {
 			continue
@@ -4078,7 +4728,13 @@ func (p *Pipeline) pvpPetBrief(u *pvpPet, hp map[int32]int32) map[string]any {
 		before := len(bf)
 		// 特性/被动技能 buff(爆燃/图书守卫者/淬炼火等)按名字单独出一枚徽章,
 		// 不再拆成力增/魔增;具体效果看 desc,伤害预估仍按各乘区字段照常结算。
-		if e.Trait || (featureName != "" && e.Name == featureName) {
+		// 服务器会把对手特性的标记 buff 挂到本侧精灵身上(如沉铁兽「变形活画」
+		// 出现在闪电鳗鱼)。本宠特性名已知时,同名的别家特性不再当成本宠特性。
+		ownTrait := featureName != "" && e.Name == featureName
+		if e.Trait || ownTrait {
+			if !ownTrait && featureName != "" && p.db.IsPetFeatureName(e.Name) {
+				continue
+			}
 			// 同一特性可能由本体 buff + 效果占位 buff 重复下发(如灵魂灼伤
 			// 20230840/20230850),按特性名只展示一次。
 			dup := false
