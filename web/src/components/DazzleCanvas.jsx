@@ -16,6 +16,34 @@ const SHAPES = {
 const PATHS = Object.fromEntries(Object.entries(SHAPES).map(([k, v]) => [k, new Path2D(v.d)]))
 const imageCache = new Map()
 
+// 赛季炫彩 UI 材质参数(从游戏 MI_UI_PetDazz_Season* 提取):
+// S1 的 ColorGlassy1/2 在 2s A → 1s 过渡 → 2s B → 1s 过渡 之间轮播,
+// 形成紫/黄边框;FlowLight/StarColor 用于流光和星点。
+const SEASON_AURA = {
+  1: { a: '#C0A3FF', b: '#FFDC3F', stayA: 2, stayB: 2, trans: 1 },
+  2: { a: '#301919', b: '#F05353', stayA: 2, stayB: 2, trans: 1 },
+  3: { a: '#F47CAA', b: '#E8FF7C', stayA: 2, stayB: 2, trans: 1 },
+  4: { a: '#B3B3B3', b: '#686868', stayA: 2, stayB: 2, trans: 1 },
+  1000: { a: '#999999', b: '#040404', stayA: 2, stayB: 2, trans: 1 },
+}
+
+function hexRgb(hex) {
+  const v = parseInt(hex.replace('#', ''), 16)
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+}
+
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ]
+}
+
+function cssRgb(c) {
+  return `rgb(${c[0]},${c[1]},${c[2]})`
+}
+
 function getImage(url) {
   if (!imageCache.has(url)) {
     imageCache.set(url, new Promise((resolve, reject) => {
@@ -106,6 +134,23 @@ class DazzleRenderer {
     t.mask = makeCanvas(W, H)
     t.mask.ctx.drawImage(img, 0, 0, W, H)
 
+    // 赛季炫彩:游戏用 MI_UI_PetDazz_SeasonX 材质做流光(S1 为紫/蓝/金 Stick,
+    // 带 FlowLight/StarColor)。浏览器不能跑 UE 材质,这里按官方色板和 Stick 形态
+    // 画多层流动丝带;普通炫彩仍走原来的轮廓+星点。
+    t.season = !!t.season
+    t.aura = t.season
+      ? (SEASON_AURA[t.hiddenId] || {
+          a: t.c1, b: t.c2, stayA: 2, stayB: 2, trans: 1,
+        })
+      : null
+    if (t.aura) {
+      t.rgbA = hexRgb(t.aura.a)
+      t.rgbB = hexRgb(t.aura.b)
+      t.glowColor = t.aura.a
+    } else {
+      t.glowColor = t.c2
+    }
+
     // 把剪影按多个比例描粗,得到轮廓 shape(白色 alpha);原图盖上去后只剩外圈。
     t.shape = makeCanvas(W, H)
     const grow = 2 * dpr
@@ -125,15 +170,32 @@ class DazzleRenderer {
     const glow = makeCanvas(W, H)
     glow.ctx.drawImage(t.shape.node, 0, 0)
     glow.ctx.globalCompositeOperation = 'source-in'
-    glow.ctx.fillStyle = t.c2
+    glow.ctx.fillStyle = t.glowColor
     glow.ctx.fillRect(0, 0, W, H)
     glow.ctx.globalCompositeOperation = 'source-over'
     t.glow = makeCanvas(W, H)
     t.glow.ctx.filter = 'blur(3px)'
-    t.glow.ctx.globalAlpha = 0.4
+    t.glow.ctx.globalAlpha = t.season ? 0.32 : 0.4
     t.glow.ctx.drawImage(glow.node, 0, 0)
     t.glow.ctx.filter = 'none'
     t.glow.ctx.globalAlpha = 1
+
+    // 赛季炫彩:沿头像剪影做一圈厚边框(材质 Width≈0.1),颜色由 A/B 轮播。
+    if (t.season) {
+      const fgrow = W * 0.06
+      const fs = 1 + (2 * fgrow) / W
+      const fw = W * fs
+      const fh = H * fs
+      const outer = makeCanvas(W, H)
+      outer.ctx.drawImage(img, (W - fw) / 2, (H - fh) / 2, fw, fh)
+      outer.ctx.globalCompositeOperation = 'source-in'
+      outer.ctx.fillStyle = '#fff'
+      outer.ctx.fillRect(0, 0, W, H)
+      outer.ctx.globalCompositeOperation = 'destination-out'
+      outer.ctx.drawImage(t.mask.node, 0, 0)
+      t.frameMask = outer
+      t.frame = makeCanvas(W, H)
+    }
 
     t.rim = makeCanvas(W, H)
     t.particles = makeCanvas(W, H)
@@ -144,32 +206,68 @@ class DazzleRenderer {
     t.onReady && t.onReady()
   }
 
+  drawSeasonFrame(t, time) {
+    if (!t.aura || !t.frameMask) return
+    const { ctx, W, H } = t
+    const a = t.aura
+    const cycle = a.stayA + a.trans + a.stayB + a.trans
+    const p = ((time + (t.gid % 13) * 0.17) % cycle + cycle) % cycle
+    let mix
+    if (p < a.stayA) mix = 0
+    else if (p < a.stayA + a.trans) mix = (p - a.stayA) / a.trans
+    else if (p < a.stayA + a.trans + a.stayB) mix = 1
+    else mix = 1 - (p - (a.stayA + a.trans + a.stayB)) / a.trans
+    const color = cssRgb(mixRgb(t.rgbA, t.rgbB, mix))
+
+    const fc = t.frame.ctx
+    fc.clearRect(0, 0, W, H)
+    fc.drawImage(t.frameMask.node, 0, 0)
+    fc.globalCompositeOperation = 'source-in'
+    fc.fillStyle = color
+    fc.fillRect(0, 0, W, H)
+    fc.globalCompositeOperation = 'source-over'
+
+    ctx.save()
+    ctx.shadowColor = color
+    ctx.shadowBlur = W * 0.07
+    ctx.globalAlpha = 0.95
+    ctx.drawImage(t.frame.node, 0, 0)
+    ctx.restore()
+  }
+
   draw(t, time) {
     if (!t.ready || !t.ctx) return
     const { ctx, W, H, dpr } = t
     ctx.clearRect(0, 0, W, H)
-    if (t.glow) ctx.drawImage(t.glow.node, 0, 0)
+    if (t.glow && !t.season) ctx.drawImage(t.glow.node, 0, 0)
 
-    // 双色流光轮廓:每帧用变化的 conic 渐变给 shape 上色。
-    const rc = t.rim.ctx
-    rc.clearRect(0, 0, W, H)
-    rc.globalCompositeOperation = 'source-over'
-    rc.drawImage(t.shape.node, 0, 0)
-    rc.globalCompositeOperation = 'source-in'
-    let grad
-    if (rc.createConicGradient) {
-      grad = rc.createConicGradient(time * 0.45, W / 2, H / 2)
-    } else {
-      grad = rc.createLinearGradient(0, 0, W, H)
+    // 普通炫彩:双色流光轮廓;赛季炫彩的流光丝带在头像之后叠加。
+    if (!t.season) {
+      const rc = t.rim.ctx
+      rc.clearRect(0, 0, W, H)
+      rc.globalCompositeOperation = 'source-over'
+      rc.drawImage(t.shape.node, 0, 0)
+      rc.globalCompositeOperation = 'source-in'
+      let grad
+      if (rc.createConicGradient) {
+        grad = rc.createConicGradient(time * 0.45, W / 2, H / 2)
+      } else {
+        grad = rc.createLinearGradient(0, 0, W, H)
+      }
+      grad.addColorStop(0, t.c1)
+      grad.addColorStop(0.5, t.c2)
+      grad.addColorStop(1, t.c1)
+      rc.fillStyle = grad
+      rc.fillRect(0, 0, W, H)
+      rc.globalCompositeOperation = 'source-over'
+      ctx.drawImage(t.rim.node, 0, 0)
     }
-    grad.addColorStop(0, t.c1)
-    grad.addColorStop(0.5, t.c2)
-    grad.addColorStop(1, t.c1)
-    rc.fillStyle = grad
-    rc.fillRect(0, 0, W, H)
-    rc.globalCompositeOperation = 'source-over'
-    ctx.drawImage(t.rim.node, 0, 0)
     ctx.drawImage(t.img.node, 0, 0)
+
+    if (t.season) {
+      this.drawSeasonFrame(t, time)
+      return
+    }
 
     // 粒子:绘制到临时画布,再用原图 alpha 裁掉精灵之外的部分。
     const pc = t.particles.ctx
@@ -239,6 +337,8 @@ export function DazzleCanvas({ p, src, className, onError }) {
     if (!canvas || !img || !glass) return
     const target = {
       canvas, src: url, gid: p.gid || 0, c1: glass.c1, c2: glass.c2,
+      hiddenId: glass.hiddenId || 0,
+      season: glass.type === 2 || !!glass.hiddenId,
       particle: glass.particle, type: glass.type, size: 48,
       visible: false, ready: false, loading: false, disposed: false,
       onReady: () => setReady(true),
@@ -255,7 +355,7 @@ export function DazzleCanvas({ p, src, className, onError }) {
       target.disposed = true
       renderer.remove(target)
     }
-  }, [p.gid, url, glass?.c1, glass?.c2, glass?.particle, glass?.type])
+  }, [p.gid, url, glass?.c1, glass?.c2, glass?.particle, glass?.type, glass?.hiddenId])
   return (
     <>
       <img

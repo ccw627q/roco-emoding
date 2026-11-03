@@ -27,7 +27,8 @@ function MarkIcon({ src, title, fallback, cls }) {
   return <span className={'mark ' + cls} title={title}>{fallback}</span>
 }
 
-// 赛季炫彩小标:按赛季用红桃/四叶草/月亮等符号,不再把整张色卡塞进 18px。
+// 赛季炫彩小标:优先用游戏图集里的赛季图标(异色赛季用专门的异色版),
+// 图集缺图时退回红桃/四叶草/月亮等符号。
 const SEASON_MARK = {
   1: { bg: '#1a1430', fg: '#e6d14c' }, // 暗夜拾光:月亮
   2: { bg: '#3a0f16', fg: '#e5576f' }, // 狂欢怪谈:红桃
@@ -36,11 +37,14 @@ const SEASON_MARK = {
   1000: { bg: '#141414', fg: '#e8e8e8' }, // 黑白
 }
 
-function SeasonMark({ id, label }) {
+function SeasonMark({ id, label, shiny }) {
+  const [badYise, setBadYise] = useState(false)
   const [bad, setBad] = useState(false)
-  const src = imgURL(`dazzling/season_${id}.webp`)
+  const useYise = !!shiny && !badYise
+  const src = imgURL(`dazzling/season_${id}${useYise ? '_yise' : ''}.webp`)
   if (!bad) {
-    return <img className="mark-season-img" src={src} alt={label} aria-label={label} onError={() => setBad(true)} />
+    return <img className="mark-season-img" src={src} alt={label} aria-label={label}
+      onError={() => (useYise ? setBadYise(true) : setBad(true))} />
   }
   const s = SEASON_MARK[id] || SEASON_MARK[1]
   let glyph
@@ -80,7 +84,9 @@ function ColorfulMark({ p, icons }) {
   const card = glassCard(glass)
   const label = glassLabel(glass) || '炫彩'
   const season = !!(glass && glass.hiddenId)
-  const useSeasonGlyph = season && !(p.shiny && icons.shinyColorful)
+  // 赛季炫彩优先于通用「异色炫彩」图标:同一只宠同时异色+赛季炫彩时,
+  // 名字下应显示该赛季专属图标(异色版),不能退回 img_yisexuancai。
+  const useSeasonGlyph = season
   const iconSrc = useSeasonGlyph ? '' : (p.shiny && icons.shinyColorful ? icons.shinyColorful : icons.colorful)
   const [bad, onError] = useImgFallback(iconSrc)
   const [pos, setPos] = useState(null)
@@ -109,7 +115,7 @@ function ColorfulMark({ p, icons }) {
       onBlur={hide}
     >
       {useSeasonGlyph
-        ? <SeasonMark id={glass.hiddenId} label={label} />
+        ? <SeasonMark id={glass.hiddenId} label={label} shiny={p.shiny} />
         : iconSrc && !bad
           ? <img className="mark-img" src={imgURL(iconSrc)} alt={label} aria-label={label} onError={onError} />
           : <span className="mark mark-colorful" aria-label={label}>彩</span>}
