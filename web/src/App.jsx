@@ -77,7 +77,7 @@ const NAV = [
   { to: '/events', label: '捕获事件', img: '/home-icons/events-star.webp' },
   { to: '/eggs', label: '精灵蛋', img: '/home-icons/egg.webp' },
   { to: '/map', label: '实时地图', img: '/home-icons/map.webp' },
-  { to: '/meteor', label: '陨石识别', icon: '🌠' },
+  { to: '/meteor', label: '龙棋士', icon: '🐉' },
   { to: '/pvp', label: 'PVP', img: '/home-icons/pvp.webp' },
   { to: '/debug', label: '调试', icon: '🐞' },
 ]

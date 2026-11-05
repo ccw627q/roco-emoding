@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { subscribe } from '../../api'
+import { StatIcon } from '../../components/icons'
+import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
 
-// S4 陨石识别 —— 打碎 白月/紫月 陨石后,实时识别内精灵与其「疑似异色」概率。
+// S5 龙棋士 —— 进入龙棋士战斗后,实时识别内精灵、性格与其「疑似异色」概率。
 // 数据源:后端 SSE type:"meteor"(见 internal/pipeline/meteor.go)。
 //   data = { ts, box, state, in, star, enemy, base, mut, mutName, lv,
-//            height, weight, weightPct, hp, max, prob }
+//            height, weight, weightPct, voice, hp, max, prob }
+// 体重/嗓音百分位到达两端 2% 时显示奖牌提示(大块头/小不点、粗嗓门/婉转声),
+// 与宠物列表、精灵蛋共用 utils/format 的口径。
 // 概率口径:异色陨星实测血量约 645,普通/污染约 430-460;血量越高越像异色
 // (≤470→0%、≥610→100%,中间线性插值),详见 backend meteorProb。
 
@@ -18,6 +22,10 @@ function typeColor(t) {
   if (t.indexOf('混乱') === 0) return '#f0883e'
   return '#8b949e'
 }
+
+// 六维编号(与后端 naturePos/natureNeg 一致)→ 图标键/中文名。
+const STAT_KEYS = { 1: 'hp', 2: 'attack', 3: 'spAttack', 4: 'defense', 5: 'spDefense', 6: 'speed' }
+const STAT_NAMES = { 1: '生命', 2: '物攻', 3: '魔攻', 4: '物防', 5: '魔防', 6: '速度' }
 
 function fmtProb(p) {
   if (p === null || p === undefined) return '—'
@@ -33,10 +41,23 @@ function relTime(ts) {
   return `${m} 分前`
 }
 
-// MeteorCard 是「当前陨石」状态卡,全屏页与小窗(PiP)共用;compact 控制是否紧凑。
+// NatStat 显示性格增益/减益对应的六维图标 + 升降箭头(图标取自游戏 pak 的六维小图)。
+function NatStat({ id, up }) {
+  const key = STAT_KEYS[id]
+  if (!key) return null
+  return (
+    <span className={'meteor-nat ' + (up ? 'up' : 'down')} title={`${STAT_NAMES[id]} ${up ? '+10%' : '-10%'}`}>
+      <StatIcon statKey={key} className="meteor-nat-ic" />
+      <i className="meteor-nat-arrow">{up ? '↑' : '↓'}</i>
+    </span>
+  )
+}
+
+// MeteorCard 是「当前战斗」状态卡,全屏页与小窗(PiP)共用;compact 控制是否紧凑。
+// meteor=true 时展示龙棋士专属字段(异色概率/盒子号),普通野生战只展示身高体重声音等。
 function MeteorCard({ data, compact }) {
   const active = !!data?.in
-  const star = data?.star || '未知陨石'
+  const meteor = data?.meteor !== false
   const mut = { label: data?.typeName || '未知', color: typeColor(data?.typeName) }
   const prob = data?.prob
   const probStr = fmtProb(prob)
@@ -46,35 +67,58 @@ function MeteorCard({ data, compact }) {
   const h = data?.height || 0
   const w = data?.weight || 0
   const v = data?.voice ?? 0
+  const vKnown = h > 0
+  const wPct = data?.weightPct
+  const wTag = sizeRange(wPct)
+  const vTag = vKnown ? voiceRange(v) : null
+  const vPct = vKnown ? voicePct(v) : null
+  const natPos = data?.naturePos || 0
+  const natNeg = data?.natureNeg || 0
 
   return (
     <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
       <div className="meteor-card-top">
-        <span className="meteor-card-label">当前陨石</span>
-        <span className="meteor-card-box">{data?.box ?? 0}</span>
+        <span className="meteor-card-label">{meteor ? '当前龙棋士' : '当前战斗'}</span>
+        {meteor
+          ? <span className="meteor-card-box">{data?.box ?? 0}</span>
+          : <span className="meteor-card-name">{data?.enemy || '野生精灵'}{data?.lv > 0 ? ` Lv.${data.lv}` : ''}</span>}
       </div>
 
-      <div className="meteor-card-prob">
-        <span className="meteor-prob-label">异色概率</span>
-        <span className="meteor-prob">{probStr}</span>
-      </div>
+      {meteor && (
+        <div className="meteor-card-prob">
+          <span className="meteor-prob-label">异色概率</span>
+          <span className="meteor-prob">{probStr}</span>
+        </div>
+      )}
 
       <div className="meteor-card-feat">
-        <div className="meteor-feat-title">击破特征</div>
+        <div className="meteor-feat-title">{meteor ? '龙棋士特征' : '野生精灵特征'}</div>
         <div className="meteor-feat-grid">
-          <div className="meteor-feat"><span>陨石</span><b>{star}</b></div>
+          <div className="meteor-feat"><span>性格</span>
+            <b className="meteor-nature">
+              {data?.natureName || '—'}
+              {natPos > 0 && <NatStat id={natPos} up />}
+              {natNeg > 0 && <NatStat id={natNeg} />}
+            </b>
+          </div>
           <div className="meteor-feat"><span>类型</span><b style={{ color: mut.color }}>{mut.label}</b></div>
           <div className="meteor-feat"><span>血量</span><b>{max ? `${hp ?? '?'} / ${max}` : '—'}</b></div>
           <div className="meteor-feat"><span>身高</span><b>{h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}</b></div>
-          <div className="meteor-feat"><span>体重</span><b>{w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'}
-            {data?.weightPct != null && <em className="meteor-weight-pct">{data.weightPct.toFixed(1)}%</em>}
+          <div className="meteor-feat"><span>体重</span><b className={pctHot(wPct)}>
+            {w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'}
+            {wTag && <em className={'meteor-feat-tag ' + (pctHot(wPct) || '')}>{wTag}</em>}
+            {wPct != null && <em className="meteor-feat-pct">{wPct.toFixed(1)}%</em>}
           </b></div>
-          <div className="meteor-feat"><span>声音</span><b>{h > 0 ? `${v}` : '—'}</b></div>
+          <div className="meteor-feat"><span>声音</span><b className={vKnown ? voiceHot(v) : undefined}>
+            {vKnown ? `${v}` : '—'}
+            {vTag && <em className={'meteor-feat-tag ' + (vTag === '婉转声' ? 'val-hot-hi' : 'val-hot-lo')}>{vTag}</em>}
+            {vKnown && vPct != null && <em className="meteor-feat-pct">{vPct.toFixed(1)}%</em>}
+          </b></div>
         </div>
       </div>
 
       <div className={'meteor-card-status' + (active ? ' on' : '')}>
-        {active ? <><span className="meteor-dot" /> 打击中</> : '等待击破结果'}
+        {active ? <><span className="meteor-dot" /> {meteor ? '打击中' : '战斗中'}</> : '等待击破结果'}
       </div>
     </div>
   )
@@ -91,7 +135,7 @@ function useMeteorPip() {
   const toggle = async () => {
     if (winRef.current) { winRef.current.close(); return }
     if (!('documentPictureInPicture' in window)) {
-      alert('需要 Chrome 116+ 才能使用陨石识别小窗')
+      alert('需要 Chrome 116+ 才能使用龙棋士小窗')
       return
     }
     const pip = await documentPictureInPicture.requestWindow({ width: 380, height: 460 })
@@ -136,15 +180,20 @@ export default function Meteor() {
     // 实现在击破结算(done/in=false)后,把结果归档到历史
     const unsub = subscribe((m) => {
       if (m.type !== 'meteor' || !m.data) return
-      setLive(m.data)
       const d = m.data
+      if (d.meteor === false) {
+        // 普通野生/PVE 战只在战斗期间占卡,结束后清掉;不记入龙棋士战斗记录。
+        setLive(d.state === 'done' && !d.in ? null : d)
+        return
+      }
+      setLive(d)
       const finished = d.state === 'done' && !d.in
       if (finished && d.box && d.box > 0) {
         setHistory((prev) => {
           // 按 box 编号去重(同一发击破只记一次),新的置顶
           const rest = prev.filter((h) => h.box !== d.box)
           return [{ box: d.box, star: d.star, enemy: d.enemy, typeName: d.typeName,
-            prob: d.prob, max: d.max, ts: d.ts }, ...rest].slice(0, 50)
+            nature: d.nature, natureName: d.natureName, prob: d.prob, max: d.max, ts: d.ts }, ...rest].slice(0, 50)
         })
       }
     })
@@ -162,9 +211,9 @@ export default function Meteor() {
   return (
     <div className="meteor-page">
       <div className="meteor-head">
-        <h2>S4 陨石识别</h2>
+        <h2>S5 龙棋士</h2>
         <div className="meteor-head-side">
-          <span className="meteor-count">当前陨石 <b>{box}</b></span>
+          {(!live || live.meteor !== false) && <span className="meteor-count">当前龙棋士 <b>{box}</b></span>}
           <button className="btn btn-icon" onClick={refresh} title="清除当前展示(等待下一次击破)">↻</button>
           {supported && (
             <button className={'btn btn-icon' + (open ? ' btn-on' : '')} onClick={toggle}
@@ -182,22 +231,23 @@ export default function Meteor() {
       ) : (
         <div className="meteor-wait">
           <div className="meteor-spinner" />
-          <div className="meteor-wait-text">等待击破陨石</div>
+          <div className="meteor-wait-text">等待战斗</div>
           <div className="meteor-wait-sub muted">
-            打碎 白月/紫月 陨石后,这里会实时显示内精灵与其疑似异色概率
+            进入野生或 S5 龙棋士战斗后,这里会实时显示敌方身高、体重、声音与性格
           </div>
         </div>
       )}
 
       {history.length > 0 && (
         <div className="meteor-history">
-          <div className="meteor-history-title">击破记录</div>
+          <div className="meteor-history-title">战斗记录</div>
           <div className="meteor-history-list">
             {history.map((h) => (
               <div className="meteor-history-item" key={h.box}>
                 <span className="meteor-history-box">#{h.box}</span>
-                <span className="meteor-history-star">{h.star || '陨石'}</span>
+                <span className="meteor-history-star">{h.star || '龙棋士'}</span>
                 <span className="meteor-history-enemy">{h.enemy || '—'}</span>
+                <span className="meteor-history-nature">{h.natureName || '—'}</span>
                 <span className="meteor-history-mut" style={{ color: typeColor(h.typeName) }}>{h.typeName || '未知'}</span>
                 <span className="meteor-history-prob">{fmtProb(h.prob)}</span>
                 <span className="meteor-history-time muted">{relTime(h.ts)}</span>

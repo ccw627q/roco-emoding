@@ -19,19 +19,21 @@ import (
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/pet"
 	"github.com/whoisnian/rocom-capture/internal/pbdesc"
+	"github.com/whoisnian/rocom-capture/internal/pet"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // mutation 是 mutation_type 常用码 -> 中文类型(未知码原样显示)。
 // 注意 mutation_type 只对有外观/污染突变的内精灵非 0:
-//   0=无外观突变(普通或奇异都可能是 0,需靠 blood_id 区分)、1=异色(外观)。
+//
+//	0=无外观突变(普通或奇异都可能是 0,需靠 blood_id 区分)、1=异色(外观)。
+//
 // 2~18/污染/奇异等「血脉类」一律以 blood_id(见 bloodName)为准,别用 mutation_type 判。
 var mutationName = map[int32]string{
-	0: "普通",
-	1: "异色",
+	0:  "普通",
+	1:  "异色",
 	32: "污染",
 }
 
@@ -39,7 +41,7 @@ var mutationName = map[int32]string{
 // 1=普通系、2~18=元素(对应「混乱」)、19~22=首领/巨兽/黑魔法/异核、23=污染、24=奇异。
 var elemName = map[int32]string{
 	1: "普通", 2: "草", 3: "火", 4: "水", 5: "光", 6: "地", 7: "冰", 8: "龙",
-	9:  "电", 10: "毒", 11: "虫", 12: "武", 13: "翼", 14: "萌", 15: "幽", 16: "恶",
+	9: "电", 10: "毒", 11: "虫", 12: "武", 13: "翼", 14: "萌", 15: "幽", 16: "恶",
 	17: "机械", 18: "幻",
 }
 
@@ -76,25 +78,39 @@ func meteorType(mut, blood int32) string {
 
 // meteorState 是单条连接的陨星战斗观测态(换战斗即重置)。
 type meteorState struct {
-	inBattle bool  // 处于陨星战斗(出现过陨星占位单位)
+	inBattle bool  // 处于野生/陨星战斗(出现过敌方 gid=0 单位)
+	isMeteor bool  // 本场是陨星战(否则按普通野生/PVE 战展示身高/体重/声音)
 	round    int32 // 当前回合
-	hp       int32 // 敌方(陨星占位)当前血量(attr_type95 最新值)
+	hp       int32 // 敌方当前血量(pet_sync_info.hp_result 最新值)
 	maxHP    int32 // 敌方最大血估算:首击(剩血>0)按 伤害+剩血,倒下按累计承伤
 	taken    int32 // 敌方累计承伤
-	broken   bool  // 外壳已击破(result==0);此后血同步属内精灵,不再累计
+	broken   bool  // 陨星外壳已击破(result==0);此后血同步属内精灵,不再累计
 	box      int   // 本账号累计结算的陨星盒子数
 	// 陨星占位即「内精灵」本体:名(金月/赤月/白月陨星)、mutation_type、blood_id。类型以
 	// meteorType(mut,blood) 合出(异色=外观突变 mut=1;污染=blood23;奇异=blood24;混乱=blood2~18)。
 	// 血量/体型显示的是占位哨兵值(如 weight=500000),不可当真;打碎后内精灵真实数据才落库。
-	starName   string
-	enemyName  string
-	enemyBase  int32
-	enemyMut   int32
-	enemyBlood int32
-	enemyLv    int32
-	enemyH     int32
-	enemyW     int32
-	enemyVoice int32
+	starName    string
+	starNature  int32 // 陨星/内精灵性格 nature id(如龙棋士)
+	starPetID   int32 // 陨星/内精灵的战场 pet_id(我方上阵宠 1-6,敌方 401+)
+	enemyName   string
+	enemyBase   int32
+	enemyMut    int32
+	enemyBlood  int32
+	enemyLv     int32
+	enemyH      int32
+	enemyW      int32
+	enemyVoice  int32
+	enemyNature int32
+}
+
+// isStarHp 判断 pet_sync_info 是否属于陨星/内精灵。0x1324 同包会同步双方血量,
+// 我方上阵宠是 pet_id 1-6,只认星 pet_id(401+);未知时按敌方 side 的 400+ 段兜底,
+// 宁可暂不更新也不把自家精灵的血显示到龙棋士血条上。
+func (st *meteorState) isStarHp(petID int32) bool {
+	if st.starPetID != 0 {
+		return petID == st.starPetID
+	}
+	return petID >= 400
 }
 
 // onMeteor 解析陨星战斗相关消息,并广播实时状态(见 connState.meteor)。
@@ -121,26 +137,34 @@ func (p *Pipeline) onMeteor(m capture.Message, acc string) {
 // 其末尾值(=敌方最大血,如异色 645/648、普通/污染 430-456)进场即可拿来算异色概率。
 func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.inBattle = false
+	st.isMeteor = false
 	st.round = 0
 	st.hp, st.maxHP, st.taken = 0, 0, 0
 	st.broken = false
 	st.enemyName, st.enemyBase, st.enemyMut = "", 0, 0
 	st.enemyBlood = 0
 	st.enemyLv, st.enemyH, st.enemyW, st.enemyVoice = 0, 0, 0, 0
+	st.enemyNature = 0
 	st.starName = ""
+	st.starNature = 0
+	st.starPetID = 0
 	pd := p.parseBattle(m.Opcode, m.AppBody)
 	if pd == nil {
 		return
 	}
-	// 仅探测是否有「陨星」占位名或 9000 系敌基,用于打上陨星战标记。
-	if !detectEnemyBattleIn(pd) {
+	st.isMeteor = detectEnemyBattleIn(pd)
+	if !st.isMeteor && !detectWildBattleIn(pd) { // PVP/非野怪战斗不接管
 		return
 	}
 	st.inBattle = true
+	st.starPetID = collectStarPetID(pd)
 	if h := battleAttrHP(pd); h > 0 {
 		st.hp, st.maxHP = h, h // 进场即知满血
 	}
-	p.meteorLogEntry(st, pd)
+	fillBattleUnits(st, pd)
+	if st.isMeteor {
+		p.meteorLogEntry(st, pd)
+	}
 	p.pushMeteor(st, m.Time, acc, "inbattle")
 }
 
@@ -152,13 +176,19 @@ func (p *Pipeline) meteorRound(st *meteorState, m capture.Message, acc string) {
 		return
 	}
 	if !st.inBattle {
+		// 兜底只认陨星:普通野生/PVE 战必须在 0x1316 ENTER 判定(那里有 enemy_team
+		// 的 role_uin 可区分 PVP),回合包单独出现时不接管,避免把 PVP 当野怪。
 		if !detectEnemyBattleIn(pd) {
 			return
 		}
+		st.isMeteor = true
 		st.inBattle = true
 		p.pushMeteor(st, m.Time, acc, "inbattle")
 	}
 	st.round = firstInt(pd, "round")
+	if st.starPetID == 0 { // ENTER 没解到时用回合包补一次
+		st.starPetID = collectStarPetID(pd)
+	}
 	// 兜底:进场未取到最大血时(如 ENTER 未带出),首回合 battle_attr 的末尾值即敌方满血。
 	if st.maxHP == 0 {
 		if h := battleAttrHP(pd); h > 0 {
@@ -168,16 +198,25 @@ func (p *Pipeline) meteorRound(st *meteorState, m capture.Message, acc string) {
 	if mn := firstStr(pd, "star_name"); mn != "" {
 		st.starName = mn
 	}
-	// 敌方单位列表:遍历 battle_common_pet_info。
+	fillBattleUnits(st, pd)
+	p.pushMeteor(st, m.Time, acc, "battle")
+}
+
+// fillBattleUnits 把战场上的敌方单位填进状态:陨星战区分占位星与内精灵,
+// 普通野生/PVE 战则把 gid=0、带身高体重的野怪直接当敌方。
+func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 	for _, u := range collectBattleUnits(pd) {
-		if u.Gid > 0 { // gid>0 是玩家自带上阵宠(如 lv60 战队),不是陨星内精灵,跳过
+		if u.Gid > 0 { // gid>0 是玩家自带上阵宠,不是野怪
 			continue
 		}
-		if u.Star() { // 陨星占位
+		if st.isMeteor && u.Star() { // 陨星占位/内精灵(如龙棋士)
 			st.starName = u.Name
+			if u.Nature > 0 {
+				st.starNature = u.Nature
+			}
 			continue
 		}
-		// 内精灵:非占位、非我方宠单位。多只时优先带 mutation 的。
+		// 内精灵/野怪:非占位、非我方宠单位。多只时优先带 mutation 的。
 		if u.Mut != 0 || u.Blood != 0 || st.enemyName == "" {
 			st.enemyName = u.Name
 			st.enemyBase = u.Base
@@ -187,9 +226,27 @@ func (p *Pipeline) meteorRound(st *meteorState, m capture.Message, acc string) {
 			st.enemyH = u.Height
 			st.enemyW = u.Weight
 			st.enemyVoice = u.Voice
+			st.enemyNature = u.Nature
 		}
 	}
-	p.pushMeteor(st, m.Time, acc, "battle")
+}
+
+// detectWildBattleIn 判断是否为普通野生/PVE 战斗:敌方单位 gid=0(怪物/NPC);
+// PVP 对手的精灵有玩家 gid,据此排除。陨星战由 detectEnemyBattleIn 先行命中。
+func detectWildBattleIn(pd protoreflect.Message) bool {
+	if foe, ok := collectPvpTeam(pd, "enemy_team"); ok {
+		for _, u := range foe.Pets {
+			if u.Gid > 0 { // 对手真实拥有的精灵 → PVP
+				return false
+			}
+		}
+	}
+	for _, u := range collectBattleUnits(pd) {
+		if u.Gid == 0 && u.Height > 0 && u.Weight > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // meteorPerform 0x1324:attr_type=95 即敌方血量同步,累计承伤估算最大血。
@@ -202,6 +259,9 @@ func (p *Pipeline) meteorPerform(st *meteorState, m capture.Message, acc string)
 		return
 	}
 	for _, hpcs := range collectHpSync(pd) {
+		if !st.isStarHp(hpcs.PetID) {
+			continue
+		}
 		st.hp = hpcs.Result
 		st.broken = st.broken || hpcs.Result == 0 // 外壳血量归零即已击破,后续血同步是内精灵的
 		if st.broken && st.maxHP > 0 {
@@ -235,11 +295,15 @@ func (p *Pipeline) meteorFinish(st *meteorState, m capture.Message, acc string) 
 	if !st.inBattle {
 		return
 	}
-	st.box++
-	st.inBattle = false // 结算即离开战斗(占位被击破)
-	meteorLogLine("FINISH star=%q enemy=%q base=%d mut=%d blood=%d lv=%d maxHP=%d prob=%v type=%s",
-		st.starName, st.enemyName, st.enemyBase, st.enemyMut, st.enemyBlood, st.enemyLv, st.maxHP,
-		meteorProb(st.enemyMut, st.maxHP), meteorType(st.enemyMut, st.enemyBlood))
+	if st.isMeteor {
+		st.box++
+		meteorLogLine("FINISH star=%q nature=%d(%s) enemy=%q enemyNature=%d(%s) base=%d mut=%d blood=%d lv=%d maxHP=%d prob=%v type=%s",
+			st.starName, st.starNature, p.db.Nature(uint32(st.starNature)),
+			st.enemyName, st.enemyNature, p.db.Nature(uint32(st.enemyNature)),
+			st.enemyBase, st.enemyMut, st.enemyBlood, st.enemyLv, st.maxHP,
+			meteorProb(st.enemyMut, st.maxHP), meteorType(st.enemyMut, st.enemyBlood))
+	}
+	st.inBattle = false // 结算即离开战斗(占位被击破/野怪倒下)
 	p.pushMeteor(st, m.Time, acc, "done")
 }
 
@@ -353,9 +417,30 @@ func (p *Pipeline) meteorLogEntry(st *meteorState, pd protoreflect.Message) {
 			probL = append(probL, lf)
 		}
 	}
+	// 进战包已带 battle_common_pet_info.nature;先记下来,回合包再兜底刷新。
+	if st.starNature == 0 || st.enemyNature == 0 {
+		for _, u := range collectBattleUnits(pd) {
+			if u.Nature == 0 {
+				continue
+			}
+			if u.Star() {
+				if st.starNature == 0 {
+					st.starNature = u.Nature
+				}
+				if st.starName == "" {
+					st.starName = u.Name
+				}
+				continue
+			}
+			if u.Gid == 0 && st.enemyNature == 0 {
+				st.enemyNature = u.Nature
+			}
+		}
+	}
 	meteorLogLine(
-		"ENTER star=%q base=%d mut=%d blood=%d lv=%d maxHP=%d battle_attr=%v floats=%v",
-		st.starName, st.enemyBase, st.enemyMut, st.enemyBlood, st.enemyLv, st.maxHP, battl, probL)
+		"ENTER star=%q nature=%d(%s) base=%d mut=%d blood=%d lv=%d maxHP=%d battle_attr=%v floats=%v",
+		st.starName, st.starNature, p.db.Nature(uint32(st.starNature)),
+		st.enemyBase, st.enemyMut, st.enemyBlood, st.enemyLv, st.maxHP, battl, probL)
 }
 
 // —— 动态字段提取 ——
@@ -370,6 +455,7 @@ type meteorUnit struct {
 	Height int32
 	Weight int32
 	Voice  int32
+	Nature int32
 }
 
 func (u meteorUnit) Star() bool {
@@ -414,6 +500,26 @@ func firstStr(m protoreflect.Message, key string) string {
 	return ""
 }
 
+// collectStarPetID 从 battle_inside_pet_info 里找陨星/内精灵的 pet_id。
+// 战场编号固定:我方上阵宠 1-6,敌方 side 从 401 起。pet_sync_info 只按 pet_id
+// 关联,血量必须认准敌方这一只,否则同包里的我方回血会把敌方血条覆盖掉。
+func collectStarPetID(m protoreflect.Message) int32 {
+	var id int32
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		pid := msg.Descriptor().Fields().ByName("pet_id")
+		if pid == nil || !msg.Has(pid) {
+			return true
+		}
+		v := leafFor(pid, msg.Get(pid)).ival
+		if v >= 400 {
+			id = v
+			return false
+		}
+		return true
+	}, "battle_inside_pet_info")
+	return id
+}
+
 // collectBattleUnits 遍历战场的所有 battle_common_pet_info,聚合为单位快照。
 func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 	var out []meteorUnit
@@ -440,6 +546,8 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 				u.Weight = l.ival
 			case "voice":
 				u.Voice = l.ival
+			case "nature":
+				u.Nature = l.ival
 			}
 		}
 		out = append(out, u)
@@ -449,6 +557,7 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 }
 
 type hpSync struct {
+	PetID  int32 // pet_sync_info.pet_id:我方 1-6,陨星/内精灵 401+
 	Change int32
 	Result int32
 }
@@ -461,11 +570,13 @@ func collectHpSync(m protoreflect.Message) []hpSync {
 		//   - attr_type=95: 仅在击破时下发(attr_change 负承伤 / attr_result=0);
 		//   - hp_change/hp_result: 每击实时同步(如 -23 → 428)。陨星外壳是纯被动,
 		//     战斗中只有它掉血,所以这些时段性血量必属敌方,可据此首击即估算最大血。
-		var change, result int32
+		var petID, change, result int32
 		has95, hasHp := false, false
 		leaves := collectLeaves(msg, 0)
 		for _, l := range leaves {
 			switch l.name {
+			case "pet_id":
+				petID = l.ival
 			case "attr_type":
 				if l.ival == 95 {
 					has95 = true
@@ -483,7 +594,7 @@ func collectHpSync(m protoreflect.Message) []hpSync {
 			}
 		}
 		if has95 || hasHp {
-			out = append(out, hpSync{Change: change, Result: result})
+			out = append(out, hpSync{PetID: petID, Change: change, Result: result})
 		}
 		return true
 	}, "pet_sync_info")
@@ -690,27 +801,48 @@ func indexOfBytes(b, sub []byte) int {
 	return -1
 }
 
-// pushMeteor 广播一条陨星实时状态。
+// pushMeteor 广播一条战斗实时状态(meteor=true 为陨星战,false 为普通野生/PVE 战)。
 func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state string) {
-	prob := meteorProb(st.enemyMut, st.maxHP)
+	var prob any
+	if st.isMeteor { // 异色概率只对陨星占位有意义
+		prob = meteorProb(st.enemyMut, st.maxHP)
+	}
 	payload := map[string]any{
-		"ts":    t.Unix(),
-		"box":   st.box,
-		"state": state, // inbattle | battle | done
-		"in":    st.inBattle,
-		"star":  st.starName,
-		"enemy": st.enemyName,
-		"base":  st.enemyBase,
-		"mut":   st.enemyMut,
-		"blood": st.enemyBlood,
+		"ts":       t.Unix(),
+		"box":      st.box,
+		"meteor":   st.isMeteor,
+		"state":    state, // inbattle | battle | done
+		"in":       st.inBattle,
+		"star":     st.starName,
+		"enemy":    st.enemyName,
+		"base":     st.enemyBase,
+		"mut":      st.enemyMut,
+		"blood":    st.enemyBlood,
 		"typeName": meteorType(st.enemyMut, st.enemyBlood),
-		"lv":    st.enemyLv,
-		"height": st.enemyH,
-		"weight": st.enemyW,
-		"voice": st.enemyVoice,
-		"hp":    st.hp,
-		"max":   st.maxHP,
-		"prob":  prob,
+		"lv":       st.enemyLv,
+		"height":   st.enemyH,
+		"weight":   st.enemyW,
+		"voice":    st.enemyVoice,
+		"hp":       st.hp,
+		"max":      st.maxHP,
+		"prob":     prob,
+	}
+	nature := st.starNature
+	if !st.isMeteor {
+		nature = st.enemyNature // 普通野怪没有占位星,性格取敌方本体
+	}
+	if nature > 0 {
+		payload["nature"] = nature
+		payload["natureName"] = p.db.Nature(uint32(nature))
+		// 性格对六维的 +10%/-10% 维度(1生命 2物攻 3魔攻 4物防 5魔防 6速度),
+		// 供前端在性格旁标出对应属性图标与升降箭头。
+		ne := p.db.NatureEffect(uint32(nature))
+		payload["naturePos"] = ne.Pos
+		payload["natureNeg"] = ne.Neg
+	}
+	if st.enemyNature > 0 {
+		payload["enemyNature"] = st.enemyNature
+		payload["enemyNatureName"] = p.db.Nature(uint32(st.enemyNature))
 	}
 	// 体重百分位(口径同宠物列表/野生宠):当前体重在该形态体重区间的位置。
 	if st.enemyW > 0 && st.enemyBase > 0 {
