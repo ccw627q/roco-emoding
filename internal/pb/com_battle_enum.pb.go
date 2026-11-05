@@ -473,6 +473,77 @@ func (PetAttrType) EnumDescriptor() ([]byte, []int) {
 	return file_com_battle_enum_proto_rawDescGZIP(), []int{6}
 }
 
+type BattleSeasonId int32
+
+const (
+	BattleSeasonId_BATTLE_SEASON_ID_NONE BattleSeasonId = 0
+	BattleSeasonId_BATTLE_SEASON_ID_S1   BattleSeasonId = 1
+	BattleSeasonId_BATTLE_SEASON_ID_S2   BattleSeasonId = 2
+	BattleSeasonId_BATTLE_SEASON_ID_S3   BattleSeasonId = 3
+	BattleSeasonId_BATTLE_SEASON_ID_S4   BattleSeasonId = 4
+	BattleSeasonId_BATTLE_SEASON_ID_S5   BattleSeasonId = 5
+	BattleSeasonId_BATTLE_SEASON_ID_S6   BattleSeasonId = 6
+)
+
+// Enum value maps for BattleSeasonId.
+var (
+	BattleSeasonId_name = map[int32]string{
+		0: "BATTLE_SEASON_ID_NONE",
+		1: "BATTLE_SEASON_ID_S1",
+		2: "BATTLE_SEASON_ID_S2",
+		3: "BATTLE_SEASON_ID_S3",
+		4: "BATTLE_SEASON_ID_S4",
+		5: "BATTLE_SEASON_ID_S5",
+		6: "BATTLE_SEASON_ID_S6",
+	}
+	BattleSeasonId_value = map[string]int32{
+		"BATTLE_SEASON_ID_NONE": 0,
+		"BATTLE_SEASON_ID_S1":   1,
+		"BATTLE_SEASON_ID_S2":   2,
+		"BATTLE_SEASON_ID_S3":   3,
+		"BATTLE_SEASON_ID_S4":   4,
+		"BATTLE_SEASON_ID_S5":   5,
+		"BATTLE_SEASON_ID_S6":   6,
+	}
+)
+
+func (x BattleSeasonId) Enum() *BattleSeasonId {
+	p := new(BattleSeasonId)
+	*p = x
+	return p
+}
+
+func (x BattleSeasonId) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BattleSeasonId) Descriptor() protoreflect.EnumDescriptor {
+	return file_com_battle_enum_proto_enumTypes[7].Descriptor()
+}
+
+func (BattleSeasonId) Type() protoreflect.EnumType {
+	return &file_com_battle_enum_proto_enumTypes[7]
+}
+
+func (x BattleSeasonId) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *BattleSeasonId) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = BattleSeasonId(num)
+	return nil
+}
+
+// Deprecated: Use BattleSeasonId.Descriptor instead.
+func (BattleSeasonId) EnumDescriptor() ([]byte, []int) {
+	return file_com_battle_enum_proto_rawDescGZIP(), []int{7}
+}
+
 type StarRockColor int32
 
 const (
@@ -506,11 +577,11 @@ func (x StarRockColor) String() string {
 }
 
 func (StarRockColor) Descriptor() protoreflect.EnumDescriptor {
-	return file_com_battle_enum_proto_enumTypes[7].Descriptor()
+	return file_com_battle_enum_proto_enumTypes[8].Descriptor()
 }
 
 func (StarRockColor) Type() protoreflect.EnumType {
-	return &file_com_battle_enum_proto_enumTypes[7]
+	return &file_com_battle_enum_proto_enumTypes[8]
 }
 
 func (x StarRockColor) Number() protoreflect.EnumNumber {
@@ -529,7 +600,66 @@ func (x *StarRockColor) UnmarshalJSON(b []byte) error {
 
 // Deprecated: Use StarRockColor.Descriptor instead.
 func (StarRockColor) EnumDescriptor() ([]byte, []int) {
-	return file_com_battle_enum_proto_rawDescGZIP(), []int{7}
+	return file_com_battle_enum_proto_rawDescGZIP(), []int{8}
+}
+
+type FinalBattleNameMatchResult int32
+
+const (
+	FinalBattleNameMatchResult_FINAL_BATTLE_NAME_NOT_MATCH     FinalBattleNameMatchResult = 0
+	FinalBattleNameMatchResult_FINAL_BATTLE_NAME_PARTIAL_MATCH FinalBattleNameMatchResult = 1
+	FinalBattleNameMatchResult_FINAL_BATTLE_NAME_EXACT_MATCH   FinalBattleNameMatchResult = 2
+)
+
+// Enum value maps for FinalBattleNameMatchResult.
+var (
+	FinalBattleNameMatchResult_name = map[int32]string{
+		0: "FINAL_BATTLE_NAME_NOT_MATCH",
+		1: "FINAL_BATTLE_NAME_PARTIAL_MATCH",
+		2: "FINAL_BATTLE_NAME_EXACT_MATCH",
+	}
+	FinalBattleNameMatchResult_value = map[string]int32{
+		"FINAL_BATTLE_NAME_NOT_MATCH":     0,
+		"FINAL_BATTLE_NAME_PARTIAL_MATCH": 1,
+		"FINAL_BATTLE_NAME_EXACT_MATCH":   2,
+	}
+)
+
+func (x FinalBattleNameMatchResult) Enum() *FinalBattleNameMatchResult {
+	p := new(FinalBattleNameMatchResult)
+	*p = x
+	return p
+}
+
+func (x FinalBattleNameMatchResult) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FinalBattleNameMatchResult) Descriptor() protoreflect.EnumDescriptor {
+	return file_com_battle_enum_proto_enumTypes[9].Descriptor()
+}
+
+func (FinalBattleNameMatchResult) Type() protoreflect.EnumType {
+	return &file_com_battle_enum_proto_enumTypes[9]
+}
+
+func (x FinalBattleNameMatchResult) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *FinalBattleNameMatchResult) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = FinalBattleNameMatchResult(num)
+	return nil
+}
+
+// Deprecated: Use FinalBattleNameMatchResult.Descriptor instead.
+func (FinalBattleNameMatchResult) EnumDescriptor() ([]byte, []int) {
+	return file_com_battle_enum_proto_rawDescGZIP(), []int{9}
 }
 
 var File_com_battle_enum_proto protoreflect.FileDescriptor
@@ -578,11 +708,23 @@ const file_com_battle_enum_proto_rawDesc = "" +
 	"\x15PET_ATTR_TYPE_SPE_ATK\x10\x03\x12\x19\n" +
 	"\x15PET_ATTR_TYPE_PHY_DEF\x10\x04\x12\x19\n" +
 	"\x15PET_ATTR_TYPE_SPE_DEF\x10\x05\x12\x17\n" +
-	"\x13PET_ATTR_TYPE_SPEED\x10\x06*\\\n" +
+	"\x13PET_ATTR_TYPE_SPEED\x10\x06*\xc1\x01\n" +
+	"\x0eBattleSeasonId\x12\x19\n" +
+	"\x15BATTLE_SEASON_ID_NONE\x10\x00\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S1\x10\x01\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S2\x10\x02\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S3\x10\x03\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S4\x10\x04\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S5\x10\x05\x12\x17\n" +
+	"\x13BATTLE_SEASON_ID_S6\x10\x06*\\\n" +
 	"\rStarRockColor\x12\x18\n" +
 	"\x14STAR_ROCK_COLOR_NONE\x10\x00\x12\x18\n" +
 	"\x14STAR_ROCK_COLOR_GOLD\x10\x01\x12\x17\n" +
-	"\x13STAR_ROCK_COLOR_RED\x10\x02"
+	"\x13STAR_ROCK_COLOR_RED\x10\x02*\x85\x01\n" +
+	"\x1aFinalBattleNameMatchResult\x12\x1f\n" +
+	"\x1bFINAL_BATTLE_NAME_NOT_MATCH\x10\x00\x12#\n" +
+	"\x1fFINAL_BATTLE_NAME_PARTIAL_MATCH\x10\x01\x12!\n" +
+	"\x1dFINAL_BATTLE_NAME_EXACT_MATCH\x10\x02"
 
 var (
 	file_com_battle_enum_proto_rawDescOnce sync.Once
@@ -596,16 +738,18 @@ func file_com_battle_enum_proto_rawDescGZIP() []byte {
 	return file_com_battle_enum_proto_rawDescData
 }
 
-var file_com_battle_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_com_battle_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
 var file_com_battle_enum_proto_goTypes = []any{
-	(BattleTaskState)(0),   // 0: Next.BattleTaskState
-	(PlayerBattleState)(0), // 1: Next.PlayerBattleState
-	(BattlerAction)(0),     // 2: Next.BattlerAction
-	(BoxType)(0),           // 3: Next.BoxType
-	(PetRarityType)(0),     // 4: Next.PetRarityType
-	(PetMutationType)(0),   // 5: Next.PetMutationType
-	(PetAttrType)(0),       // 6: Next.PetAttrType
-	(StarRockColor)(0),     // 7: Next.StarRockColor
+	(BattleTaskState)(0),            // 0: Next.BattleTaskState
+	(PlayerBattleState)(0),          // 1: Next.PlayerBattleState
+	(BattlerAction)(0),              // 2: Next.BattlerAction
+	(BoxType)(0),                    // 3: Next.BoxType
+	(PetRarityType)(0),              // 4: Next.PetRarityType
+	(PetMutationType)(0),            // 5: Next.PetMutationType
+	(PetAttrType)(0),                // 6: Next.PetAttrType
+	(BattleSeasonId)(0),             // 7: Next.BattleSeasonId
+	(StarRockColor)(0),              // 8: Next.StarRockColor
+	(FinalBattleNameMatchResult)(0), // 9: Next.FinalBattleNameMatchResult
 }
 var file_com_battle_enum_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -625,7 +769,7 @@ func file_com_battle_enum_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_com_battle_enum_proto_rawDesc), len(file_com_battle_enum_proto_rawDesc)),
-			NumEnums:      8,
+			NumEnums:      10,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,

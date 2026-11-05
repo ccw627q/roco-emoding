@@ -28,7 +28,7 @@ func TestGlassStyleOf(t *testing.T) {
 	if _, _, ok := db.GlassStyleOf(GlassNull, 0); ok {
 		t.Fatal("null glass should be unknown")
 	}
-	// 赛季炫彩:type=2 的 1~4 固定按隐藏表解释,与 petbase 无关。
+	// 赛季炫彩按隐藏表解释,与 petbase 无关。
 	st, particle, ok = db.GlassStyleForBase(GlassHidden, 1, 3437) // 燃薪虫同样带 S1
 	if !ok || particle != "" || st.Name != "暗夜拾光" || st.Season != 1 {
 		t.Fatalf("season S1 = %+v particle=%q ok=%v", st, particle, ok)
@@ -42,9 +42,13 @@ func TestGlassStyleOf(t *testing.T) {
 	if st, _, ok := db.GlassStyleForBase(GlassHidden, 4, 0); !ok || st.Name != "月涌狂想" || st.Season != 4 {
 		t.Fatalf("season S4 = %+v ok=%v", st, ok)
 	}
+	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 5, 0); !ok || particle != "" ||
+		st.Name != "圣龙宝藏" || st.Season != 5 {
+		t.Fatalf("season S5 = %+v particle=%q ok=%v", st, particle, ok)
+	}
 	// 隐藏表没有的 type=2 value 才是新格式爱心 + 色卡。
-	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 5, 0); !ok || particle != "爱心" ||
-		st.Name != "亮X亮 - 蓝橙" {
+	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 6, 0); !ok || particle != "爱心" ||
+		st.Name != "亮X亮 - 绿青" {
 		t.Fatalf("direct heart = %+v particle=%q ok=%v", st, particle, ok)
 	}
 	// 新格式其他粒子:3=方块,4=镂空五角星。

@@ -208,6 +208,16 @@ $code = Run-Cmd { & python "$SCRIPTS_DIR\gen_bigmap.py" }
 if ($code -ne 0) { Write-Host "  [WARN] gen_bigmap 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
 else { Write-Host "  完成" -ForegroundColor Green }
 
+Write-Host "  - gen_pvp_dmg.py (PVP 战斗表)" -ForegroundColor Gray
+$code = Run-Cmd { & python "$SCRIPTS_DIR\gen_pvp_dmg.py" }
+if ($code -ne 0) { Write-Host "  [WARN] gen_pvp_dmg 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
+else { Write-Host "  完成" -ForegroundColor Green }
+
+Write-Host "  - gen_glass.py (炫彩配色)" -ForegroundColor Gray
+$code = Run-Cmd { & python "$SCRIPTS_DIR\gen_glass.py" }
+if ($code -ne 0) { Write-Host "  [WARN] gen_glass 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
+else { Write-Host "  完成" -ForegroundColor Green }
+
 # gen_pbdesc 前置: 用项目自带 unluac.jar 反编译 ProtoCMD.luac -> ProtoCMD.lua (Lua 5.4)
 $protoLuac = Join-Path $PARSED_DIR "NRC\Content\ScriptC\Data\PB\ProtoCMD.luac"
 $protoLua  = Join-Path $PARSED_DIR "NRC\Content\ScriptC\Data\PB\ProtoCMD.lua"

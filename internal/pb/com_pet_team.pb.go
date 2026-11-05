@@ -166,6 +166,8 @@ type PetTeam struct {
 	IsAiTrial                    *bool                  `protobuf:"varint,14,opt,name=is_ai_trial,json=isAiTrial" json:"is_ai_trial,omitempty"`
 	AiTrialBossEvoItems          []uint32               `protobuf:"varint,15,rep,name=ai_trial_boss_evo_items,json=aiTrialBossEvoItems" json:"ai_trial_boss_evo_items,omitempty"`
 	AiTrialMagicId               *uint32                `protobuf:"varint,16,opt,name=ai_trial_magic_id,json=aiTrialMagicId" json:"ai_trial_magic_id,omitempty"`
+	ParkedSpecialGids            []uint32               `protobuf:"varint,17,rep,name=parked_special_gids,json=parkedSpecialGids" json:"parked_special_gids,omitempty"`
+	ParkedFakeMagic              *bool                  `protobuf:"varint,19,opt,name=parked_fake_magic,json=parkedFakeMagic" json:"parked_fake_magic,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
@@ -303,6 +305,20 @@ func (x *PetTeam) GetAiTrialMagicId() uint32 {
 		return *x.AiTrialMagicId
 	}
 	return 0
+}
+
+func (x *PetTeam) GetParkedSpecialGids() []uint32 {
+	if x != nil {
+		return x.ParkedSpecialGids
+	}
+	return nil
+}
+
+func (x *PetTeam) GetParkedFakeMagic() bool {
+	if x != nil && x.ParkedFakeMagic != nil {
+		return *x.ParkedFakeMagic
+	}
+	return false
 }
 
 type PetSynchronInfo struct {
@@ -509,6 +525,7 @@ type SharedPetInfo struct {
 	ChangedNatureNegAttrType *uint32                `protobuf:"varint,12,opt,name=changed_nature_neg_attr_type,json=changedNatureNegAttrType" json:"changed_nature_neg_attr_type,omitempty"`
 	Gid                      *uint64                `protobuf:"varint,13,opt,name=gid" json:"gid,omitempty"`
 	Type                     *PetTypeInfo           `protobuf:"bytes,14,opt,name=type" json:"type,omitempty"`
+	BallId                   *uint32                `protobuf:"varint,15,opt,name=ball_id,json=ballId" json:"ball_id,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -639,6 +656,13 @@ func (x *SharedPetInfo) GetType() *PetTypeInfo {
 		return x.Type
 	}
 	return nil
+}
+
+func (x *SharedPetInfo) GetBallId() uint32 {
+	if x != nil && x.BallId != nil {
+		return *x.BallId
+	}
+	return 0
 }
 
 type AdjustedPetTeamInfo struct {
@@ -984,6 +1008,7 @@ func (x *FriendPetTeamInfo) GetFriendIsMirrorUnlocked() bool {
 type FriendPetTeamIndex struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IndexString   *string                `protobuf:"bytes,1,opt,name=index_string,json=indexString" json:"index_string,omitempty"`
+	PetBaseIds    []uint32               `protobuf:"varint,2,rep,name=pet_base_ids,json=petBaseIds" json:"pet_base_ids,omitempty"`
 	ShareBanUntil *uint32                `protobuf:"varint,3,opt,name=share_ban_until,json=shareBanUntil" json:"share_ban_until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1024,6 +1049,13 @@ func (x *FriendPetTeamIndex) GetIndexString() string {
 		return *x.IndexString
 	}
 	return ""
+}
+
+func (x *FriendPetTeamIndex) GetPetBaseIds() []uint32 {
+	if x != nil {
+		return x.PetBaseIds
+	}
+	return nil
 }
 
 func (x *FriendPetTeamIndex) GetShareBanUntil() uint32 {
@@ -1116,7 +1148,7 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\fis_trial_pet\x18\x03 \x01(\bR\n" +
 	"isTrialPet\x12%\n" +
 	"\x04type\x18\x04 \x01(\v2\x11.Next.PetTypeInfoR\x04type\x12\x1e\n" +
-	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\x8e\x05\n" +
+	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\xea\x05\n" +
 	"\aPetTeam\x122\n" +
 	"\tpet_infos\x18\x02 \x03(\v2\x15.Next.PetTeam_PetInfoR\bpetInfos\x12\x1b\n" +
 	"\tteam_name\x18\x03 \x01(\tR\bteamName\x12$\n" +
@@ -1133,7 +1165,9 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\x0emirror_copy_ts\x18\r \x01(\rR\fmirrorCopyTs\x12\x1e\n" +
 	"\vis_ai_trial\x18\x0e \x01(\bR\tisAiTrial\x124\n" +
 	"\x17ai_trial_boss_evo_items\x18\x0f \x03(\rR\x13aiTrialBossEvoItems\x12)\n" +
-	"\x11ai_trial_magic_id\x18\x10 \x01(\rR\x0eaiTrialMagicId\"=\n" +
+	"\x11ai_trial_magic_id\x18\x10 \x01(\rR\x0eaiTrialMagicId\x12.\n" +
+	"\x13parked_special_gids\x18\x11 \x03(\rR\x11parkedSpecialGids\x12*\n" +
+	"\x11parked_fake_magic\x18\x13 \x01(\bR\x0fparkedFakeMagic\"=\n" +
 	"\x0fPetSynchronInfo\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\rR\x04type\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\rR\x06number\"\xa6\x01\n" +
@@ -1146,7 +1180,7 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\tteam_name\x18\x01 \x01(\tR\bteamName\x12\x1b\n" +
 	"\tteam_type\x18\x02 \x01(\rR\bteamType\x12\"\n" +
 	"\rrole_magic_id\x18\x03 \x01(\rR\vroleMagicId\x12'\n" +
-	"\x04pets\x18\x04 \x03(\v2\x13.Next.SharedPetInfoR\x04pets\"\xc4\x04\n" +
+	"\x04pets\x18\x04 \x03(\v2\x13.Next.SharedPetInfoR\x04pets\"\xdd\x04\n" +
 	"\rSharedPetInfo\x12\x1b\n" +
 	"\thp_talent\x18\x01 \x01(\x05R\bhpTalent\x12#\n" +
 	"\rattack_talent\x18\x02 \x01(\x05R\fattackTalent\x122\n" +
@@ -1163,7 +1197,8 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\x1cchanged_nature_pos_attr_type\x18\v \x01(\rR\x18changedNaturePosAttrType\x12>\n" +
 	"\x1cchanged_nature_neg_attr_type\x18\f \x01(\rR\x18changedNatureNegAttrType\x12\x10\n" +
 	"\x03gid\x18\r \x01(\x04R\x03gid\x12%\n" +
-	"\x04type\x18\x0e \x01(\v2\x11.Next.PetTypeInfoR\x04type\"<\n" +
+	"\x04type\x18\x0e \x01(\v2\x11.Next.PetTypeInfoR\x04type\x12\x17\n" +
+	"\aball_id\x18\x0f \x01(\rR\x06ballId\"<\n" +
 	"\x13AdjustedPetTeamInfo\x12%\n" +
 	"\x04pets\x18\x01 \x03(\v2\x11.Next.AdjustedPetR\x04pets\"O\n" +
 	"\vAdjustedPet\x12\x10\n" +
@@ -1191,9 +1226,11 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"friend_uin\x18\x04 \x01(\rR\tfriendUin\x12!\n" +
 	"\ffriend_level\x18\x05 \x01(\rR\vfriendLevel\x129\n" +
 	"\x19friend_card_icon_selected\x18\x06 \x01(\rR\x16friendCardIconSelected\x129\n" +
-	"\x19friend_is_mirror_unlocked\x18\a \x01(\bR\x16friendIsMirrorUnlocked\"_\n" +
+	"\x19friend_is_mirror_unlocked\x18\a \x01(\bR\x16friendIsMirrorUnlocked\"\x81\x01\n" +
 	"\x12FriendPetTeamIndex\x12!\n" +
-	"\findex_string\x18\x01 \x01(\tR\vindexString\x12&\n" +
+	"\findex_string\x18\x01 \x01(\tR\vindexString\x12 \n" +
+	"\fpet_base_ids\x18\x02 \x03(\rR\n" +
+	"petBaseIds\x12&\n" +
 	"\x0fshare_ban_until\x18\x03 \x01(\rR\rshareBanUntil\"\x8b\x01\n" +
 	"\x1dFriendPetTeamBufferFriendInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\fR\x04name\x12\x14\n" +

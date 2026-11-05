@@ -88,7 +88,7 @@ func (db *DB) imageOf(petbaseID string, shiny bool) PetImage {
 		if e.SB != "" && db.imgFiles["BigHeadIcon256/"+e.SB+".webp"] {
 			big = e.SB
 		}
-		if e.SPS != "" && db.imgFiles["Pet256/JL_"+e.SPS+".webp"] {
+		if e.SPS != "" && db.imgFiles[db.portraitPath("Pet256", e.SPS)] {
 			ps = e.SPS
 		}
 	}
@@ -100,12 +100,20 @@ func (db *DB) imageOf(petbaseID string, shiny bool) PetImage {
 		img.BigHead = "BigHeadIcon256/" + big + ".webp"
 	}
 	if e.P != "" {
-		img.Portrait = "Pet1024/JL_" + e.P + ".webp"
+		img.Portrait = db.portraitPath("Pet1024", e.P)
 	}
 	if ps != "" {
-		img.PortraitSmall = "Pet256/JL_" + ps + ".webp"
+		img.PortraitSmall = db.portraitPath("Pet256", ps)
 	}
 	return img
+}
+
+func (db *DB) portraitPath(dir, name string) string {
+	path := dir + "/" + name + ".webp"
+	if db.imgFiles[path] {
+		return path
+	}
+	return dir + "/JL_" + name + ".webp"
 }
 
 // PetBaseOf 按宠物 conf_id 取所属 petbase 形态(与 PetImage 同一套 base 归并):

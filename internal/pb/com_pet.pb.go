@@ -589,7 +589,7 @@ func (x *PetTypeInfo_ENUM) UnmarshalJSON(b []byte) error {
 
 // Deprecated: Use PetTypeInfo_ENUM.Descriptor instead.
 func (PetTypeInfo_ENUM) EnumDescriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{31, 0}
+	return file_com_pet_proto_rawDescGZIP(), []int{33, 0}
 }
 
 type PetAttributeData struct {
@@ -1237,12 +1237,15 @@ func (x *PetEvoluteInfo) GetAfterBaseConfId() uint32 {
 }
 
 type PvpFirstWinInfo struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	WinTime           *uint32                `protobuf:"varint,1,opt,name=win_time,json=winTime" json:"win_time,omitempty"`
-	EnemyName         []byte                 `protobuf:"bytes,2,opt,name=enemy_name,json=enemyName" json:"enemy_name,omitempty"`
-	LastKilledPetName []byte                 `protobuf:"bytes,3,opt,name=last_killed_pet_name,json=lastKilledPetName" json:"last_killed_pet_name,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	WinTime                *uint32                `protobuf:"varint,1,opt,name=win_time,json=winTime" json:"win_time,omitempty"`
+	EnemyName              []byte                 `protobuf:"bytes,2,opt,name=enemy_name,json=enemyName" json:"enemy_name,omitempty"`
+	LastKilledPetName      []byte                 `protobuf:"bytes,3,opt,name=last_killed_pet_name,json=lastKilledPetName" json:"last_killed_pet_name,omitempty"`
+	LastKilledPetNameSrc   *PetNameSource         `protobuf:"varint,4,opt,name=last_killed_pet_name_src,json=lastKilledPetNameSrc,enum=dataconfig.PetNameSource" json:"last_killed_pet_name_src,omitempty"`
+	LastKilledPetPetBaseId *uint32                `protobuf:"varint,5,opt,name=last_killed_pet_pet_base_id,json=lastKilledPetPetBaseId" json:"last_killed_pet_pet_base_id,omitempty"`
+	LastKilledPetConfId    *uint32                `protobuf:"varint,6,opt,name=last_killed_pet_conf_id,json=lastKilledPetConfId" json:"last_killed_pet_conf_id,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PvpFirstWinInfo) Reset() {
@@ -1294,6 +1297,27 @@ func (x *PvpFirstWinInfo) GetLastKilledPetName() []byte {
 		return x.LastKilledPetName
 	}
 	return nil
+}
+
+func (x *PvpFirstWinInfo) GetLastKilledPetNameSrc() PetNameSource {
+	if x != nil && x.LastKilledPetNameSrc != nil {
+		return *x.LastKilledPetNameSrc
+	}
+	return PetNameSource_PNS_PET_BASE
+}
+
+func (x *PvpFirstWinInfo) GetLastKilledPetPetBaseId() uint32 {
+	if x != nil && x.LastKilledPetPetBaseId != nil {
+		return *x.LastKilledPetPetBaseId
+	}
+	return 0
+}
+
+func (x *PvpFirstWinInfo) GetLastKilledPetConfId() uint32 {
+	if x != nil && x.LastKilledPetConfId != nil {
+		return *x.LastKilledPetConfId
+	}
+	return 0
 }
 
 type LegendFirstWinAloneInfo struct {
@@ -2354,6 +2378,118 @@ func (x *PetSceneInfo) GetToughnessCdStartTimeSec() int64 {
 	return 0
 }
 
+type PvpPetBond_RankOrder struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrderType     *uint32                `protobuf:"varint,1,opt,name=order_type,json=orderType" json:"order_type,omitempty"`
+	Order         *uint32                `protobuf:"varint,2,opt,name=order" json:"order,omitempty"`
+	GainTime      *uint64                `protobuf:"varint,3,opt,name=gain_time,json=gainTime" json:"gain_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PvpPetBond_RankOrder) Reset() {
+	*x = PvpPetBond_RankOrder{}
+	mi := &file_com_pet_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PvpPetBond_RankOrder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PvpPetBond_RankOrder) ProtoMessage() {}
+
+func (x *PvpPetBond_RankOrder) ProtoReflect() protoreflect.Message {
+	mi := &file_com_pet_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PvpPetBond_RankOrder.ProtoReflect.Descriptor instead.
+func (*PvpPetBond_RankOrder) Descriptor() ([]byte, []int) {
+	return file_com_pet_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *PvpPetBond_RankOrder) GetOrderType() uint32 {
+	if x != nil && x.OrderType != nil {
+		return *x.OrderType
+	}
+	return 0
+}
+
+func (x *PvpPetBond_RankOrder) GetOrder() uint32 {
+	if x != nil && x.Order != nil {
+		return *x.Order
+	}
+	return 0
+}
+
+func (x *PvpPetBond_RankOrder) GetGainTime() uint64 {
+	if x != nil && x.GainTime != nil {
+		return *x.GainTime
+	}
+	return 0
+}
+
+type BattleRankOrderInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SettleAdcode  *uint32                `protobuf:"varint,1,opt,name=settle_adcode,json=settleAdcode" json:"settle_adcode,omitempty"`
+	Order         *PvpPetBond_RankOrder  `protobuf:"bytes,2,opt,name=order" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BattleRankOrderInfo) Reset() {
+	*x = BattleRankOrderInfo{}
+	mi := &file_com_pet_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BattleRankOrderInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BattleRankOrderInfo) ProtoMessage() {}
+
+func (x *BattleRankOrderInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_pet_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BattleRankOrderInfo.ProtoReflect.Descriptor instead.
+func (*BattleRankOrderInfo) Descriptor() ([]byte, []int) {
+	return file_com_pet_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *BattleRankOrderInfo) GetSettleAdcode() uint32 {
+	if x != nil && x.SettleAdcode != nil {
+		return *x.SettleAdcode
+	}
+	return 0
+}
+
+func (x *BattleRankOrderInfo) GetOrder() *PvpPetBond_RankOrder {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
 type PetData struct {
 	state                    protoimpl.MessageState    `protogen:"open.v1"`
 	Gid                      *uint32                   `protobuf:"varint,1,opt,name=gid" json:"gid,omitempty"`
@@ -2446,6 +2582,7 @@ type PetData struct {
 	PetLordInfo              *PetLordInfo              `protobuf:"bytes,102,opt,name=pet_lord_info,json=petLordInfo" json:"pet_lord_info,omitempty"`
 	OwlSanctuaryPetDiffInfo  *OwlSanctuaryPetDiffInfo  `protobuf:"bytes,103,opt,name=owl_sanctuary_pet_diff_info,json=owlSanctuaryPetDiffInfo" json:"owl_sanctuary_pet_diff_info,omitempty"`
 	LlmNatureTag             *PetLLMNatureTagInfo      `protobuf:"bytes,104,opt,name=llm_nature_tag,json=llmNatureTag" json:"llm_nature_tag,omitempty"`
+	BattleRankOrder          *BattleRankOrderInfo      `protobuf:"bytes,105,opt,name=battle_rank_order,json=battleRankOrder" json:"battle_rank_order,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -2457,7 +2594,7 @@ const (
 
 func (x *PetData) Reset() {
 	*x = PetData{}
-	mi := &file_com_pet_proto_msgTypes[27]
+	mi := &file_com_pet_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2469,7 +2606,7 @@ func (x *PetData) String() string {
 func (*PetData) ProtoMessage() {}
 
 func (x *PetData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[27]
+	mi := &file_com_pet_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2482,7 +2619,7 @@ func (x *PetData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetData.ProtoReflect.Descriptor instead.
 func (*PetData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{27}
+	return file_com_pet_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PetData) GetGid() uint32 {
@@ -3115,6 +3252,13 @@ func (x *PetData) GetLlmNatureTag() *PetLLMNatureTagInfo {
 	return nil
 }
 
+func (x *PetData) GetBattleRankOrder() *BattleRankOrderInfo {
+	if x != nil {
+		return x.BattleRankOrder
+	}
+	return nil
+}
+
 type ActivityPartnerPetData struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	Name                []byte                 `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
@@ -3136,7 +3280,7 @@ type ActivityPartnerPetData struct {
 
 func (x *ActivityPartnerPetData) Reset() {
 	*x = ActivityPartnerPetData{}
-	mi := &file_com_pet_proto_msgTypes[28]
+	mi := &file_com_pet_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3148,7 +3292,7 @@ func (x *ActivityPartnerPetData) String() string {
 func (*ActivityPartnerPetData) ProtoMessage() {}
 
 func (x *ActivityPartnerPetData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[28]
+	mi := &file_com_pet_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3161,7 +3305,7 @@ func (x *ActivityPartnerPetData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityPartnerPetData.ProtoReflect.Descriptor instead.
 func (*ActivityPartnerPetData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{28}
+	return file_com_pet_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ActivityPartnerPetData) GetName() []byte {
@@ -3267,7 +3411,7 @@ type TrialPetBrief struct {
 
 func (x *TrialPetBrief) Reset() {
 	*x = TrialPetBrief{}
-	mi := &file_com_pet_proto_msgTypes[29]
+	mi := &file_com_pet_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3279,7 +3423,7 @@ func (x *TrialPetBrief) String() string {
 func (*TrialPetBrief) ProtoMessage() {}
 
 func (x *TrialPetBrief) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[29]
+	mi := &file_com_pet_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3292,7 +3436,7 @@ func (x *TrialPetBrief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrialPetBrief.ProtoReflect.Descriptor instead.
 func (*TrialPetBrief) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{29}
+	return file_com_pet_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TrialPetBrief) GetLibraryId() int32 {
@@ -3333,7 +3477,7 @@ type TrialPet struct {
 
 func (x *TrialPet) Reset() {
 	*x = TrialPet{}
-	mi := &file_com_pet_proto_msgTypes[30]
+	mi := &file_com_pet_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3345,7 +3489,7 @@ func (x *TrialPet) String() string {
 func (*TrialPet) ProtoMessage() {}
 
 func (x *TrialPet) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[30]
+	mi := &file_com_pet_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3358,7 +3502,7 @@ func (x *TrialPet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrialPet.ProtoReflect.Descriptor instead.
 func (*TrialPet) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{30}
+	return file_com_pet_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TrialPet) GetBrief() *TrialPetBrief {
@@ -3385,7 +3529,7 @@ type PetTypeInfo struct {
 
 func (x *PetTypeInfo) Reset() {
 	*x = PetTypeInfo{}
-	mi := &file_com_pet_proto_msgTypes[31]
+	mi := &file_com_pet_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3397,7 +3541,7 @@ func (x *PetTypeInfo) String() string {
 func (*PetTypeInfo) ProtoMessage() {}
 
 func (x *PetTypeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[31]
+	mi := &file_com_pet_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3410,7 +3554,7 @@ func (x *PetTypeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetTypeInfo.ProtoReflect.Descriptor instead.
 func (*PetTypeInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{31}
+	return file_com_pet_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *PetTypeInfo) GetType() PetTypeInfo_ENUM {
@@ -3439,7 +3583,7 @@ type PetSpecialityCondCheck struct {
 
 func (x *PetSpecialityCondCheck) Reset() {
 	*x = PetSpecialityCondCheck{}
-	mi := &file_com_pet_proto_msgTypes[32]
+	mi := &file_com_pet_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3451,7 +3595,7 @@ func (x *PetSpecialityCondCheck) String() string {
 func (*PetSpecialityCondCheck) ProtoMessage() {}
 
 func (x *PetSpecialityCondCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[32]
+	mi := &file_com_pet_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3464,7 +3608,7 @@ func (x *PetSpecialityCondCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetSpecialityCondCheck.ProtoReflect.Descriptor instead.
 func (*PetSpecialityCondCheck) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{32}
+	return file_com_pet_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *PetSpecialityCondCheck) GetSpecialityId() uint32 {
@@ -3505,7 +3649,7 @@ type PetUseInfo struct {
 
 func (x *PetUseInfo) Reset() {
 	*x = PetUseInfo{}
-	mi := &file_com_pet_proto_msgTypes[33]
+	mi := &file_com_pet_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3517,7 +3661,7 @@ func (x *PetUseInfo) String() string {
 func (*PetUseInfo) ProtoMessage() {}
 
 func (x *PetUseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[33]
+	mi := &file_com_pet_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3530,7 +3674,7 @@ func (x *PetUseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetUseInfo.ProtoReflect.Descriptor instead.
 func (*PetUseInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{33}
+	return file_com_pet_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PetUseInfo) GetPetBaseCfgId() uint32 {
@@ -3557,7 +3701,7 @@ type PetUseRate struct {
 
 func (x *PetUseRate) Reset() {
 	*x = PetUseRate{}
-	mi := &file_com_pet_proto_msgTypes[34]
+	mi := &file_com_pet_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3569,7 +3713,7 @@ func (x *PetUseRate) String() string {
 func (*PetUseRate) ProtoMessage() {}
 
 func (x *PetUseRate) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[34]
+	mi := &file_com_pet_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3582,7 +3726,7 @@ func (x *PetUseRate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetUseRate.ProtoReflect.Descriptor instead.
 func (*PetUseRate) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{34}
+	return file_com_pet_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PetUseRate) GetPetBaseCfgId() uint32 {
@@ -3613,7 +3757,7 @@ type EnvEnergyInfo struct {
 
 func (x *EnvEnergyInfo) Reset() {
 	*x = EnvEnergyInfo{}
-	mi := &file_com_pet_proto_msgTypes[35]
+	mi := &file_com_pet_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3625,7 +3769,7 @@ func (x *EnvEnergyInfo) String() string {
 func (*EnvEnergyInfo) ProtoMessage() {}
 
 func (x *EnvEnergyInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[35]
+	mi := &file_com_pet_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3638,7 +3782,7 @@ func (x *EnvEnergyInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvEnergyInfo.ProtoReflect.Descriptor instead.
 func (*EnvEnergyInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{35}
+	return file_com_pet_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *EnvEnergyInfo) GetSourceType() uint32 {
@@ -3693,7 +3837,7 @@ type PetEnvEnergyInfo struct {
 
 func (x *PetEnvEnergyInfo) Reset() {
 	*x = PetEnvEnergyInfo{}
-	mi := &file_com_pet_proto_msgTypes[36]
+	mi := &file_com_pet_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3705,7 +3849,7 @@ func (x *PetEnvEnergyInfo) String() string {
 func (*PetEnvEnergyInfo) ProtoMessage() {}
 
 func (x *PetEnvEnergyInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[36]
+	mi := &file_com_pet_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3718,7 +3862,7 @@ func (x *PetEnvEnergyInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetEnvEnergyInfo.ProtoReflect.Descriptor instead.
 func (*PetEnvEnergyInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{36}
+	return file_com_pet_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *PetEnvEnergyInfo) GetPetId() uint32 {
@@ -3746,7 +3890,7 @@ type PetHpInfo struct {
 
 func (x *PetHpInfo) Reset() {
 	*x = PetHpInfo{}
-	mi := &file_com_pet_proto_msgTypes[37]
+	mi := &file_com_pet_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3758,7 +3902,7 @@ func (x *PetHpInfo) String() string {
 func (*PetHpInfo) ProtoMessage() {}
 
 func (x *PetHpInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[37]
+	mi := &file_com_pet_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3771,7 +3915,7 @@ func (x *PetHpInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetHpInfo.ProtoReflect.Descriptor instead.
 func (*PetHpInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{37}
+	return file_com_pet_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PetHpInfo) GetPetGid() uint32 {
@@ -3813,7 +3957,7 @@ type TogetherCatchInfo struct {
 
 func (x *TogetherCatchInfo) Reset() {
 	*x = TogetherCatchInfo{}
-	mi := &file_com_pet_proto_msgTypes[38]
+	mi := &file_com_pet_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3825,7 +3969,7 @@ func (x *TogetherCatchInfo) String() string {
 func (*TogetherCatchInfo) ProtoMessage() {}
 
 func (x *TogetherCatchInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[38]
+	mi := &file_com_pet_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3838,7 +3982,7 @@ func (x *TogetherCatchInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TogetherCatchInfo.ProtoReflect.Descriptor instead.
 func (*TogetherCatchInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{38}
+	return file_com_pet_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *TogetherCatchInfo) GetIsCatchTogether() bool {
@@ -3928,7 +4072,7 @@ type PetSpecialExData struct {
 
 func (x *PetSpecialExData) Reset() {
 	*x = PetSpecialExData{}
-	mi := &file_com_pet_proto_msgTypes[39]
+	mi := &file_com_pet_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3940,7 +4084,7 @@ func (x *PetSpecialExData) String() string {
 func (*PetSpecialExData) ProtoMessage() {}
 
 func (x *PetSpecialExData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[39]
+	mi := &file_com_pet_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3953,7 +4097,7 @@ func (x *PetSpecialExData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetSpecialExData.ProtoReflect.Descriptor instead.
 func (*PetSpecialExData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{39}
+	return file_com_pet_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *PetSpecialExData) GetAddTime() uint32 {
@@ -4070,7 +4214,7 @@ const (
 
 func (x *PetBriefInfo) Reset() {
 	*x = PetBriefInfo{}
-	mi := &file_com_pet_proto_msgTypes[40]
+	mi := &file_com_pet_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4082,7 +4226,7 @@ func (x *PetBriefInfo) String() string {
 func (*PetBriefInfo) ProtoMessage() {}
 
 func (x *PetBriefInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[40]
+	mi := &file_com_pet_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4095,7 +4239,7 @@ func (x *PetBriefInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBriefInfo.ProtoReflect.Descriptor instead.
 func (*PetBriefInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{40}
+	return file_com_pet_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *PetBriefInfo) GetGid() uint32 {
@@ -4382,7 +4526,7 @@ type PetBacktrack struct {
 
 func (x *PetBacktrack) Reset() {
 	*x = PetBacktrack{}
-	mi := &file_com_pet_proto_msgTypes[41]
+	mi := &file_com_pet_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4394,7 +4538,7 @@ func (x *PetBacktrack) String() string {
 func (*PetBacktrack) ProtoMessage() {}
 
 func (x *PetBacktrack) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[41]
+	mi := &file_com_pet_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4407,7 +4551,7 @@ func (x *PetBacktrack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBacktrack.ProtoReflect.Descriptor instead.
 func (*PetBacktrack) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{41}
+	return file_com_pet_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *PetBacktrack) GetLastBacktrackTime() uint64 {
@@ -4505,7 +4649,7 @@ const (
 
 func (x *PetBacktrackShowInfo) Reset() {
 	*x = PetBacktrackShowInfo{}
-	mi := &file_com_pet_proto_msgTypes[42]
+	mi := &file_com_pet_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4517,7 +4661,7 @@ func (x *PetBacktrackShowInfo) String() string {
 func (*PetBacktrackShowInfo) ProtoMessage() {}
 
 func (x *PetBacktrackShowInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[42]
+	mi := &file_com_pet_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4530,7 +4674,7 @@ func (x *PetBacktrackShowInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBacktrackShowInfo.ProtoReflect.Descriptor instead.
 func (*PetBacktrackShowInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{42}
+	return file_com_pet_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *PetBacktrackShowInfo) GetBaseConfId() uint32 {
@@ -4627,7 +4771,7 @@ type PetUsedItems struct {
 
 func (x *PetUsedItems) Reset() {
 	*x = PetUsedItems{}
-	mi := &file_com_pet_proto_msgTypes[43]
+	mi := &file_com_pet_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4639,7 +4783,7 @@ func (x *PetUsedItems) String() string {
 func (*PetUsedItems) ProtoMessage() {}
 
 func (x *PetUsedItems) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[43]
+	mi := &file_com_pet_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4652,7 +4796,7 @@ func (x *PetUsedItems) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetUsedItems.ProtoReflect.Descriptor instead.
 func (*PetUsedItems) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{43}
+	return file_com_pet_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *PetUsedItems) GetId() uint32 {
@@ -4679,7 +4823,7 @@ type PetBacktrackRoundInfo struct {
 
 func (x *PetBacktrackRoundInfo) Reset() {
 	*x = PetBacktrackRoundInfo{}
-	mi := &file_com_pet_proto_msgTypes[44]
+	mi := &file_com_pet_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4691,7 +4835,7 @@ func (x *PetBacktrackRoundInfo) String() string {
 func (*PetBacktrackRoundInfo) ProtoMessage() {}
 
 func (x *PetBacktrackRoundInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[44]
+	mi := &file_com_pet_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4704,7 +4848,7 @@ func (x *PetBacktrackRoundInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBacktrackRoundInfo.ProtoReflect.Descriptor instead.
 func (*PetBacktrackRoundInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{44}
+	return file_com_pet_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *PetBacktrackRoundInfo) GetCurrentRoundId() uint32 {
@@ -4738,7 +4882,7 @@ type PetTravelInfo struct {
 
 func (x *PetTravelInfo) Reset() {
 	*x = PetTravelInfo{}
-	mi := &file_com_pet_proto_msgTypes[45]
+	mi := &file_com_pet_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4750,7 +4894,7 @@ func (x *PetTravelInfo) String() string {
 func (*PetTravelInfo) ProtoMessage() {}
 
 func (x *PetTravelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[45]
+	mi := &file_com_pet_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4763,7 +4907,7 @@ func (x *PetTravelInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetTravelInfo.ProtoReflect.Descriptor instead.
 func (*PetTravelInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{45}
+	return file_com_pet_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PetTravelInfo) GetCampContentId() uint32 {
@@ -4839,7 +4983,7 @@ type MutationCount struct {
 
 func (x *MutationCount) Reset() {
 	*x = MutationCount{}
-	mi := &file_com_pet_proto_msgTypes[46]
+	mi := &file_com_pet_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4851,7 +4995,7 @@ func (x *MutationCount) String() string {
 func (*MutationCount) ProtoMessage() {}
 
 func (x *MutationCount) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[46]
+	mi := &file_com_pet_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4864,7 +5008,7 @@ func (x *MutationCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MutationCount.ProtoReflect.Descriptor instead.
 func (*MutationCount) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{46}
+	return file_com_pet_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MutationCount) GetMutation() uint32 {
@@ -4900,7 +5044,7 @@ type PetStatisticsInfo_PetStatisticsData struct {
 
 func (x *PetStatisticsInfo_PetStatisticsData) Reset() {
 	*x = PetStatisticsInfo_PetStatisticsData{}
-	mi := &file_com_pet_proto_msgTypes[47]
+	mi := &file_com_pet_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4912,7 +5056,7 @@ func (x *PetStatisticsInfo_PetStatisticsData) String() string {
 func (*PetStatisticsInfo_PetStatisticsData) ProtoMessage() {}
 
 func (x *PetStatisticsInfo_PetStatisticsData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[47]
+	mi := &file_com_pet_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4925,7 +5069,7 @@ func (x *PetStatisticsInfo_PetStatisticsData) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PetStatisticsInfo_PetStatisticsData.ProtoReflect.Descriptor instead.
 func (*PetStatisticsInfo_PetStatisticsData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{47}
+	return file_com_pet_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *PetStatisticsInfo_PetStatisticsData) GetPetBaseId() uint32 {
@@ -5014,7 +5158,7 @@ type PetStatisticsInfo struct {
 
 func (x *PetStatisticsInfo) Reset() {
 	*x = PetStatisticsInfo{}
-	mi := &file_com_pet_proto_msgTypes[48]
+	mi := &file_com_pet_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5026,7 +5170,7 @@ func (x *PetStatisticsInfo) String() string {
 func (*PetStatisticsInfo) ProtoMessage() {}
 
 func (x *PetStatisticsInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[48]
+	mi := &file_com_pet_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5039,7 +5183,7 @@ func (x *PetStatisticsInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetStatisticsInfo.ProtoReflect.Descriptor instead.
 func (*PetStatisticsInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{48}
+	return file_com_pet_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *PetStatisticsInfo) GetPetStatisticsData() []*PetStatisticsInfo_PetStatisticsData {
@@ -5058,7 +5202,7 @@ type PetDataInfoList struct {
 
 func (x *PetDataInfoList) Reset() {
 	*x = PetDataInfoList{}
-	mi := &file_com_pet_proto_msgTypes[49]
+	mi := &file_com_pet_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5070,7 +5214,7 @@ func (x *PetDataInfoList) String() string {
 func (*PetDataInfoList) ProtoMessage() {}
 
 func (x *PetDataInfoList) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[49]
+	mi := &file_com_pet_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5083,7 +5227,7 @@ func (x *PetDataInfoList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetDataInfoList.ProtoReflect.Descriptor instead.
 func (*PetDataInfoList) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{49}
+	return file_com_pet_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *PetDataInfoList) GetPetData() []*PetData {
@@ -5103,7 +5247,7 @@ type DeletedPetInfo struct {
 
 func (x *DeletedPetInfo) Reset() {
 	*x = DeletedPetInfo{}
-	mi := &file_com_pet_proto_msgTypes[50]
+	mi := &file_com_pet_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5115,7 +5259,7 @@ func (x *DeletedPetInfo) String() string {
 func (*DeletedPetInfo) ProtoMessage() {}
 
 func (x *DeletedPetInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[50]
+	mi := &file_com_pet_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5128,7 +5272,7 @@ func (x *DeletedPetInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletedPetInfo.ProtoReflect.Descriptor instead.
 func (*DeletedPetInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{50}
+	return file_com_pet_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *DeletedPetInfo) GetDeleteTime() uint32 {
@@ -5155,7 +5299,7 @@ type DeletedPetList struct {
 
 func (x *DeletedPetList) Reset() {
 	*x = DeletedPetList{}
-	mi := &file_com_pet_proto_msgTypes[51]
+	mi := &file_com_pet_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5167,7 +5311,7 @@ func (x *DeletedPetList) String() string {
 func (*DeletedPetList) ProtoMessage() {}
 
 func (x *DeletedPetList) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[51]
+	mi := &file_com_pet_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5180,7 +5324,7 @@ func (x *DeletedPetList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletedPetList.ProtoReflect.Descriptor instead.
 func (*DeletedPetList) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{51}
+	return file_com_pet_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *DeletedPetList) GetDeletePets() []*DeletedPetInfo {
@@ -5229,7 +5373,7 @@ type PetSpecialData struct {
 
 func (x *PetSpecialData) Reset() {
 	*x = PetSpecialData{}
-	mi := &file_com_pet_proto_msgTypes[52]
+	mi := &file_com_pet_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5241,7 +5385,7 @@ func (x *PetSpecialData) String() string {
 func (*PetSpecialData) ProtoMessage() {}
 
 func (x *PetSpecialData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[52]
+	mi := &file_com_pet_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5254,7 +5398,7 @@ func (x *PetSpecialData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetSpecialData.ProtoReflect.Descriptor instead.
 func (*PetSpecialData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{52}
+	return file_com_pet_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *PetSpecialData) GetPetConfId() uint32 {
@@ -5437,7 +5581,7 @@ type ReportInfo struct {
 
 func (x *ReportInfo) Reset() {
 	*x = ReportInfo{}
-	mi := &file_com_pet_proto_msgTypes[53]
+	mi := &file_com_pet_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5449,7 +5593,7 @@ func (x *ReportInfo) String() string {
 func (*ReportInfo) ProtoMessage() {}
 
 func (x *ReportInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[53]
+	mi := &file_com_pet_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5462,7 +5606,7 @@ func (x *ReportInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportInfo.ProtoReflect.Descriptor instead.
 func (*ReportInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{53}
+	return file_com_pet_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ReportInfo) GetId() int32 {
@@ -5506,7 +5650,7 @@ type PetReportInfo struct {
 
 func (x *PetReportInfo) Reset() {
 	*x = PetReportInfo{}
-	mi := &file_com_pet_proto_msgTypes[54]
+	mi := &file_com_pet_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5518,7 +5662,7 @@ func (x *PetReportInfo) String() string {
 func (*PetReportInfo) ProtoMessage() {}
 
 func (x *PetReportInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[54]
+	mi := &file_com_pet_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5531,7 +5675,7 @@ func (x *PetReportInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetReportInfo.ProtoReflect.Descriptor instead.
 func (*PetReportInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{54}
+	return file_com_pet_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *PetReportInfo) GetPetBrief() *PetBriefInfo {
@@ -5579,7 +5723,7 @@ type PetReportBriefInfo struct {
 
 func (x *PetReportBriefInfo) Reset() {
 	*x = PetReportBriefInfo{}
-	mi := &file_com_pet_proto_msgTypes[55]
+	mi := &file_com_pet_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5591,7 +5735,7 @@ func (x *PetReportBriefInfo) String() string {
 func (*PetReportBriefInfo) ProtoMessage() {}
 
 func (x *PetReportBriefInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[55]
+	mi := &file_com_pet_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5604,7 +5748,7 @@ func (x *PetReportBriefInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetReportBriefInfo.ProtoReflect.Descriptor instead.
 func (*PetReportBriefInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{55}
+	return file_com_pet_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *PetReportBriefInfo) GetPetReportInfoVersion() uint32 {
@@ -5632,7 +5776,7 @@ type PetHabitGroup struct {
 
 func (x *PetHabitGroup) Reset() {
 	*x = PetHabitGroup{}
-	mi := &file_com_pet_proto_msgTypes[56]
+	mi := &file_com_pet_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5644,7 +5788,7 @@ func (x *PetHabitGroup) String() string {
 func (*PetHabitGroup) ProtoMessage() {}
 
 func (x *PetHabitGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[56]
+	mi := &file_com_pet_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5657,7 +5801,7 @@ func (x *PetHabitGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetHabitGroup.ProtoReflect.Descriptor instead.
 func (*PetHabitGroup) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{56}
+	return file_com_pet_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *PetHabitGroup) GetGroupId() uint32 {
@@ -5691,7 +5835,7 @@ type PetHabitInfo struct {
 
 func (x *PetHabitInfo) Reset() {
 	*x = PetHabitInfo{}
-	mi := &file_com_pet_proto_msgTypes[57]
+	mi := &file_com_pet_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5703,7 +5847,7 @@ func (x *PetHabitInfo) String() string {
 func (*PetHabitInfo) ProtoMessage() {}
 
 func (x *PetHabitInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[57]
+	mi := &file_com_pet_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5716,7 +5860,7 @@ func (x *PetHabitInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetHabitInfo.ProtoReflect.Descriptor instead.
 func (*PetHabitInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{57}
+	return file_com_pet_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *PetHabitInfo) GetHabitGroup() []*PetHabitGroup {
@@ -5743,7 +5887,7 @@ type PetAdditionalAttrInfo struct {
 
 func (x *PetAdditionalAttrInfo) Reset() {
 	*x = PetAdditionalAttrInfo{}
-	mi := &file_com_pet_proto_msgTypes[58]
+	mi := &file_com_pet_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5755,7 +5899,7 @@ func (x *PetAdditionalAttrInfo) String() string {
 func (*PetAdditionalAttrInfo) ProtoMessage() {}
 
 func (x *PetAdditionalAttrInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[58]
+	mi := &file_com_pet_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5768,7 +5912,7 @@ func (x *PetAdditionalAttrInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetAdditionalAttrInfo.ProtoReflect.Descriptor instead.
 func (*PetAdditionalAttrInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{58}
+	return file_com_pet_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *PetAdditionalAttrInfo) GetAddiAttr() []int32 {
@@ -5798,7 +5942,7 @@ type PetCatchInfo struct {
 
 func (x *PetCatchInfo) Reset() {
 	*x = PetCatchInfo{}
-	mi := &file_com_pet_proto_msgTypes[59]
+	mi := &file_com_pet_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5810,7 +5954,7 @@ func (x *PetCatchInfo) String() string {
 func (*PetCatchInfo) ProtoMessage() {}
 
 func (x *PetCatchInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[59]
+	mi := &file_com_pet_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5823,7 +5967,7 @@ func (x *PetCatchInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetCatchInfo.ProtoReflect.Descriptor instead.
 func (*PetCatchInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{59}
+	return file_com_pet_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *PetCatchInfo) GetPetBaseId() uint32 {
@@ -5873,7 +6017,7 @@ type PetBoxPetChange struct {
 
 func (x *PetBoxPetChange) Reset() {
 	*x = PetBoxPetChange{}
-	mi := &file_com_pet_proto_msgTypes[60]
+	mi := &file_com_pet_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5885,7 +6029,7 @@ func (x *PetBoxPetChange) String() string {
 func (*PetBoxPetChange) ProtoMessage() {}
 
 func (x *PetBoxPetChange) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[60]
+	mi := &file_com_pet_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5898,7 +6042,7 @@ func (x *PetBoxPetChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBoxPetChange.ProtoReflect.Descriptor instead.
 func (*PetBoxPetChange) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{60}
+	return file_com_pet_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *PetBoxPetChange) GetPetGid() uint32 {
@@ -5948,7 +6092,7 @@ const (
 
 func (x *PetBox) Reset() {
 	*x = PetBox{}
-	mi := &file_com_pet_proto_msgTypes[61]
+	mi := &file_com_pet_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5960,7 +6104,7 @@ func (x *PetBox) String() string {
 func (*PetBox) ProtoMessage() {}
 
 func (x *PetBox) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[61]
+	mi := &file_com_pet_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5973,7 +6117,7 @@ func (x *PetBox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBox.ProtoReflect.Descriptor instead.
 func (*PetBox) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{61}
+	return file_com_pet_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *PetBox) GetBoxId() int32 {
@@ -6027,7 +6171,7 @@ type PetBoxUnlockRecipe struct {
 
 func (x *PetBoxUnlockRecipe) Reset() {
 	*x = PetBoxUnlockRecipe{}
-	mi := &file_com_pet_proto_msgTypes[62]
+	mi := &file_com_pet_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6039,7 +6183,7 @@ func (x *PetBoxUnlockRecipe) String() string {
 func (*PetBoxUnlockRecipe) ProtoMessage() {}
 
 func (x *PetBoxUnlockRecipe) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[62]
+	mi := &file_com_pet_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6052,7 +6196,7 @@ func (x *PetBoxUnlockRecipe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBoxUnlockRecipe.ProtoReflect.Descriptor instead.
 func (*PetBoxUnlockRecipe) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{62}
+	return file_com_pet_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *PetBoxUnlockRecipe) GetRecipeId() []uint32 {
@@ -6060,6 +6204,58 @@ func (x *PetBoxUnlockRecipe) GetRecipeId() []uint32 {
 		return x.RecipeId
 	}
 	return nil
+}
+
+type PetEggHatchSlotInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OpenedSlotNum *int32                 `protobuf:"varint,1,opt,name=opened_slot_num,json=openedSlotNum" json:"opened_slot_num,omitempty"`
+	ShowedSlotNum *int32                 `protobuf:"varint,2,opt,name=showed_slot_num,json=showedSlotNum" json:"showed_slot_num,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PetEggHatchSlotInfo) Reset() {
+	*x = PetEggHatchSlotInfo{}
+	mi := &file_com_pet_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PetEggHatchSlotInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PetEggHatchSlotInfo) ProtoMessage() {}
+
+func (x *PetEggHatchSlotInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_pet_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PetEggHatchSlotInfo.ProtoReflect.Descriptor instead.
+func (*PetEggHatchSlotInfo) Descriptor() ([]byte, []int) {
+	return file_com_pet_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *PetEggHatchSlotInfo) GetOpenedSlotNum() int32 {
+	if x != nil && x.OpenedSlotNum != nil {
+		return *x.OpenedSlotNum
+	}
+	return 0
+}
+
+func (x *PetEggHatchSlotInfo) GetShowedSlotNum() int32 {
+	if x != nil && x.ShowedSlotNum != nil {
+		return *x.ShowedSlotNum
+	}
+	return 0
 }
 
 type PetBackpackInfo struct {
@@ -6070,6 +6266,7 @@ type PetBackpackInfo struct {
 	MarkUnlockInfo                *int64                 `protobuf:"varint,5,opt,name=mark_unlock_info,json=markUnlockInfo" json:"mark_unlock_info,omitempty"`
 	TidyRules                     []PetBoxTidyRuleType   `protobuf:"varint,6,rep,name=tidy_rules,json=tidyRules,enum=dataconfig.PetBoxTidyRuleType" json:"tidy_rules,omitempty"`
 	UnlockedUsingSpecialRecipeNum *int32                 `protobuf:"varint,7,opt,name=unlocked_using_special_recipe_num,json=unlockedUsingSpecialRecipeNum" json:"unlocked_using_special_recipe_num,omitempty"`
+	EggHatchSlotInfo              *PetEggHatchSlotInfo   `protobuf:"bytes,8,opt,name=egg_hatch_slot_info,json=eggHatchSlotInfo" json:"egg_hatch_slot_info,omitempty"`
 	unknownFields                 protoimpl.UnknownFields
 	sizeCache                     protoimpl.SizeCache
 }
@@ -6081,7 +6278,7 @@ const (
 
 func (x *PetBackpackInfo) Reset() {
 	*x = PetBackpackInfo{}
-	mi := &file_com_pet_proto_msgTypes[63]
+	mi := &file_com_pet_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6093,7 +6290,7 @@ func (x *PetBackpackInfo) String() string {
 func (*PetBackpackInfo) ProtoMessage() {}
 
 func (x *PetBackpackInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[63]
+	mi := &file_com_pet_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6106,7 +6303,7 @@ func (x *PetBackpackInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBackpackInfo.ProtoReflect.Descriptor instead.
 func (*PetBackpackInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{63}
+	return file_com_pet_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *PetBackpackInfo) GetEggGid() []uint32 {
@@ -6151,6 +6348,13 @@ func (x *PetBackpackInfo) GetUnlockedUsingSpecialRecipeNum() int32 {
 	return 0
 }
 
+func (x *PetBackpackInfo) GetEggHatchSlotInfo() *PetEggHatchSlotInfo {
+	if x != nil {
+		return x.EggHatchSlotInfo
+	}
+	return nil
+}
+
 type BallInfo struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             *uint32                `protobuf:"varint,1,opt,name=id" json:"id,omitempty"`
@@ -6166,7 +6370,7 @@ type BallInfo struct {
 
 func (x *BallInfo) Reset() {
 	*x = BallInfo{}
-	mi := &file_com_pet_proto_msgTypes[64]
+	mi := &file_com_pet_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6178,7 +6382,7 @@ func (x *BallInfo) String() string {
 func (*BallInfo) ProtoMessage() {}
 
 func (x *BallInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[64]
+	mi := &file_com_pet_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6191,7 +6395,7 @@ func (x *BallInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BallInfo.ProtoReflect.Descriptor instead.
 func (*BallInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{64}
+	return file_com_pet_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *BallInfo) GetId() uint32 {
@@ -6254,7 +6458,7 @@ type CatchRateInfo struct {
 
 func (x *CatchRateInfo) Reset() {
 	*x = CatchRateInfo{}
-	mi := &file_com_pet_proto_msgTypes[65]
+	mi := &file_com_pet_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6266,7 +6470,7 @@ func (x *CatchRateInfo) String() string {
 func (*CatchRateInfo) ProtoMessage() {}
 
 func (x *CatchRateInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[65]
+	mi := &file_com_pet_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6279,7 +6483,7 @@ func (x *CatchRateInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatchRateInfo.ProtoReflect.Descriptor instead.
 func (*CatchRateInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{65}
+	return file_com_pet_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *CatchRateInfo) GetMonsterId() uint32 {
@@ -6316,7 +6520,7 @@ type ZoneCatchResult struct {
 
 func (x *ZoneCatchResult) Reset() {
 	*x = ZoneCatchResult{}
-	mi := &file_com_pet_proto_msgTypes[66]
+	mi := &file_com_pet_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6328,7 +6532,7 @@ func (x *ZoneCatchResult) String() string {
 func (*ZoneCatchResult) ProtoMessage() {}
 
 func (x *ZoneCatchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[66]
+	mi := &file_com_pet_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6341,7 +6545,7 @@ func (x *ZoneCatchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZoneCatchResult.ProtoReflect.Descriptor instead.
 func (*ZoneCatchResult) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{66}
+	return file_com_pet_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ZoneCatchResult) GetIsCatched() bool {
@@ -6389,7 +6593,7 @@ type PetSkillUseInfo struct {
 
 func (x *PetSkillUseInfo) Reset() {
 	*x = PetSkillUseInfo{}
-	mi := &file_com_pet_proto_msgTypes[67]
+	mi := &file_com_pet_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6401,7 +6605,7 @@ func (x *PetSkillUseInfo) String() string {
 func (*PetSkillUseInfo) ProtoMessage() {}
 
 func (x *PetSkillUseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[67]
+	mi := &file_com_pet_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6414,7 +6618,7 @@ func (x *PetSkillUseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetSkillUseInfo.ProtoReflect.Descriptor instead.
 func (*PetSkillUseInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{67}
+	return file_com_pet_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *PetSkillUseInfo) GetSkillId() uint32 {
@@ -6442,7 +6646,7 @@ type RankSeasonPetUseInfo struct {
 
 func (x *RankSeasonPetUseInfo) Reset() {
 	*x = RankSeasonPetUseInfo{}
-	mi := &file_com_pet_proto_msgTypes[68]
+	mi := &file_com_pet_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6454,7 +6658,7 @@ func (x *RankSeasonPetUseInfo) String() string {
 func (*RankSeasonPetUseInfo) ProtoMessage() {}
 
 func (x *RankSeasonPetUseInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[68]
+	mi := &file_com_pet_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6467,7 +6671,7 @@ func (x *RankSeasonPetUseInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankSeasonPetUseInfo.ProtoReflect.Descriptor instead.
 func (*RankSeasonPetUseInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{68}
+	return file_com_pet_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *RankSeasonPetUseInfo) GetPetBaseCfgId() uint32 {
@@ -6500,7 +6704,7 @@ type PlayerPetMonitorInfo struct {
 
 func (x *PlayerPetMonitorInfo) Reset() {
 	*x = PlayerPetMonitorInfo{}
-	mi := &file_com_pet_proto_msgTypes[69]
+	mi := &file_com_pet_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6512,7 +6716,7 @@ func (x *PlayerPetMonitorInfo) String() string {
 func (*PlayerPetMonitorInfo) ProtoMessage() {}
 
 func (x *PlayerPetMonitorInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[69]
+	mi := &file_com_pet_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6525,7 +6729,7 @@ func (x *PlayerPetMonitorInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerPetMonitorInfo.ProtoReflect.Descriptor instead.
 func (*PlayerPetMonitorInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{69}
+	return file_com_pet_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *PlayerPetMonitorInfo) GetDailyInfo() *PlayerPetMonitorDailyInfo {
@@ -6546,7 +6750,7 @@ type PlayerPetMonitorDailyInfo struct {
 
 func (x *PlayerPetMonitorDailyInfo) Reset() {
 	*x = PlayerPetMonitorDailyInfo{}
-	mi := &file_com_pet_proto_msgTypes[70]
+	mi := &file_com_pet_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6558,7 +6762,7 @@ func (x *PlayerPetMonitorDailyInfo) String() string {
 func (*PlayerPetMonitorDailyInfo) ProtoMessage() {}
 
 func (x *PlayerPetMonitorDailyInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[70]
+	mi := &file_com_pet_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6571,7 +6775,7 @@ func (x *PlayerPetMonitorDailyInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerPetMonitorDailyInfo.ProtoReflect.Descriptor instead.
 func (*PlayerPetMonitorDailyInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{70}
+	return file_com_pet_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *PlayerPetMonitorDailyInfo) GetObtainShinyCnt() int32 {
@@ -6604,7 +6808,7 @@ type PetTaskInfo struct {
 
 func (x *PetTaskInfo) Reset() {
 	*x = PetTaskInfo{}
-	mi := &file_com_pet_proto_msgTypes[71]
+	mi := &file_com_pet_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6616,7 +6820,7 @@ func (x *PetTaskInfo) String() string {
 func (*PetTaskInfo) ProtoMessage() {}
 
 func (x *PetTaskInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[71]
+	mi := &file_com_pet_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6629,7 +6833,7 @@ func (x *PetTaskInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetTaskInfo.ProtoReflect.Descriptor instead.
 func (*PetTaskInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{71}
+	return file_com_pet_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *PetTaskInfo) GetTogetherTask() []*PetTogetherTaskInfo {
@@ -6650,7 +6854,7 @@ type PetTogetherTaskInfo struct {
 
 func (x *PetTogetherTaskInfo) Reset() {
 	*x = PetTogetherTaskInfo{}
-	mi := &file_com_pet_proto_msgTypes[72]
+	mi := &file_com_pet_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6662,7 +6866,7 @@ func (x *PetTogetherTaskInfo) String() string {
 func (*PetTogetherTaskInfo) ProtoMessage() {}
 
 func (x *PetTogetherTaskInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[72]
+	mi := &file_com_pet_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6675,7 +6879,7 @@ func (x *PetTogetherTaskInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetTogetherTaskInfo.ProtoReflect.Descriptor instead.
 func (*PetTogetherTaskInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{72}
+	return file_com_pet_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *PetTogetherTaskInfo) GetGid() uint32 {
@@ -6734,7 +6938,7 @@ type SceneBasePetData struct {
 
 func (x *SceneBasePetData) Reset() {
 	*x = SceneBasePetData{}
-	mi := &file_com_pet_proto_msgTypes[73]
+	mi := &file_com_pet_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6746,7 +6950,7 @@ func (x *SceneBasePetData) String() string {
 func (*SceneBasePetData) ProtoMessage() {}
 
 func (x *SceneBasePetData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[73]
+	mi := &file_com_pet_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6759,7 +6963,7 @@ func (x *SceneBasePetData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SceneBasePetData.ProtoReflect.Descriptor instead.
 func (*SceneBasePetData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{73}
+	return file_com_pet_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *SceneBasePetData) GetGid() int32 {
@@ -6963,7 +7167,7 @@ type PetNameDetailData struct {
 
 func (x *PetNameDetailData) Reset() {
 	*x = PetNameDetailData{}
-	mi := &file_com_pet_proto_msgTypes[74]
+	mi := &file_com_pet_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6975,7 +7179,7 @@ func (x *PetNameDetailData) String() string {
 func (*PetNameDetailData) ProtoMessage() {}
 
 func (x *PetNameDetailData) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[74]
+	mi := &file_com_pet_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6988,7 +7192,7 @@ func (x *PetNameDetailData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetNameDetailData.ProtoReflect.Descriptor instead.
 func (*PetNameDetailData) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{74}
+	return file_com_pet_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *PetNameDetailData) GetNameSrc() PetNameSource {
@@ -7033,7 +7237,7 @@ type PetLordInfo struct {
 
 func (x *PetLordInfo) Reset() {
 	*x = PetLordInfo{}
-	mi := &file_com_pet_proto_msgTypes[75]
+	mi := &file_com_pet_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7045,7 +7249,7 @@ func (x *PetLordInfo) String() string {
 func (*PetLordInfo) ProtoMessage() {}
 
 func (x *PetLordInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[75]
+	mi := &file_com_pet_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7058,7 +7262,7 @@ func (x *PetLordInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetLordInfo.ProtoReflect.Descriptor instead.
 func (*PetLordInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{75}
+	return file_com_pet_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *PetLordInfo) GetBeforeLordBaseid() uint32 {
@@ -7114,7 +7318,7 @@ type ColorInfo struct {
 
 func (x *ColorInfo) Reset() {
 	*x = ColorInfo{}
-	mi := &file_com_pet_proto_msgTypes[76]
+	mi := &file_com_pet_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7126,7 +7330,7 @@ func (x *ColorInfo) String() string {
 func (*ColorInfo) ProtoMessage() {}
 
 func (x *ColorInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[76]
+	mi := &file_com_pet_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7139,7 +7343,7 @@ func (x *ColorInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ColorInfo.ProtoReflect.Descriptor instead.
 func (*ColorInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{76}
+	return file_com_pet_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ColorInfo) GetColorId() uint32 {
@@ -7166,13 +7370,15 @@ func (x *ColorInfo) GetObjId() uint64 {
 type GlassColorRandomInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ColorList     []*ColorInfo           `protobuf:"bytes,1,rep,name=color_list,json=colorList" json:"color_list,omitempty"`
+	BlackWhiteNum *uint32                `protobuf:"varint,2,opt,name=black_white_num,json=blackWhiteNum" json:"black_white_num,omitempty"`
+	BlackWhiteVer *uint64                `protobuf:"varint,3,opt,name=black_white_ver,json=blackWhiteVer" json:"black_white_ver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GlassColorRandomInfo) Reset() {
 	*x = GlassColorRandomInfo{}
-	mi := &file_com_pet_proto_msgTypes[77]
+	mi := &file_com_pet_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7184,7 +7390,7 @@ func (x *GlassColorRandomInfo) String() string {
 func (*GlassColorRandomInfo) ProtoMessage() {}
 
 func (x *GlassColorRandomInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[77]
+	mi := &file_com_pet_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7197,7 +7403,7 @@ func (x *GlassColorRandomInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GlassColorRandomInfo.ProtoReflect.Descriptor instead.
 func (*GlassColorRandomInfo) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{77}
+	return file_com_pet_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *GlassColorRandomInfo) GetColorList() []*ColorInfo {
@@ -7205,6 +7411,20 @@ func (x *GlassColorRandomInfo) GetColorList() []*ColorInfo {
 		return x.ColorList
 	}
 	return nil
+}
+
+func (x *GlassColorRandomInfo) GetBlackWhiteNum() uint32 {
+	if x != nil && x.BlackWhiteNum != nil {
+		return *x.BlackWhiteNum
+	}
+	return 0
+}
+
+func (x *GlassColorRandomInfo) GetBlackWhiteVer() uint64 {
+	if x != nil && x.BlackWhiteVer != nil {
+		return *x.BlackWhiteVer
+	}
+	return 0
 }
 
 type PetBoxFilterItem struct {
@@ -7217,7 +7437,7 @@ type PetBoxFilterItem struct {
 
 func (x *PetBoxFilterItem) Reset() {
 	*x = PetBoxFilterItem{}
-	mi := &file_com_pet_proto_msgTypes[78]
+	mi := &file_com_pet_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7229,7 +7449,7 @@ func (x *PetBoxFilterItem) String() string {
 func (*PetBoxFilterItem) ProtoMessage() {}
 
 func (x *PetBoxFilterItem) ProtoReflect() protoreflect.Message {
-	mi := &file_com_pet_proto_msgTypes[78]
+	mi := &file_com_pet_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7242,7 +7462,7 @@ func (x *PetBoxFilterItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PetBoxFilterItem.ProtoReflect.Descriptor instead.
 func (*PetBoxFilterItem) Descriptor() ([]byte, []int) {
-	return file_com_pet_proto_rawDescGZIP(), []int{78}
+	return file_com_pet_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *PetBoxFilterItem) GetRule() FilterRule {
@@ -7321,12 +7541,15 @@ const file_com_pet_proto_rawDesc = "" +
 	"\x0ePetEvoluteInfo\x12!\n" +
 	"\fevolute_time\x18\x01 \x01(\rR\vevoluteTime\x12-\n" +
 	"\x13before_base_conf_id\x18\x02 \x01(\rR\x10beforeBaseConfId\x12+\n" +
-	"\x12after_base_conf_id\x18\x03 \x01(\rR\x0fafterBaseConfId\"|\n" +
+	"\x12after_base_conf_id\x18\x03 \x01(\rR\x0fafterBaseConfId\"\xc2\x02\n" +
 	"\x0fPvpFirstWinInfo\x12\x19\n" +
 	"\bwin_time\x18\x01 \x01(\rR\awinTime\x12\x1d\n" +
 	"\n" +
 	"enemy_name\x18\x02 \x01(\fR\tenemyName\x12/\n" +
-	"\x14last_killed_pet_name\x18\x03 \x01(\fR\x11lastKilledPetName\"Z\n" +
+	"\x14last_killed_pet_name\x18\x03 \x01(\fR\x11lastKilledPetName\x12Q\n" +
+	"\x18last_killed_pet_name_src\x18\x04 \x01(\x0e2\x19.dataconfig.PetNameSourceR\x14lastKilledPetNameSrc\x12;\n" +
+	"\x1blast_killed_pet_pet_base_id\x18\x05 \x01(\rR\x16lastKilledPetPetBaseId\x124\n" +
+	"\x17last_killed_pet_conf_id\x18\x06 \x01(\rR\x13lastKilledPetConfId\"Z\n" +
 	"\x17LegendFirstWinAloneInfo\x12\x19\n" +
 	"\bwin_time\x18\x01 \x01(\rR\awinTime\x12$\n" +
 	"\x0ebattle_conf_id\x18\x02 \x01(\rR\fbattleConfId\"\xf4\x01\n" +
@@ -7404,7 +7627,15 @@ const file_com_pet_proto_rawDesc = "" +
 	"\x12can_trig_bond_none\x18\x05 \x01(\b:\x04trueR\x0fcanTrigBondNone\x12%\n" +
 	"\x0einteract_count\x18\x06 \x01(\x05R\rinteractCount\x12?\n" +
 	"\x0ellm_nature_tag\x18\a \x01(\v2\x19.Next.PetLLMNatureTagInfoR\fllmNatureTag\x12<\n" +
-	"\x1btoughness_cd_start_time_sec\x18\b \x01(\x03R\x17toughnessCdStartTimeSec\"\xd7\x1e\n" +
+	"\x1btoughness_cd_start_time_sec\x18\b \x01(\x03R\x17toughnessCdStartTimeSec\"h\n" +
+	"\x14PvpPetBond_RankOrder\x12\x1d\n" +
+	"\n" +
+	"order_type\x18\x01 \x01(\rR\torderType\x12\x14\n" +
+	"\x05order\x18\x02 \x01(\rR\x05order\x12\x1b\n" +
+	"\tgain_time\x18\x03 \x01(\x04R\bgainTime\"l\n" +
+	"\x13BattleRankOrderInfo\x12#\n" +
+	"\rsettle_adcode\x18\x01 \x01(\rR\fsettleAdcode\x120\n" +
+	"\x05order\x18\x02 \x01(\v2\x1a.Next.PvpPetBond_RankOrderR\x05order\"\x9e\x1f\n" +
 	"\aPetData\x12\x10\n" +
 	"\x03gid\x18\x01 \x01(\rR\x03gid\x12\x17\n" +
 	"\aconf_id\x18\x02 \x01(\rR\x06confId\x12\x12\n" +
@@ -7510,7 +7741,8 @@ const file_com_pet_proto_rawDesc = "" +
 	"\x0fseason_add_info\x18e \x01(\v2\x16.Next.SeasonBattleInfoR\rseasonAddInfo\x125\n" +
 	"\rpet_lord_info\x18f \x01(\v2\x11.Next.PetLordInfoR\vpetLordInfo\x12[\n" +
 	"\x1bowl_sanctuary_pet_diff_info\x18g \x01(\v2\x1d.Next.OwlSanctuaryPetDiffInfoR\x17owlSanctuaryPetDiffInfo\x12?\n" +
-	"\x0ellm_nature_tag\x18h \x01(\v2\x19.Next.PetLLMNatureTagInfoR\fllmNatureTag\"\x8d\x04\n" +
+	"\x0ellm_nature_tag\x18h \x01(\v2\x19.Next.PetLLMNatureTagInfoR\fllmNatureTag\x12E\n" +
+	"\x11battle_rank_order\x18i \x01(\v2\x19.Next.BattleRankOrderInfoR\x0fbattleRankOrder\"\x8d\x04\n" +
 	"\x16ActivityPartnerPetData\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\fR\x04name\x12\x19\n" +
 	"\badd_time\x18\x02 \x01(\rR\aaddTime\x12\x19\n" +
@@ -7814,7 +8046,10 @@ const file_com_pet_proto_rawDesc = "" +
 	"\bbox_name\x18\x05 \x01(\fR\aboxName\x12\x19\n" +
 	"\x04lock\x18\x06 \x01(\b:\x05falseR\x04lock\"1\n" +
 	"\x12PetBoxUnlockRecipe\x12\x1b\n" +
-	"\trecipe_id\x18\x01 \x03(\rR\brecipeId\"\xad\x02\n" +
+	"\trecipe_id\x18\x01 \x03(\rR\brecipeId\"e\n" +
+	"\x13PetEggHatchSlotInfo\x12&\n" +
+	"\x0fopened_slot_num\x18\x01 \x01(\x05R\ropenedSlotNum\x12&\n" +
+	"\x0fshowed_slot_num\x18\x02 \x01(\x05R\rshowedSlotNum\"\xf7\x02\n" +
 	"\x0fPetBackpackInfo\x12\x17\n" +
 	"\aegg_gid\x18\x01 \x03(\rR\x06eggGid\x12\"\n" +
 	"\x05boxes\x18\x03 \x03(\v2\f.Next.PetBoxR\x05boxes\x12*\n" +
@@ -7822,7 +8057,8 @@ const file_com_pet_proto_rawDesc = "" +
 	"\x10mark_unlock_info\x18\x05 \x01(\x03R\x0emarkUnlockInfo\x12=\n" +
 	"\n" +
 	"tidy_rules\x18\x06 \x03(\x0e2\x1e.dataconfig.PetBoxTidyRuleTypeR\ttidyRules\x12H\n" +
-	"!unlocked_using_special_recipe_num\x18\a \x01(\x05R\x1dunlockedUsingSpecialRecipeNum\"\xdb\x01\n" +
+	"!unlocked_using_special_recipe_num\x18\a \x01(\x05R\x1dunlockedUsingSpecialRecipeNum\x12H\n" +
+	"\x13egg_hatch_slot_info\x18\b \x01(\v2\x19.Next.PetEggHatchSlotInfoR\x10eggHatchSlotInfo\"\xdb\x01\n" +
 	"\bBallInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\fR\x04name\x12\x1b\n" +
@@ -7916,10 +8152,12 @@ const file_com_pet_proto_rawDesc = "" +
 	"\tColorInfo\x12\x19\n" +
 	"\bcolor_id\x18\x01 \x01(\rR\acolorId\x12\"\n" +
 	"\rvalid_ms_time\x18\x02 \x01(\x03R\vvalidMsTime\x12\x15\n" +
-	"\x06obj_id\x18\x03 \x01(\x04R\x05objId\"F\n" +
+	"\x06obj_id\x18\x03 \x01(\x04R\x05objId\"\x96\x01\n" +
 	"\x14GlassColorRandomInfo\x12.\n" +
 	"\n" +
-	"color_list\x18\x01 \x03(\v2\x0f.Next.ColorInfoR\tcolorList\"V\n" +
+	"color_list\x18\x01 \x03(\v2\x0f.Next.ColorInfoR\tcolorList\x12&\n" +
+	"\x0fblack_white_num\x18\x02 \x01(\rR\rblackWhiteNum\x12&\n" +
+	"\x0fblack_white_ver\x18\x03 \x01(\x04R\rblackWhiteVer\"V\n" +
 	"\x10PetBoxFilterItem\x12*\n" +
 	"\x04rule\x18\x01 \x01(\x0e2\x16.dataconfig.FilterRuleR\x04rule\x12\x16\n" +
 	"\x06values\x18\x02 \x03(\rR\x06values*f\n" +
@@ -7994,7 +8232,7 @@ func file_com_pet_proto_rawDescGZIP() []byte {
 }
 
 var file_com_pet_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_com_pet_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
+var file_com_pet_proto_msgTypes = make([]protoimpl.MessageInfo, 82)
 var file_com_pet_proto_goTypes = []any{
 	(PetEvolutionState)(0),                      // 0: Next.PetEvolutionState
 	(PetNatureAttrChangeWay)(0),                 // 1: Next.PetNatureAttrChangeWay
@@ -8031,71 +8269,74 @@ var file_com_pet_proto_goTypes = []any{
 	(*PetLLMSingleNatureTagInfo)(nil),           // 32: Next.PetLLMSingleNatureTagInfo
 	(*PetLLMNatureTagInfo)(nil),                 // 33: Next.PetLLMNatureTagInfo
 	(*PetSceneInfo)(nil),                        // 34: Next.PetSceneInfo
-	(*PetData)(nil),                             // 35: Next.PetData
-	(*ActivityPartnerPetData)(nil),              // 36: Next.ActivityPartnerPetData
-	(*TrialPetBrief)(nil),                       // 37: Next.TrialPetBrief
-	(*TrialPet)(nil),                            // 38: Next.TrialPet
-	(*PetTypeInfo)(nil),                         // 39: Next.PetTypeInfo
-	(*PetSpecialityCondCheck)(nil),              // 40: Next.PetSpecialityCondCheck
-	(*PetUseInfo)(nil),                          // 41: Next.PetUseInfo
-	(*PetUseRate)(nil),                          // 42: Next.PetUseRate
-	(*EnvEnergyInfo)(nil),                       // 43: Next.EnvEnergyInfo
-	(*PetEnvEnergyInfo)(nil),                    // 44: Next.PetEnvEnergyInfo
-	(*PetHpInfo)(nil),                           // 45: Next.PetHpInfo
-	(*TogetherCatchInfo)(nil),                   // 46: Next.TogetherCatchInfo
-	(*PetSpecialExData)(nil),                    // 47: Next.PetSpecialExData
-	(*PetBriefInfo)(nil),                        // 48: Next.PetBriefInfo
-	(*PetBacktrack)(nil),                        // 49: Next.PetBacktrack
-	(*PetBacktrackShowInfo)(nil),                // 50: Next.PetBacktrackShowInfo
-	(*PetUsedItems)(nil),                        // 51: Next.PetUsedItems
-	(*PetBacktrackRoundInfo)(nil),               // 52: Next.PetBacktrackRoundInfo
-	(*PetTravelInfo)(nil),                       // 53: Next.PetTravelInfo
-	(*MutationCount)(nil),                       // 54: Next.MutationCount
-	(*PetStatisticsInfo_PetStatisticsData)(nil), // 55: Next.PetStatisticsInfo_PetStatisticsData
-	(*PetStatisticsInfo)(nil),                   // 56: Next.PetStatisticsInfo
-	(*PetDataInfoList)(nil),                     // 57: Next.PetDataInfoList
-	(*DeletedPetInfo)(nil),                      // 58: Next.DeletedPetInfo
-	(*DeletedPetList)(nil),                      // 59: Next.DeletedPetList
-	(*PetSpecialData)(nil),                      // 60: Next.PetSpecialData
-	(*ReportInfo)(nil),                          // 61: Next.ReportInfo
-	(*PetReportInfo)(nil),                       // 62: Next.PetReportInfo
-	(*PetReportBriefInfo)(nil),                  // 63: Next.PetReportBriefInfo
-	(*PetHabitGroup)(nil),                       // 64: Next.PetHabitGroup
-	(*PetHabitInfo)(nil),                        // 65: Next.PetHabitInfo
-	(*PetAdditionalAttrInfo)(nil),               // 66: Next.PetAdditionalAttrInfo
-	(*PetCatchInfo)(nil),                        // 67: Next.PetCatchInfo
-	(*PetBoxPetChange)(nil),                     // 68: Next.PetBoxPetChange
-	(*PetBox)(nil),                              // 69: Next.PetBox
-	(*PetBoxUnlockRecipe)(nil),                  // 70: Next.PetBoxUnlockRecipe
-	(*PetBackpackInfo)(nil),                     // 71: Next.PetBackpackInfo
-	(*BallInfo)(nil),                            // 72: Next.BallInfo
-	(*CatchRateInfo)(nil),                       // 73: Next.CatchRateInfo
-	(*ZoneCatchResult)(nil),                     // 74: Next.ZoneCatchResult
-	(*PetSkillUseInfo)(nil),                     // 75: Next.PetSkillUseInfo
-	(*RankSeasonPetUseInfo)(nil),                // 76: Next.RankSeasonPetUseInfo
-	(*PlayerPetMonitorInfo)(nil),                // 77: Next.PlayerPetMonitorInfo
-	(*PlayerPetMonitorDailyInfo)(nil),           // 78: Next.PlayerPetMonitorDailyInfo
-	(*PetTaskInfo)(nil),                         // 79: Next.PetTaskInfo
-	(*PetTogetherTaskInfo)(nil),                 // 80: Next.PetTogetherTaskInfo
-	(*SceneBasePetData)(nil),                    // 81: Next.SceneBasePetData
-	(*PetNameDetailData)(nil),                   // 82: Next.PetNameDetailData
-	(*PetLordInfo)(nil),                         // 83: Next.PetLordInfo
-	(*ColorInfo)(nil),                           // 84: Next.ColorInfo
-	(*GlassColorRandomInfo)(nil),                // 85: Next.GlassColorRandomInfo
-	(*PetBoxFilterItem)(nil),                    // 86: Next.PetBoxFilterItem
-	(PetNameSource)(0),                          // 87: dataconfig.PetNameSource
-	(SkillDamType)(0),                           // 88: dataconfig.SkillDamType
-	(*PetSkillInfo)(nil),                        // 89: Next.PetSkillInfo
-	(*CheerMonsterInitInfo)(nil),                // 90: Next.CheerMonsterInitInfo
-	(PetPartnerMarkType)(0),                     // 91: dataconfig.PetPartnerMarkType
-	(*GlassInfo)(nil),                           // 92: Next.GlassInfo
-	(*SeasonBattleInfo)(nil),                    // 93: Next.SeasonBattleInfo
-	(*OwlSanctuaryPetDiffInfo)(nil),             // 94: Next.OwlSanctuaryPetDiffInfo
-	(*PetSkillData)(nil),                        // 95: Next.PetSkillData
-	(ReportCoinRatio)(0),                        // 96: dataconfig.ReportCoinRatio
-	(WarehouseMarkType)(0),                      // 97: dataconfig.WarehouseMarkType
-	(PetBoxTidyRuleType)(0),                     // 98: dataconfig.PetBoxTidyRuleType
-	(FilterRule)(0),                             // 99: dataconfig.FilterRule
+	(*PvpPetBond_RankOrder)(nil),                // 35: Next.PvpPetBond_RankOrder
+	(*BattleRankOrderInfo)(nil),                 // 36: Next.BattleRankOrderInfo
+	(*PetData)(nil),                             // 37: Next.PetData
+	(*ActivityPartnerPetData)(nil),              // 38: Next.ActivityPartnerPetData
+	(*TrialPetBrief)(nil),                       // 39: Next.TrialPetBrief
+	(*TrialPet)(nil),                            // 40: Next.TrialPet
+	(*PetTypeInfo)(nil),                         // 41: Next.PetTypeInfo
+	(*PetSpecialityCondCheck)(nil),              // 42: Next.PetSpecialityCondCheck
+	(*PetUseInfo)(nil),                          // 43: Next.PetUseInfo
+	(*PetUseRate)(nil),                          // 44: Next.PetUseRate
+	(*EnvEnergyInfo)(nil),                       // 45: Next.EnvEnergyInfo
+	(*PetEnvEnergyInfo)(nil),                    // 46: Next.PetEnvEnergyInfo
+	(*PetHpInfo)(nil),                           // 47: Next.PetHpInfo
+	(*TogetherCatchInfo)(nil),                   // 48: Next.TogetherCatchInfo
+	(*PetSpecialExData)(nil),                    // 49: Next.PetSpecialExData
+	(*PetBriefInfo)(nil),                        // 50: Next.PetBriefInfo
+	(*PetBacktrack)(nil),                        // 51: Next.PetBacktrack
+	(*PetBacktrackShowInfo)(nil),                // 52: Next.PetBacktrackShowInfo
+	(*PetUsedItems)(nil),                        // 53: Next.PetUsedItems
+	(*PetBacktrackRoundInfo)(nil),               // 54: Next.PetBacktrackRoundInfo
+	(*PetTravelInfo)(nil),                       // 55: Next.PetTravelInfo
+	(*MutationCount)(nil),                       // 56: Next.MutationCount
+	(*PetStatisticsInfo_PetStatisticsData)(nil), // 57: Next.PetStatisticsInfo_PetStatisticsData
+	(*PetStatisticsInfo)(nil),                   // 58: Next.PetStatisticsInfo
+	(*PetDataInfoList)(nil),                     // 59: Next.PetDataInfoList
+	(*DeletedPetInfo)(nil),                      // 60: Next.DeletedPetInfo
+	(*DeletedPetList)(nil),                      // 61: Next.DeletedPetList
+	(*PetSpecialData)(nil),                      // 62: Next.PetSpecialData
+	(*ReportInfo)(nil),                          // 63: Next.ReportInfo
+	(*PetReportInfo)(nil),                       // 64: Next.PetReportInfo
+	(*PetReportBriefInfo)(nil),                  // 65: Next.PetReportBriefInfo
+	(*PetHabitGroup)(nil),                       // 66: Next.PetHabitGroup
+	(*PetHabitInfo)(nil),                        // 67: Next.PetHabitInfo
+	(*PetAdditionalAttrInfo)(nil),               // 68: Next.PetAdditionalAttrInfo
+	(*PetCatchInfo)(nil),                        // 69: Next.PetCatchInfo
+	(*PetBoxPetChange)(nil),                     // 70: Next.PetBoxPetChange
+	(*PetBox)(nil),                              // 71: Next.PetBox
+	(*PetBoxUnlockRecipe)(nil),                  // 72: Next.PetBoxUnlockRecipe
+	(*PetEggHatchSlotInfo)(nil),                 // 73: Next.PetEggHatchSlotInfo
+	(*PetBackpackInfo)(nil),                     // 74: Next.PetBackpackInfo
+	(*BallInfo)(nil),                            // 75: Next.BallInfo
+	(*CatchRateInfo)(nil),                       // 76: Next.CatchRateInfo
+	(*ZoneCatchResult)(nil),                     // 77: Next.ZoneCatchResult
+	(*PetSkillUseInfo)(nil),                     // 78: Next.PetSkillUseInfo
+	(*RankSeasonPetUseInfo)(nil),                // 79: Next.RankSeasonPetUseInfo
+	(*PlayerPetMonitorInfo)(nil),                // 80: Next.PlayerPetMonitorInfo
+	(*PlayerPetMonitorDailyInfo)(nil),           // 81: Next.PlayerPetMonitorDailyInfo
+	(*PetTaskInfo)(nil),                         // 82: Next.PetTaskInfo
+	(*PetTogetherTaskInfo)(nil),                 // 83: Next.PetTogetherTaskInfo
+	(*SceneBasePetData)(nil),                    // 84: Next.SceneBasePetData
+	(*PetNameDetailData)(nil),                   // 85: Next.PetNameDetailData
+	(*PetLordInfo)(nil),                         // 86: Next.PetLordInfo
+	(*ColorInfo)(nil),                           // 87: Next.ColorInfo
+	(*GlassColorRandomInfo)(nil),                // 88: Next.GlassColorRandomInfo
+	(*PetBoxFilterItem)(nil),                    // 89: Next.PetBoxFilterItem
+	(PetNameSource)(0),                          // 90: dataconfig.PetNameSource
+	(SkillDamType)(0),                           // 91: dataconfig.SkillDamType
+	(*PetSkillInfo)(nil),                        // 92: Next.PetSkillInfo
+	(*CheerMonsterInitInfo)(nil),                // 93: Next.CheerMonsterInitInfo
+	(PetPartnerMarkType)(0),                     // 94: dataconfig.PetPartnerMarkType
+	(*GlassInfo)(nil),                           // 95: Next.GlassInfo
+	(*SeasonBattleInfo)(nil),                    // 96: Next.SeasonBattleInfo
+	(*OwlSanctuaryPetDiffInfo)(nil),             // 97: Next.OwlSanctuaryPetDiffInfo
+	(*PetSkillData)(nil),                        // 98: Next.PetSkillData
+	(ReportCoinRatio)(0),                        // 99: dataconfig.ReportCoinRatio
+	(WarehouseMarkType)(0),                      // 100: dataconfig.WarehouseMarkType
+	(PetBoxTidyRuleType)(0),                     // 101: dataconfig.PetBoxTidyRuleType
+	(FilterRule)(0),                             // 102: dataconfig.FilterRule
 }
 var file_com_pet_proto_depIdxs = []int32{
 	8,   // 0: Next.PetAttributeInfo.hp:type_name -> Next.PetAttributeData
@@ -8106,105 +8347,109 @@ var file_com_pet_proto_depIdxs = []int32{
 	8,   // 5: Next.PetAttributeInfo.speed:type_name -> Next.PetAttributeData
 	10,  // 6: Next.PetAbilityInfo.ability_data:type_name -> Next.PetAbilityData
 	13,  // 7: Next.PossessionInfo.item:type_name -> Next.Possession
-	87,  // 8: Next.BlessingInfo.from_pet_name_src:type_name -> dataconfig.PetNameSource
-	16,  // 9: Next.PetKeyExperience.evolute_info:type_name -> Next.PetEvoluteInfo
-	17,  // 10: Next.PetKeyExperience.pvp_first_win_info:type_name -> Next.PvpFirstWinInfo
-	18,  // 11: Next.PetKeyExperience.legend_first_win_alone_info:type_name -> Next.LegendFirstWinAloneInfo
-	19,  // 12: Next.PetKeyExperience.blessing_info:type_name -> Next.BlessingInfo
-	20,  // 13: Next.PetKeyExperience.obtain_shiny_fashion_info:type_name -> Next.ObtainShinyFashionInfo
-	21,  // 14: Next.PetKeyExperience.backtrack_record_info:type_name -> Next.PetBackTrackRecordInfo
-	23,  // 15: Next.PetAdditionalNewAttrList.addi_attr_data:type_name -> Next.PetAdditionalNewAttrInfo
-	25,  // 16: Next.PetClosenessInfo.history_info_list:type_name -> Next.PetClosenessHistoryInfo
-	27,  // 17: Next.PetEvolutionNeedInfo.defeat_info:type_name -> Next.DefeatInfo
-	28,  // 18: Next.PetEvolutionNeedInfo.interact_info:type_name -> Next.InteractInfo
-	31,  // 19: Next.PetLLMSingleNatureTagInfo.tag_history:type_name -> Next.PetLLMTagHistoryInfo
-	32,  // 20: Next.PetLLMNatureTagInfo.tag_info_list:type_name -> Next.PetLLMSingleNatureTagInfo
-	33,  // 21: Next.PetSceneInfo.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
-	87,  // 22: Next.PetData.name_src:type_name -> dataconfig.PetNameSource
-	88,  // 23: Next.PetData.skill_dam_type:type_name -> dataconfig.SkillDamType
-	89,  // 24: Next.PetData.skill:type_name -> Next.PetSkillInfo
-	11,  // 25: Next.PetData.ability:type_name -> Next.PetAbilityInfo
-	9,   // 26: Next.PetData.attribute_info:type_name -> Next.PetAttributeInfo
-	24,  // 27: Next.PetData.attribute_new_info:type_name -> Next.PetAdditionalNewAttrList
-	0,   // 28: Next.PetData.evolution_stage:type_name -> Next.PetEvolutionState
-	12,  // 29: Next.PetData.ai_info:type_name -> Next.BattleAIInitInfo
-	14,  // 30: Next.PetData.possession:type_name -> Next.PossessionInfo
-	90,  // 31: Next.PetData.cheer_info:type_name -> Next.CheerMonsterInitInfo
-	15,  // 32: Next.PetData.stat:type_name -> Next.PetStatistics
-	89,  // 33: Next.PetData.all_skill:type_name -> Next.PetSkillInfo
-	22,  // 34: Next.PetData.key_experience:type_name -> Next.PetKeyExperience
-	26,  // 35: Next.PetData.closeness_info:type_name -> Next.PetClosenessInfo
-	91,  // 36: Next.PetData.partner_mark:type_name -> dataconfig.PetPartnerMarkType
-	29,  // 37: Next.PetData.evlution_need_info:type_name -> Next.PetEvolutionNeedInfo
-	92,  // 38: Next.PetData.glass_info:type_name -> Next.GlassInfo
-	30,  // 39: Next.PetData.cheer_point_info:type_name -> Next.PetCheerPointInfo
-	46,  // 40: Next.PetData.together_catch_info:type_name -> Next.TogetherCatchInfo
-	39,  // 41: Next.PetData.type:type_name -> Next.PetTypeInfo
-	36,  // 42: Next.PetData.activity_partner_pet_data:type_name -> Next.ActivityPartnerPetData
-	1,   // 43: Next.PetData.nature_attr_change_way:type_name -> Next.PetNatureAttrChangeWay
-	34,  // 44: Next.PetData.scene_info:type_name -> Next.PetSceneInfo
-	93,  // 45: Next.PetData.season_add_info:type_name -> Next.SeasonBattleInfo
-	83,  // 46: Next.PetData.pet_lord_info:type_name -> Next.PetLordInfo
-	94,  // 47: Next.PetData.owl_sanctuary_pet_diff_info:type_name -> Next.OwlSanctuaryPetDiffInfo
-	33,  // 48: Next.PetData.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
-	22,  // 49: Next.ActivityPartnerPetData.key_experience:type_name -> Next.PetKeyExperience
-	26,  // 50: Next.ActivityPartnerPetData.closeness_info:type_name -> Next.PetClosenessInfo
-	46,  // 51: Next.ActivityPartnerPetData.together_catch_info:type_name -> Next.TogetherCatchInfo
-	88,  // 52: Next.TrialPetBrief.unit_type:type_name -> dataconfig.SkillDamType
-	37,  // 53: Next.TrialPet.brief:type_name -> Next.TrialPetBrief
-	35,  // 54: Next.TrialPet.pets:type_name -> Next.PetData
-	7,   // 55: Next.PetTypeInfo.type:type_name -> Next.PetTypeInfo.ENUM
-	43,  // 56: Next.PetEnvEnergyInfo.env_info:type_name -> Next.EnvEnergyInfo
-	22,  // 57: Next.PetSpecialExData.key_experience:type_name -> Next.PetKeyExperience
-	26,  // 58: Next.PetSpecialExData.closeness_info:type_name -> Next.PetClosenessInfo
-	46,  // 59: Next.PetSpecialExData.together_catch_info:type_name -> Next.TogetherCatchInfo
-	87,  // 60: Next.PetBriefInfo.name_src:type_name -> dataconfig.PetNameSource
-	88,  // 61: Next.PetBriefInfo.skill_dam_type:type_name -> dataconfig.SkillDamType
-	89,  // 62: Next.PetBriefInfo.skill:type_name -> Next.PetSkillInfo
-	9,   // 63: Next.PetBriefInfo.attribute_info:type_name -> Next.PetAttributeInfo
-	24,  // 64: Next.PetBriefInfo.attribute_new_info:type_name -> Next.PetAdditionalNewAttrList
-	91,  // 65: Next.PetBriefInfo.partner_mark:type_name -> dataconfig.PetPartnerMarkType
-	92,  // 66: Next.PetBriefInfo.glass_info:type_name -> Next.GlassInfo
-	46,  // 67: Next.PetBriefInfo.together_catch_info:type_name -> Next.TogetherCatchInfo
-	1,   // 68: Next.PetBriefInfo.nature_attr_change_way:type_name -> Next.PetNatureAttrChangeWay
-	48,  // 69: Next.PetBacktrack.snap_shot:type_name -> Next.PetBriefInfo
-	51,  // 70: Next.PetBacktrack.used_items:type_name -> Next.PetUsedItems
-	50,  // 71: Next.PetBacktrack.show_info:type_name -> Next.PetBacktrackShowInfo
-	88,  // 72: Next.PetBacktrackShowInfo.skill_dam_type:type_name -> dataconfig.SkillDamType
-	92,  // 73: Next.PetBacktrackShowInfo.glass_info:type_name -> Next.GlassInfo
-	87,  // 74: Next.PetBacktrackShowInfo.name_src:type_name -> dataconfig.PetNameSource
-	48,  // 75: Next.PetTravelInfo.pet_briefs:type_name -> Next.PetBriefInfo
-	54,  // 76: Next.PetStatisticsInfo_PetStatisticsData.mutation_count:type_name -> Next.MutationCount
-	55,  // 77: Next.PetStatisticsInfo.pet_statistics_data:type_name -> Next.PetStatisticsInfo_PetStatisticsData
-	35,  // 78: Next.PetDataInfoList.pet_data:type_name -> Next.PetData
-	35,  // 79: Next.DeletedPetInfo.pet_data:type_name -> Next.PetData
-	58,  // 80: Next.DeletedPetList.delete_pets:type_name -> Next.DeletedPetInfo
-	95,  // 81: Next.PetSpecialData.skill_data:type_name -> Next.PetSkillData
-	87,  // 82: Next.PetSpecialData.pet_name_src:type_name -> dataconfig.PetNameSource
-	96,  // 83: Next.ReportInfo.rcr:type_name -> dataconfig.ReportCoinRatio
-	48,  // 84: Next.PetReportInfo.pet_brief:type_name -> Next.PetBriefInfo
-	61,  // 85: Next.PetReportInfo.report_infos:type_name -> Next.ReportInfo
-	64,  // 86: Next.PetHabitInfo.habit_group:type_name -> Next.PetHabitGroup
-	97,  // 87: Next.PetBox.mark_type:type_name -> dataconfig.WarehouseMarkType
-	69,  // 88: Next.PetBackpackInfo.boxes:type_name -> Next.PetBox
-	98,  // 89: Next.PetBackpackInfo.tidy_rules:type_name -> dataconfig.PetBoxTidyRuleType
-	92,  // 90: Next.ZoneCatchResult.glass_info:type_name -> Next.GlassInfo
-	75,  // 91: Next.RankSeasonPetUseInfo.pet_skill_use_info:type_name -> Next.PetSkillUseInfo
-	78,  // 92: Next.PlayerPetMonitorInfo.daily_info:type_name -> Next.PlayerPetMonitorDailyInfo
-	80,  // 93: Next.PetTaskInfo.together_task:type_name -> Next.PetTogetherTaskInfo
-	92,  // 94: Next.SceneBasePetData.glass_info:type_name -> Next.GlassInfo
-	34,  // 95: Next.SceneBasePetData.scene_info:type_name -> Next.PetSceneInfo
-	87,  // 96: Next.SceneBasePetData.name_src:type_name -> dataconfig.PetNameSource
-	33,  // 97: Next.SceneBasePetData.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
-	87,  // 98: Next.PetNameDetailData.name_src:type_name -> dataconfig.PetNameSource
-	88,  // 99: Next.PetLordInfo.before_skill_dam_type:type_name -> dataconfig.SkillDamType
-	84,  // 100: Next.GlassColorRandomInfo.color_list:type_name -> Next.ColorInfo
-	99,  // 101: Next.PetBoxFilterItem.rule:type_name -> dataconfig.FilterRule
-	102, // [102:102] is the sub-list for method output_type
-	102, // [102:102] is the sub-list for method input_type
-	102, // [102:102] is the sub-list for extension type_name
-	102, // [102:102] is the sub-list for extension extendee
-	0,   // [0:102] is the sub-list for field type_name
+	90,  // 8: Next.PvpFirstWinInfo.last_killed_pet_name_src:type_name -> dataconfig.PetNameSource
+	90,  // 9: Next.BlessingInfo.from_pet_name_src:type_name -> dataconfig.PetNameSource
+	16,  // 10: Next.PetKeyExperience.evolute_info:type_name -> Next.PetEvoluteInfo
+	17,  // 11: Next.PetKeyExperience.pvp_first_win_info:type_name -> Next.PvpFirstWinInfo
+	18,  // 12: Next.PetKeyExperience.legend_first_win_alone_info:type_name -> Next.LegendFirstWinAloneInfo
+	19,  // 13: Next.PetKeyExperience.blessing_info:type_name -> Next.BlessingInfo
+	20,  // 14: Next.PetKeyExperience.obtain_shiny_fashion_info:type_name -> Next.ObtainShinyFashionInfo
+	21,  // 15: Next.PetKeyExperience.backtrack_record_info:type_name -> Next.PetBackTrackRecordInfo
+	23,  // 16: Next.PetAdditionalNewAttrList.addi_attr_data:type_name -> Next.PetAdditionalNewAttrInfo
+	25,  // 17: Next.PetClosenessInfo.history_info_list:type_name -> Next.PetClosenessHistoryInfo
+	27,  // 18: Next.PetEvolutionNeedInfo.defeat_info:type_name -> Next.DefeatInfo
+	28,  // 19: Next.PetEvolutionNeedInfo.interact_info:type_name -> Next.InteractInfo
+	31,  // 20: Next.PetLLMSingleNatureTagInfo.tag_history:type_name -> Next.PetLLMTagHistoryInfo
+	32,  // 21: Next.PetLLMNatureTagInfo.tag_info_list:type_name -> Next.PetLLMSingleNatureTagInfo
+	33,  // 22: Next.PetSceneInfo.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
+	35,  // 23: Next.BattleRankOrderInfo.order:type_name -> Next.PvpPetBond_RankOrder
+	90,  // 24: Next.PetData.name_src:type_name -> dataconfig.PetNameSource
+	91,  // 25: Next.PetData.skill_dam_type:type_name -> dataconfig.SkillDamType
+	92,  // 26: Next.PetData.skill:type_name -> Next.PetSkillInfo
+	11,  // 27: Next.PetData.ability:type_name -> Next.PetAbilityInfo
+	9,   // 28: Next.PetData.attribute_info:type_name -> Next.PetAttributeInfo
+	24,  // 29: Next.PetData.attribute_new_info:type_name -> Next.PetAdditionalNewAttrList
+	0,   // 30: Next.PetData.evolution_stage:type_name -> Next.PetEvolutionState
+	12,  // 31: Next.PetData.ai_info:type_name -> Next.BattleAIInitInfo
+	14,  // 32: Next.PetData.possession:type_name -> Next.PossessionInfo
+	93,  // 33: Next.PetData.cheer_info:type_name -> Next.CheerMonsterInitInfo
+	15,  // 34: Next.PetData.stat:type_name -> Next.PetStatistics
+	92,  // 35: Next.PetData.all_skill:type_name -> Next.PetSkillInfo
+	22,  // 36: Next.PetData.key_experience:type_name -> Next.PetKeyExperience
+	26,  // 37: Next.PetData.closeness_info:type_name -> Next.PetClosenessInfo
+	94,  // 38: Next.PetData.partner_mark:type_name -> dataconfig.PetPartnerMarkType
+	29,  // 39: Next.PetData.evlution_need_info:type_name -> Next.PetEvolutionNeedInfo
+	95,  // 40: Next.PetData.glass_info:type_name -> Next.GlassInfo
+	30,  // 41: Next.PetData.cheer_point_info:type_name -> Next.PetCheerPointInfo
+	48,  // 42: Next.PetData.together_catch_info:type_name -> Next.TogetherCatchInfo
+	41,  // 43: Next.PetData.type:type_name -> Next.PetTypeInfo
+	38,  // 44: Next.PetData.activity_partner_pet_data:type_name -> Next.ActivityPartnerPetData
+	1,   // 45: Next.PetData.nature_attr_change_way:type_name -> Next.PetNatureAttrChangeWay
+	34,  // 46: Next.PetData.scene_info:type_name -> Next.PetSceneInfo
+	96,  // 47: Next.PetData.season_add_info:type_name -> Next.SeasonBattleInfo
+	86,  // 48: Next.PetData.pet_lord_info:type_name -> Next.PetLordInfo
+	97,  // 49: Next.PetData.owl_sanctuary_pet_diff_info:type_name -> Next.OwlSanctuaryPetDiffInfo
+	33,  // 50: Next.PetData.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
+	36,  // 51: Next.PetData.battle_rank_order:type_name -> Next.BattleRankOrderInfo
+	22,  // 52: Next.ActivityPartnerPetData.key_experience:type_name -> Next.PetKeyExperience
+	26,  // 53: Next.ActivityPartnerPetData.closeness_info:type_name -> Next.PetClosenessInfo
+	48,  // 54: Next.ActivityPartnerPetData.together_catch_info:type_name -> Next.TogetherCatchInfo
+	91,  // 55: Next.TrialPetBrief.unit_type:type_name -> dataconfig.SkillDamType
+	39,  // 56: Next.TrialPet.brief:type_name -> Next.TrialPetBrief
+	37,  // 57: Next.TrialPet.pets:type_name -> Next.PetData
+	7,   // 58: Next.PetTypeInfo.type:type_name -> Next.PetTypeInfo.ENUM
+	45,  // 59: Next.PetEnvEnergyInfo.env_info:type_name -> Next.EnvEnergyInfo
+	22,  // 60: Next.PetSpecialExData.key_experience:type_name -> Next.PetKeyExperience
+	26,  // 61: Next.PetSpecialExData.closeness_info:type_name -> Next.PetClosenessInfo
+	48,  // 62: Next.PetSpecialExData.together_catch_info:type_name -> Next.TogetherCatchInfo
+	90,  // 63: Next.PetBriefInfo.name_src:type_name -> dataconfig.PetNameSource
+	91,  // 64: Next.PetBriefInfo.skill_dam_type:type_name -> dataconfig.SkillDamType
+	92,  // 65: Next.PetBriefInfo.skill:type_name -> Next.PetSkillInfo
+	9,   // 66: Next.PetBriefInfo.attribute_info:type_name -> Next.PetAttributeInfo
+	24,  // 67: Next.PetBriefInfo.attribute_new_info:type_name -> Next.PetAdditionalNewAttrList
+	94,  // 68: Next.PetBriefInfo.partner_mark:type_name -> dataconfig.PetPartnerMarkType
+	95,  // 69: Next.PetBriefInfo.glass_info:type_name -> Next.GlassInfo
+	48,  // 70: Next.PetBriefInfo.together_catch_info:type_name -> Next.TogetherCatchInfo
+	1,   // 71: Next.PetBriefInfo.nature_attr_change_way:type_name -> Next.PetNatureAttrChangeWay
+	50,  // 72: Next.PetBacktrack.snap_shot:type_name -> Next.PetBriefInfo
+	53,  // 73: Next.PetBacktrack.used_items:type_name -> Next.PetUsedItems
+	52,  // 74: Next.PetBacktrack.show_info:type_name -> Next.PetBacktrackShowInfo
+	91,  // 75: Next.PetBacktrackShowInfo.skill_dam_type:type_name -> dataconfig.SkillDamType
+	95,  // 76: Next.PetBacktrackShowInfo.glass_info:type_name -> Next.GlassInfo
+	90,  // 77: Next.PetBacktrackShowInfo.name_src:type_name -> dataconfig.PetNameSource
+	50,  // 78: Next.PetTravelInfo.pet_briefs:type_name -> Next.PetBriefInfo
+	56,  // 79: Next.PetStatisticsInfo_PetStatisticsData.mutation_count:type_name -> Next.MutationCount
+	57,  // 80: Next.PetStatisticsInfo.pet_statistics_data:type_name -> Next.PetStatisticsInfo_PetStatisticsData
+	37,  // 81: Next.PetDataInfoList.pet_data:type_name -> Next.PetData
+	37,  // 82: Next.DeletedPetInfo.pet_data:type_name -> Next.PetData
+	60,  // 83: Next.DeletedPetList.delete_pets:type_name -> Next.DeletedPetInfo
+	98,  // 84: Next.PetSpecialData.skill_data:type_name -> Next.PetSkillData
+	90,  // 85: Next.PetSpecialData.pet_name_src:type_name -> dataconfig.PetNameSource
+	99,  // 86: Next.ReportInfo.rcr:type_name -> dataconfig.ReportCoinRatio
+	50,  // 87: Next.PetReportInfo.pet_brief:type_name -> Next.PetBriefInfo
+	63,  // 88: Next.PetReportInfo.report_infos:type_name -> Next.ReportInfo
+	66,  // 89: Next.PetHabitInfo.habit_group:type_name -> Next.PetHabitGroup
+	100, // 90: Next.PetBox.mark_type:type_name -> dataconfig.WarehouseMarkType
+	71,  // 91: Next.PetBackpackInfo.boxes:type_name -> Next.PetBox
+	101, // 92: Next.PetBackpackInfo.tidy_rules:type_name -> dataconfig.PetBoxTidyRuleType
+	73,  // 93: Next.PetBackpackInfo.egg_hatch_slot_info:type_name -> Next.PetEggHatchSlotInfo
+	95,  // 94: Next.ZoneCatchResult.glass_info:type_name -> Next.GlassInfo
+	78,  // 95: Next.RankSeasonPetUseInfo.pet_skill_use_info:type_name -> Next.PetSkillUseInfo
+	81,  // 96: Next.PlayerPetMonitorInfo.daily_info:type_name -> Next.PlayerPetMonitorDailyInfo
+	83,  // 97: Next.PetTaskInfo.together_task:type_name -> Next.PetTogetherTaskInfo
+	95,  // 98: Next.SceneBasePetData.glass_info:type_name -> Next.GlassInfo
+	34,  // 99: Next.SceneBasePetData.scene_info:type_name -> Next.PetSceneInfo
+	90,  // 100: Next.SceneBasePetData.name_src:type_name -> dataconfig.PetNameSource
+	33,  // 101: Next.SceneBasePetData.llm_nature_tag:type_name -> Next.PetLLMNatureTagInfo
+	90,  // 102: Next.PetNameDetailData.name_src:type_name -> dataconfig.PetNameSource
+	91,  // 103: Next.PetLordInfo.before_skill_dam_type:type_name -> dataconfig.SkillDamType
+	87,  // 104: Next.GlassColorRandomInfo.color_list:type_name -> Next.ColorInfo
+	102, // 105: Next.PetBoxFilterItem.rule:type_name -> dataconfig.FilterRule
+	106, // [106:106] is the sub-list for method output_type
+	106, // [106:106] is the sub-list for method input_type
+	106, // [106:106] is the sub-list for extension type_name
+	106, // [106:106] is the sub-list for extension extendee
+	0,   // [0:106] is the sub-list for field type_name
 }
 
 func init() { file_com_pet_proto_init() }
@@ -8224,7 +8469,7 @@ func file_com_pet_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_com_pet_proto_rawDesc), len(file_com_pet_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   79,
+			NumMessages:   82,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

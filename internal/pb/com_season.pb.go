@@ -21,6 +21,124 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type DiceChangeType int32
+
+const (
+	DiceChangeType_DCT_NONE          DiceChangeType = 0
+	DiceChangeType_DCT_EXCHANGE_FACE DiceChangeType = 1
+	DiceChangeType_DCT_EXCHANGE_DICE DiceChangeType = 2
+)
+
+// Enum value maps for DiceChangeType.
+var (
+	DiceChangeType_name = map[int32]string{
+		0: "DCT_NONE",
+		1: "DCT_EXCHANGE_FACE",
+		2: "DCT_EXCHANGE_DICE",
+	}
+	DiceChangeType_value = map[string]int32{
+		"DCT_NONE":          0,
+		"DCT_EXCHANGE_FACE": 1,
+		"DCT_EXCHANGE_DICE": 2,
+	}
+)
+
+func (x DiceChangeType) Enum() *DiceChangeType {
+	p := new(DiceChangeType)
+	*p = x
+	return p
+}
+
+func (x DiceChangeType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiceChangeType) Descriptor() protoreflect.EnumDescriptor {
+	return file_com_season_proto_enumTypes[0].Descriptor()
+}
+
+func (DiceChangeType) Type() protoreflect.EnumType {
+	return &file_com_season_proto_enumTypes[0]
+}
+
+func (x DiceChangeType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *DiceChangeType) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = DiceChangeType(num)
+	return nil
+}
+
+// Deprecated: Use DiceChangeType.Descriptor instead.
+func (DiceChangeType) EnumDescriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{0}
+}
+
+type DropDiceType int32
+
+const (
+	DropDiceType_DDT_NONE        DropDiceType = 0
+	DropDiceType_DDT_RARE_DICE   DropDiceType = 1
+	DropDiceType_DDT_NORMAL_DICE DropDiceType = 2
+)
+
+// Enum value maps for DropDiceType.
+var (
+	DropDiceType_name = map[int32]string{
+		0: "DDT_NONE",
+		1: "DDT_RARE_DICE",
+		2: "DDT_NORMAL_DICE",
+	}
+	DropDiceType_value = map[string]int32{
+		"DDT_NONE":        0,
+		"DDT_RARE_DICE":   1,
+		"DDT_NORMAL_DICE": 2,
+	}
+)
+
+func (x DropDiceType) Enum() *DropDiceType {
+	p := new(DropDiceType)
+	*p = x
+	return p
+}
+
+func (x DropDiceType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DropDiceType) Descriptor() protoreflect.EnumDescriptor {
+	return file_com_season_proto_enumTypes[1].Descriptor()
+}
+
+func (DropDiceType) Type() protoreflect.EnumType {
+	return &file_com_season_proto_enumTypes[1]
+}
+
+func (x DropDiceType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *DropDiceType) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = DropDiceType(num)
+	return nil
+}
+
+// Deprecated: Use DropDiceType.Descriptor instead.
+func (DropDiceType) EnumDescriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{1}
+}
+
 type BoxMonsterInfo struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	BoxType         *BoxType               `protobuf:"varint,1,opt,name=box_type,json=boxType,enum=Next.BoxType" json:"box_type,omitempty"`
@@ -693,19 +811,485 @@ func (x *StarRockMonsterInfo) GetRefreshBatchId() uint64 {
 	return 0
 }
 
-type SeasonBattleInfo struct {
+type DiceFaceInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	BoxInfo       *BoxMonsterInfo        `protobuf:"bytes,1,opt,name=box_info,json=boxInfo" json:"box_info,omitempty"`
-	LineBallInfo  *LineBallMonsterInfo   `protobuf:"bytes,2,opt,name=line_ball_info,json=lineBallInfo" json:"line_ball_info,omitempty"`
-	StarRockInfo  *StarRockMonsterInfo   `protobuf:"bytes,3,opt,name=star_rock_info,json=starRockInfo" json:"star_rock_info,omitempty"`
-	SeasonPetInfo *SeasonPetInfo         `protobuf:"bytes,10,opt,name=season_pet_info,json=seasonPetInfo" json:"season_pet_info,omitempty"`
+	DiceBuffCfgId *int32                 `protobuf:"varint,1,opt,name=dice_buff_cfg_id,json=diceBuffCfgId" json:"dice_buff_cfg_id,omitempty"`
+	UseableTimes  *int32                 `protobuf:"varint,2,opt,name=useable_times,json=useableTimes" json:"useable_times,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *DiceFaceInfo) Reset() {
+	*x = DiceFaceInfo{}
+	mi := &file_com_season_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiceFaceInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiceFaceInfo) ProtoMessage() {}
+
+func (x *DiceFaceInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiceFaceInfo.ProtoReflect.Descriptor instead.
+func (*DiceFaceInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DiceFaceInfo) GetDiceBuffCfgId() int32 {
+	if x != nil && x.DiceBuffCfgId != nil {
+		return *x.DiceBuffCfgId
+	}
+	return 0
+}
+
+func (x *DiceFaceInfo) GetUseableTimes() int32 {
+	if x != nil && x.UseableTimes != nil {
+		return *x.UseableTimes
+	}
+	return 0
+}
+
+type DiceFaceSelectInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FaceIndex     *int32                 `protobuf:"varint,1,opt,name=face_index,json=faceIndex" json:"face_index,omitempty"`
+	DiceBuffCfgId *int32                 `protobuf:"varint,2,opt,name=dice_buff_cfg_id,json=diceBuffCfgId" json:"dice_buff_cfg_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiceFaceSelectInfo) Reset() {
+	*x = DiceFaceSelectInfo{}
+	mi := &file_com_season_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiceFaceSelectInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiceFaceSelectInfo) ProtoMessage() {}
+
+func (x *DiceFaceSelectInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiceFaceSelectInfo.ProtoReflect.Descriptor instead.
+func (*DiceFaceSelectInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DiceFaceSelectInfo) GetFaceIndex() int32 {
+	if x != nil && x.FaceIndex != nil {
+		return *x.FaceIndex
+	}
+	return 0
+}
+
+func (x *DiceFaceSelectInfo) GetDiceBuffCfgId() int32 {
+	if x != nil && x.DiceBuffCfgId != nil {
+		return *x.DiceBuffCfgId
+	}
+	return 0
+}
+
+type DiceInfo struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	DiceCfgId        *int32                 `protobuf:"varint,1,opt,name=dice_cfg_id,json=diceCfgId" json:"dice_cfg_id,omitempty"`
+	UseableTimes     *int32                 `protobuf:"varint,2,opt,name=useable_times,json=useableTimes" json:"useable_times,omitempty"`
+	DiceFaceInfos    []*DiceFaceInfo        `protobuf:"bytes,3,rep,name=dice_face_infos,json=diceFaceInfos" json:"dice_face_infos,omitempty"`
+	SelectedFaceInfo *DiceFaceSelectInfo    `protobuf:"bytes,4,opt,name=selected_face_info,json=selectedFaceInfo" json:"selected_face_info,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *DiceInfo) Reset() {
+	*x = DiceInfo{}
+	mi := &file_com_season_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiceInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiceInfo) ProtoMessage() {}
+
+func (x *DiceInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiceInfo.ProtoReflect.Descriptor instead.
+func (*DiceInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DiceInfo) GetDiceCfgId() int32 {
+	if x != nil && x.DiceCfgId != nil {
+		return *x.DiceCfgId
+	}
+	return 0
+}
+
+func (x *DiceInfo) GetUseableTimes() int32 {
+	if x != nil && x.UseableTimes != nil {
+		return *x.UseableTimes
+	}
+	return 0
+}
+
+func (x *DiceInfo) GetDiceFaceInfos() []*DiceFaceInfo {
+	if x != nil {
+		return x.DiceFaceInfos
+	}
+	return nil
+}
+
+func (x *DiceInfo) GetSelectedFaceInfo() *DiceFaceSelectInfo {
+	if x != nil {
+		return x.SelectedFaceInfo
+	}
+	return nil
+}
+
+type RareDiceMutationInfo struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DiceItemConfId *uint32                `protobuf:"varint,1,opt,name=dice_item_conf_id,json=diceItemConfId" json:"dice_item_conf_id,omitempty"`
+	MutationType   *PetMutationType       `protobuf:"varint,2,opt,name=mutation_type,json=mutationType,enum=Next.PetMutationType" json:"mutation_type,omitempty"`
+	UseUin         *uint32                `protobuf:"varint,3,opt,name=use_uin,json=useUin" json:"use_uin,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RareDiceMutationInfo) Reset() {
+	*x = RareDiceMutationInfo{}
+	mi := &file_com_season_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RareDiceMutationInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RareDiceMutationInfo) ProtoMessage() {}
+
+func (x *RareDiceMutationInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RareDiceMutationInfo.ProtoReflect.Descriptor instead.
+func (*RareDiceMutationInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RareDiceMutationInfo) GetDiceItemConfId() uint32 {
+	if x != nil && x.DiceItemConfId != nil {
+		return *x.DiceItemConfId
+	}
+	return 0
+}
+
+func (x *RareDiceMutationInfo) GetMutationType() PetMutationType {
+	if x != nil && x.MutationType != nil {
+		return *x.MutationType
+	}
+	return PetMutationType_PET_MUTATION_TYPE_INVALID
+}
+
+func (x *RareDiceMutationInfo) GetUseUin() uint32 {
+	if x != nil && x.UseUin != nil {
+		return *x.UseUin
+	}
+	return 0
+}
+
+type DiceMonsterInfo struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	MonsterId            *uint32                `protobuf:"varint,1,opt,name=monster_id,json=monsterId" json:"monster_id,omitempty"`
+	BaseConfId           *uint32                `protobuf:"varint,2,opt,name=base_conf_id,json=baseConfId" json:"base_conf_id,omitempty"`
+	PetContentId         *int32                 `protobuf:"varint,5,opt,name=pet_content_id,json=petContentId" json:"pet_content_id,omitempty"`
+	IsShiny              *bool                  `protobuf:"varint,6,opt,name=is_shiny,json=isShiny" json:"is_shiny,omitempty"`
+	IsFantastic          *bool                  `protobuf:"varint,7,opt,name=is_fantastic,json=isFantastic" json:"is_fantastic,omitempty"`
+	IsNightmare          *bool                  `protobuf:"varint,8,opt,name=is_nightmare,json=isNightmare" json:"is_nightmare,omitempty"`
+	BelongSeason         *int32                 `protobuf:"varint,9,opt,name=belong_season,json=belongSeason" json:"belong_season,omitempty"`
+	PetNature            *int32                 `protobuf:"varint,12,opt,name=pet_nature,json=petNature" json:"pet_nature,omitempty"`
+	Gender               *uint32                `protobuf:"varint,13,opt,name=gender" json:"gender,omitempty"`
+	Height               *int32                 `protobuf:"varint,14,opt,name=height" json:"height,omitempty"`
+	Weight               *int32                 `protobuf:"varint,15,opt,name=weight" json:"weight,omitempty"`
+	Voice                *int32                 `protobuf:"varint,16,opt,name=voice" json:"voice,omitempty"`
+	MixBlood             *int32                 `protobuf:"varint,17,opt,name=mix_blood,json=mixBlood" json:"mix_blood,omitempty"`
+	RareDiceMutationInfo *RareDiceMutationInfo  `protobuf:"bytes,23,opt,name=rare_dice_mutation_info,json=rareDiceMutationInfo" json:"rare_dice_mutation_info,omitempty"`
+	DropDice             *DropDiceType          `protobuf:"varint,24,opt,name=drop_dice,json=dropDice,enum=Next.DropDiceType" json:"drop_dice,omitempty"`
+	RefreshBatchId       *uint64                `protobuf:"varint,30,opt,name=refresh_batch_id,json=refreshBatchId" json:"refresh_batch_id,omitempty"`
+	PetbaseGroupId       []uint32               `protobuf:"varint,31,rep,name=petbase_group_id,json=petbaseGroupId" json:"petbase_group_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *DiceMonsterInfo) Reset() {
+	*x = DiceMonsterInfo{}
+	mi := &file_com_season_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiceMonsterInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiceMonsterInfo) ProtoMessage() {}
+
+func (x *DiceMonsterInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiceMonsterInfo.ProtoReflect.Descriptor instead.
+func (*DiceMonsterInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DiceMonsterInfo) GetMonsterId() uint32 {
+	if x != nil && x.MonsterId != nil {
+		return *x.MonsterId
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetBaseConfId() uint32 {
+	if x != nil && x.BaseConfId != nil {
+		return *x.BaseConfId
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetPetContentId() int32 {
+	if x != nil && x.PetContentId != nil {
+		return *x.PetContentId
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetIsShiny() bool {
+	if x != nil && x.IsShiny != nil {
+		return *x.IsShiny
+	}
+	return false
+}
+
+func (x *DiceMonsterInfo) GetIsFantastic() bool {
+	if x != nil && x.IsFantastic != nil {
+		return *x.IsFantastic
+	}
+	return false
+}
+
+func (x *DiceMonsterInfo) GetIsNightmare() bool {
+	if x != nil && x.IsNightmare != nil {
+		return *x.IsNightmare
+	}
+	return false
+}
+
+func (x *DiceMonsterInfo) GetBelongSeason() int32 {
+	if x != nil && x.BelongSeason != nil {
+		return *x.BelongSeason
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetPetNature() int32 {
+	if x != nil && x.PetNature != nil {
+		return *x.PetNature
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetGender() uint32 {
+	if x != nil && x.Gender != nil {
+		return *x.Gender
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetHeight() int32 {
+	if x != nil && x.Height != nil {
+		return *x.Height
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetWeight() int32 {
+	if x != nil && x.Weight != nil {
+		return *x.Weight
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetVoice() int32 {
+	if x != nil && x.Voice != nil {
+		return *x.Voice
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetMixBlood() int32 {
+	if x != nil && x.MixBlood != nil {
+		return *x.MixBlood
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetRareDiceMutationInfo() *RareDiceMutationInfo {
+	if x != nil {
+		return x.RareDiceMutationInfo
+	}
+	return nil
+}
+
+func (x *DiceMonsterInfo) GetDropDice() DropDiceType {
+	if x != nil && x.DropDice != nil {
+		return *x.DropDice
+	}
+	return DropDiceType_DDT_NONE
+}
+
+func (x *DiceMonsterInfo) GetRefreshBatchId() uint64 {
+	if x != nil && x.RefreshBatchId != nil {
+		return *x.RefreshBatchId
+	}
+	return 0
+}
+
+func (x *DiceMonsterInfo) GetPetbaseGroupId() []uint32 {
+	if x != nil {
+		return x.PetbaseGroupId
+	}
+	return nil
+}
+
+type SeasonDiceInfo struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	AvatarDiceInfo     *DiceInfo              `protobuf:"bytes,1,opt,name=avatar_dice_info,json=avatarDiceInfo" json:"avatar_dice_info,omitempty"`
+	NpcDiceInfo        *DiceInfo              `protobuf:"bytes,2,opt,name=npc_dice_info,json=npcDiceInfo" json:"npc_dice_info,omitempty"`
+	IsFirstEnterBattle *bool                  `protobuf:"varint,3,opt,name=is_first_enter_battle,json=isFirstEnterBattle" json:"is_first_enter_battle,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SeasonDiceInfo) Reset() {
+	*x = SeasonDiceInfo{}
+	mi := &file_com_season_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SeasonDiceInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SeasonDiceInfo) ProtoMessage() {}
+
+func (x *SeasonDiceInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_com_season_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SeasonDiceInfo.ProtoReflect.Descriptor instead.
+func (*SeasonDiceInfo) Descriptor() ([]byte, []int) {
+	return file_com_season_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SeasonDiceInfo) GetAvatarDiceInfo() *DiceInfo {
+	if x != nil {
+		return x.AvatarDiceInfo
+	}
+	return nil
+}
+
+func (x *SeasonDiceInfo) GetNpcDiceInfo() *DiceInfo {
+	if x != nil {
+		return x.NpcDiceInfo
+	}
+	return nil
+}
+
+func (x *SeasonDiceInfo) GetIsFirstEnterBattle() bool {
+	if x != nil && x.IsFirstEnterBattle != nil {
+		return *x.IsFirstEnterBattle
+	}
+	return false
+}
+
+type SeasonBattleInfo struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	BoxInfo         *BoxMonsterInfo        `protobuf:"bytes,1,opt,name=box_info,json=boxInfo" json:"box_info,omitempty"`
+	LineBallInfo    *LineBallMonsterInfo   `protobuf:"bytes,2,opt,name=line_ball_info,json=lineBallInfo" json:"line_ball_info,omitempty"`
+	StarRockInfo    *StarRockMonsterInfo   `protobuf:"bytes,3,opt,name=star_rock_info,json=starRockInfo" json:"star_rock_info,omitempty"`
+	DiceMonsterInfo *DiceMonsterInfo       `protobuf:"bytes,4,opt,name=dice_monster_info,json=diceMonsterInfo" json:"dice_monster_info,omitempty"`
+	SeasonPetInfo   *SeasonPetInfo         `protobuf:"bytes,10,opt,name=season_pet_info,json=seasonPetInfo" json:"season_pet_info,omitempty"`
+	SeasonDiceInfo  *SeasonDiceInfo        `protobuf:"bytes,11,opt,name=season_dice_info,json=seasonDiceInfo" json:"season_dice_info,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
 func (x *SeasonBattleInfo) Reset() {
 	*x = SeasonBattleInfo{}
-	mi := &file_com_season_proto_msgTypes[6]
+	mi := &file_com_season_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -717,7 +1301,7 @@ func (x *SeasonBattleInfo) String() string {
 func (*SeasonBattleInfo) ProtoMessage() {}
 
 func (x *SeasonBattleInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_com_season_proto_msgTypes[6]
+	mi := &file_com_season_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -730,7 +1314,7 @@ func (x *SeasonBattleInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeasonBattleInfo.ProtoReflect.Descriptor instead.
 func (*SeasonBattleInfo) Descriptor() ([]byte, []int) {
-	return file_com_season_proto_rawDescGZIP(), []int{6}
+	return file_com_season_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SeasonBattleInfo) GetBoxInfo() *BoxMonsterInfo {
@@ -754,9 +1338,23 @@ func (x *SeasonBattleInfo) GetStarRockInfo() *StarRockMonsterInfo {
 	return nil
 }
 
+func (x *SeasonBattleInfo) GetDiceMonsterInfo() *DiceMonsterInfo {
+	if x != nil {
+		return x.DiceMonsterInfo
+	}
+	return nil
+}
+
 func (x *SeasonBattleInfo) GetSeasonPetInfo() *SeasonPetInfo {
 	if x != nil {
 		return x.SeasonPetInfo
+	}
+	return nil
+}
+
+func (x *SeasonBattleInfo) GetSeasonDiceInfo() *SeasonDiceInfo {
+	if x != nil {
+		return x.SeasonDiceInfo
 	}
 	return nil
 }
@@ -839,13 +1437,64 @@ const file_com_season_proto_rawDesc = "" +
 	"\x12star_color_history\x18\n" +
 	" \x03(\x0e2\x13.Next.StarRockColorR\x10starColorHistory\x12\x1c\n" +
 	"\tactivated\x18\v \x01(\bR\tactivated\x12(\n" +
-	"\x10refresh_batch_id\x18( \x01(\x04R\x0erefreshBatchId\"\x82\x02\n" +
+	"\x10refresh_batch_id\x18( \x01(\x04R\x0erefreshBatchId\"\\\n" +
+	"\fDiceFaceInfo\x12'\n" +
+	"\x10dice_buff_cfg_id\x18\x01 \x01(\x05R\rdiceBuffCfgId\x12#\n" +
+	"\ruseable_times\x18\x02 \x01(\x05R\fuseableTimes\"\\\n" +
+	"\x12DiceFaceSelectInfo\x12\x1d\n" +
+	"\n" +
+	"face_index\x18\x01 \x01(\x05R\tfaceIndex\x12'\n" +
+	"\x10dice_buff_cfg_id\x18\x02 \x01(\x05R\rdiceBuffCfgId\"\xd3\x01\n" +
+	"\bDiceInfo\x12\x1e\n" +
+	"\vdice_cfg_id\x18\x01 \x01(\x05R\tdiceCfgId\x12#\n" +
+	"\ruseable_times\x18\x02 \x01(\x05R\fuseableTimes\x12:\n" +
+	"\x0fdice_face_infos\x18\x03 \x03(\v2\x12.Next.DiceFaceInfoR\rdiceFaceInfos\x12F\n" +
+	"\x12selected_face_info\x18\x04 \x01(\v2\x18.Next.DiceFaceSelectInfoR\x10selectedFaceInfo\"\x96\x01\n" +
+	"\x14RareDiceMutationInfo\x12)\n" +
+	"\x11dice_item_conf_id\x18\x01 \x01(\rR\x0ediceItemConfId\x12:\n" +
+	"\rmutation_type\x18\x02 \x01(\x0e2\x15.Next.PetMutationTypeR\fmutationType\x12\x17\n" +
+	"\ause_uin\x18\x03 \x01(\rR\x06useUin\"\xf0\x04\n" +
+	"\x0fDiceMonsterInfo\x12\x1d\n" +
+	"\n" +
+	"monster_id\x18\x01 \x01(\rR\tmonsterId\x12 \n" +
+	"\fbase_conf_id\x18\x02 \x01(\rR\n" +
+	"baseConfId\x12$\n" +
+	"\x0epet_content_id\x18\x05 \x01(\x05R\fpetContentId\x12\x19\n" +
+	"\bis_shiny\x18\x06 \x01(\bR\aisShiny\x12!\n" +
+	"\fis_fantastic\x18\a \x01(\bR\visFantastic\x12!\n" +
+	"\fis_nightmare\x18\b \x01(\bR\visNightmare\x12#\n" +
+	"\rbelong_season\x18\t \x01(\x05R\fbelongSeason\x12\x1d\n" +
+	"\n" +
+	"pet_nature\x18\f \x01(\x05R\tpetNature\x12\x16\n" +
+	"\x06gender\x18\r \x01(\rR\x06gender\x12\x16\n" +
+	"\x06height\x18\x0e \x01(\x05R\x06height\x12\x16\n" +
+	"\x06weight\x18\x0f \x01(\x05R\x06weight\x12\x14\n" +
+	"\x05voice\x18\x10 \x01(\x05R\x05voice\x12\x1b\n" +
+	"\tmix_blood\x18\x11 \x01(\x05R\bmixBlood\x12Q\n" +
+	"\x17rare_dice_mutation_info\x18\x17 \x01(\v2\x1a.Next.RareDiceMutationInfoR\x14rareDiceMutationInfo\x12/\n" +
+	"\tdrop_dice\x18\x18 \x01(\x0e2\x12.Next.DropDiceTypeR\bdropDice\x12(\n" +
+	"\x10refresh_batch_id\x18\x1e \x01(\x04R\x0erefreshBatchId\x12(\n" +
+	"\x10petbase_group_id\x18\x1f \x03(\rR\x0epetbaseGroupId\"\xb1\x01\n" +
+	"\x0eSeasonDiceInfo\x128\n" +
+	"\x10avatar_dice_info\x18\x01 \x01(\v2\x0e.Next.DiceInfoR\x0eavatarDiceInfo\x122\n" +
+	"\rnpc_dice_info\x18\x02 \x01(\v2\x0e.Next.DiceInfoR\vnpcDiceInfo\x121\n" +
+	"\x15is_first_enter_battle\x18\x03 \x01(\bR\x12isFirstEnterBattle\"\x85\x03\n" +
 	"\x10SeasonBattleInfo\x12/\n" +
 	"\bbox_info\x18\x01 \x01(\v2\x14.Next.BoxMonsterInfoR\aboxInfo\x12?\n" +
 	"\x0eline_ball_info\x18\x02 \x01(\v2\x19.Next.LineBallMonsterInfoR\flineBallInfo\x12?\n" +
-	"\x0estar_rock_info\x18\x03 \x01(\v2\x19.Next.StarRockMonsterInfoR\fstarRockInfo\x12;\n" +
+	"\x0estar_rock_info\x18\x03 \x01(\v2\x19.Next.StarRockMonsterInfoR\fstarRockInfo\x12A\n" +
+	"\x11dice_monster_info\x18\x04 \x01(\v2\x15.Next.DiceMonsterInfoR\x0fdiceMonsterInfo\x12;\n" +
 	"\x0fseason_pet_info\x18\n" +
-	" \x01(\v2\x13.Next.SeasonPetInfoR\rseasonPetInfo"
+	" \x01(\v2\x13.Next.SeasonPetInfoR\rseasonPetInfo\x12>\n" +
+	"\x10season_dice_info\x18\v \x01(\v2\x14.Next.SeasonDiceInfoR\x0eseasonDiceInfo*L\n" +
+	"\x0eDiceChangeType\x12\f\n" +
+	"\bDCT_NONE\x10\x00\x12\x15\n" +
+	"\x11DCT_EXCHANGE_FACE\x10\x01\x12\x15\n" +
+	"\x11DCT_EXCHANGE_DICE\x10\x02*D\n" +
+	"\fDropDiceType\x12\f\n" +
+	"\bDDT_NONE\x10\x00\x12\x11\n" +
+	"\rDDT_RARE_DICE\x10\x01\x12\x13\n" +
+	"\x0fDDT_NORMAL_DICE\x10\x02"
 
 var (
 	file_com_season_proto_rawDescOnce sync.Once
@@ -859,41 +1508,59 @@ func file_com_season_proto_rawDescGZIP() []byte {
 	return file_com_season_proto_rawDescData
 }
 
-var file_com_season_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_com_season_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_com_season_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_com_season_proto_goTypes = []any{
-	(*BoxMonsterInfo)(nil),      // 0: Next.BoxMonsterInfo
-	(*SeasonPetInfo)(nil),       // 1: Next.SeasonPetInfo
-	(*LineBallMonsterInfo)(nil), // 2: Next.LineBallMonsterInfo
-	(*StarRockShellInfo)(nil),   // 3: Next.StarRockShellInfo
-	(*StarRockRewardInfo)(nil),  // 4: Next.StarRockRewardInfo
-	(*StarRockMonsterInfo)(nil), // 5: Next.StarRockMonsterInfo
-	(*SeasonBattleInfo)(nil),    // 6: Next.SeasonBattleInfo
-	(BoxType)(0),                // 7: Next.BoxType
-	(PetRarityType)(0),          // 8: Next.PetRarityType
-	(PetMutationType)(0),        // 9: Next.PetMutationType
-	(PetNameSource)(0),          // 10: dataconfig.PetNameSource
-	(StarRockColor)(0),          // 11: Next.StarRockColor
+	(DiceChangeType)(0),          // 0: Next.DiceChangeType
+	(DropDiceType)(0),            // 1: Next.DropDiceType
+	(*BoxMonsterInfo)(nil),       // 2: Next.BoxMonsterInfo
+	(*SeasonPetInfo)(nil),        // 3: Next.SeasonPetInfo
+	(*LineBallMonsterInfo)(nil),  // 4: Next.LineBallMonsterInfo
+	(*StarRockShellInfo)(nil),    // 5: Next.StarRockShellInfo
+	(*StarRockRewardInfo)(nil),   // 6: Next.StarRockRewardInfo
+	(*StarRockMonsterInfo)(nil),  // 7: Next.StarRockMonsterInfo
+	(*DiceFaceInfo)(nil),         // 8: Next.DiceFaceInfo
+	(*DiceFaceSelectInfo)(nil),   // 9: Next.DiceFaceSelectInfo
+	(*DiceInfo)(nil),             // 10: Next.DiceInfo
+	(*RareDiceMutationInfo)(nil), // 11: Next.RareDiceMutationInfo
+	(*DiceMonsterInfo)(nil),      // 12: Next.DiceMonsterInfo
+	(*SeasonDiceInfo)(nil),       // 13: Next.SeasonDiceInfo
+	(*SeasonBattleInfo)(nil),     // 14: Next.SeasonBattleInfo
+	(BoxType)(0),                 // 15: Next.BoxType
+	(PetRarityType)(0),           // 16: Next.PetRarityType
+	(PetMutationType)(0),         // 17: Next.PetMutationType
+	(PetNameSource)(0),           // 18: dataconfig.PetNameSource
+	(StarRockColor)(0),           // 19: Next.StarRockColor
 }
 var file_com_season_proto_depIdxs = []int32{
-	7,  // 0: Next.BoxMonsterInfo.box_type:type_name -> Next.BoxType
-	8,  // 1: Next.BoxMonsterInfo.pet_rarity_type:type_name -> Next.PetRarityType
-	9,  // 2: Next.BoxMonsterInfo.pet_mutation_type:type_name -> Next.PetMutationType
-	10, // 3: Next.BoxMonsterInfo.name_src:type_name -> dataconfig.PetNameSource
-	3,  // 4: Next.StarRockMonsterInfo.gold_star:type_name -> Next.StarRockShellInfo
-	3,  // 5: Next.StarRockMonsterInfo.red_star:type_name -> Next.StarRockShellInfo
-	4,  // 6: Next.StarRockMonsterInfo.gold_reward:type_name -> Next.StarRockRewardInfo
-	4,  // 7: Next.StarRockMonsterInfo.red_reward:type_name -> Next.StarRockRewardInfo
-	11, // 8: Next.StarRockMonsterInfo.star_result_color:type_name -> Next.StarRockColor
-	11, // 9: Next.StarRockMonsterInfo.star_color_history:type_name -> Next.StarRockColor
-	0,  // 10: Next.SeasonBattleInfo.box_info:type_name -> Next.BoxMonsterInfo
-	2,  // 11: Next.SeasonBattleInfo.line_ball_info:type_name -> Next.LineBallMonsterInfo
-	5,  // 12: Next.SeasonBattleInfo.star_rock_info:type_name -> Next.StarRockMonsterInfo
-	1,  // 13: Next.SeasonBattleInfo.season_pet_info:type_name -> Next.SeasonPetInfo
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	15, // 0: Next.BoxMonsterInfo.box_type:type_name -> Next.BoxType
+	16, // 1: Next.BoxMonsterInfo.pet_rarity_type:type_name -> Next.PetRarityType
+	17, // 2: Next.BoxMonsterInfo.pet_mutation_type:type_name -> Next.PetMutationType
+	18, // 3: Next.BoxMonsterInfo.name_src:type_name -> dataconfig.PetNameSource
+	5,  // 4: Next.StarRockMonsterInfo.gold_star:type_name -> Next.StarRockShellInfo
+	5,  // 5: Next.StarRockMonsterInfo.red_star:type_name -> Next.StarRockShellInfo
+	6,  // 6: Next.StarRockMonsterInfo.gold_reward:type_name -> Next.StarRockRewardInfo
+	6,  // 7: Next.StarRockMonsterInfo.red_reward:type_name -> Next.StarRockRewardInfo
+	19, // 8: Next.StarRockMonsterInfo.star_result_color:type_name -> Next.StarRockColor
+	19, // 9: Next.StarRockMonsterInfo.star_color_history:type_name -> Next.StarRockColor
+	8,  // 10: Next.DiceInfo.dice_face_infos:type_name -> Next.DiceFaceInfo
+	9,  // 11: Next.DiceInfo.selected_face_info:type_name -> Next.DiceFaceSelectInfo
+	17, // 12: Next.RareDiceMutationInfo.mutation_type:type_name -> Next.PetMutationType
+	11, // 13: Next.DiceMonsterInfo.rare_dice_mutation_info:type_name -> Next.RareDiceMutationInfo
+	1,  // 14: Next.DiceMonsterInfo.drop_dice:type_name -> Next.DropDiceType
+	10, // 15: Next.SeasonDiceInfo.avatar_dice_info:type_name -> Next.DiceInfo
+	10, // 16: Next.SeasonDiceInfo.npc_dice_info:type_name -> Next.DiceInfo
+	2,  // 17: Next.SeasonBattleInfo.box_info:type_name -> Next.BoxMonsterInfo
+	4,  // 18: Next.SeasonBattleInfo.line_ball_info:type_name -> Next.LineBallMonsterInfo
+	7,  // 19: Next.SeasonBattleInfo.star_rock_info:type_name -> Next.StarRockMonsterInfo
+	12, // 20: Next.SeasonBattleInfo.dice_monster_info:type_name -> Next.DiceMonsterInfo
+	3,  // 21: Next.SeasonBattleInfo.season_pet_info:type_name -> Next.SeasonPetInfo
+	13, // 22: Next.SeasonBattleInfo.season_dice_info:type_name -> Next.SeasonDiceInfo
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_com_season_proto_init() }
@@ -908,13 +1575,14 @@ func file_com_season_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_com_season_proto_rawDesc), len(file_com_season_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   7,
+			NumEnums:      2,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_com_season_proto_goTypes,
 		DependencyIndexes: file_com_season_proto_depIdxs,
+		EnumInfos:         file_com_season_proto_enumTypes,
 		MessageInfos:      file_com_season_proto_msgTypes,
 	}.Build()
 	File_com_season_proto = out.File

@@ -15,7 +15,7 @@ func TestPvpLensLightCarry(t *testing.T) {
 	}
 	p := &Pipeline{db: db}
 	sb, ok := db.SkillBattleOf(7060260)
-	if !ok || sb.LightCarryPower != 50 || sb.Power != 115 {
+	if !ok || sb.LightCarryPower != 50 || sb.Power != 100 {
 		t.Fatalf("透镜实验 = %+v, ok=%v", sb, ok)
 	}
 
@@ -33,7 +33,6 @@ func TestPvpLensLightCarry(t *testing.T) {
 		t.Fatal("额外技能里的光系也应标记")
 	}
 
-	// 伤害预估:对位有光系时按 115+50 计算,明显高于 115。
 	u := &pvpPet{PetID: 1, Lv: 60, Patk: 300}
 	tgtNo := &pvpDmgTarget{pdef: 200, curHp: 100000}
 	tgtLight := &pvpDmgTarget{pdef: 200, curHp: 100000, lightSkill: true}
