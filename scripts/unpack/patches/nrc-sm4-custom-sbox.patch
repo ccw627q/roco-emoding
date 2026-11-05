@@ -1,0 +1,752 @@
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Aes/RocoKingdomWorldAes.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Aes/RocoKingdomWorldAes.cs
+index 68a4e11..1e9b19b 100644
+--- a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Aes/RocoKingdomWorldAes.cs
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Aes/RocoKingdomWorldAes.cs
+@@ -1,4 +1,5 @@
+ using CUE4Parse.Encryption.Aes;
++using CUE4Parse.UE4.Pak;
+ using CUE4Parse.UE4.VirtualFileSystem;
+ 
+ namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Aes;
+@@ -9,42 +10,25 @@ public static byte[] RocoKingdomWorldDecrypt(byte[] bytes, int beginOffset, int
+     {
+         if (bytes.Length < beginOffset + count)
+             throw new IndexOutOfRangeException("beginOffset + count is larger than the length of bytes");
+-        if (count % 16 != 0)
+-            throw new ArgumentException("count must be a multiple of 16");
+-        if (reader.AesKey == null)
+-            throw new NullReferenceException("reader.AesKey");
+ 
+         var ciphertext = new byte[count];
+         Buffer.BlockCopy(bytes, beginOffset, ciphertext, 0, count);
+ 
+-        for (var i = 0; i < ciphertext.Length; i++)
++        var strategyIndex = (byte) 0;
++        if (reader is PakFileReader pakReader && pakReader.Info.CustomEncryptionData != null && pakReader.Info.CustomEncryptionData.Length > 0)
+         {
+-            ciphertext[i] = PermuteCiphertextByte(ciphertext[i]);
++            strategyIndex = pakReader.Info.CustomEncryptionData[0];
+         }
+ 
+-        var gameKey = new FAesKey(MutateGameKey(reader.AesKey.Key), true);
+-        return ciphertext.Decrypt(gameKey);
+-    }
+-
+-    private static byte PermuteCiphertextByte(byte value)
+-    {
+-        var stage1 = (byte) (((value & 0xD5) << 1) | ((value >> 1) & 0x55));
+-        var stage2 = (byte) (((stage1 & 0xF3) << 2) | ((stage1 >> 2) & 0x33));
+-        return (byte) ((stage2 >> 4) | (stage2 << 4));
+-    }
+-
+-    private static byte[] MutateGameKey(byte[] input)
+-    {
+-        if (input.Length == 0)
+-            return Array.Empty<byte>();
+-
+-        var output = new byte[input.Length];
+-        for (var i = 0; i < input.Length - 1; i++)
++        // For V11 (strategy 0), we need the AES key and 16-byte alignment
++        if (strategyIndex == 0)
+         {
+-            output[i] = input[input.Length - i - 2];
++            if (count % 16 != 0)
++                throw new ArgumentException("count must be a multiple of 16");
++            if (reader.AesKey == null)
++                throw new NullReferenceException("reader.AesKey");
+         }
+ 
+-        output[^1] = input[^1];
+-        return output;
++        return FConfigurableCrypto.Decrypt(ciphertext, strategyIndex, reader.AesKey, reader.Name);
+     }
+ }
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmAES.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmAES.cs
+new file mode 100644
+index 0000000..e07a418
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmAES.cs
+@@ -0,0 +1,46 @@
++using CUE4Parse.Encryption.Aes;
++
++namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Algorithms;
++
++public class FConfigurableCryptoAlgorithmAES : IConfigurableCryptoAlgorithm
++{
++    private static byte PermuteCiphertextByte(byte value)
++    {
++        var stage1 = (byte) (((value & 0xD5) << 1) | ((value >> 1) & 0x55));
++        var stage2 = (byte) (((stage1 & 0xF3) << 2) | ((stage1 >> 2) & 0x33));
++        return (byte) ((stage2 >> 4) | (stage2 << 4));
++    }
++
++    private static byte[] MutateGameKey(ReadOnlySpan<byte> input)
++    {
++        if (input.Length == 0)
++            return Array.Empty<byte>();
++
++        var output = new byte[input.Length];
++        for (var i = 0; i < input.Length - 1; i++)
++        {
++            output[i] = input[input.Length - i - 2];
++        }
++
++        output[^1] = input[^1];
++        return output;
++    }
++
++    public byte[] Decrypt(byte[] ciphertext, ReadOnlyMemory<byte> key)
++    {
++        for (var i = 0; i < ciphertext.Length; i++)
++        {
++            ciphertext[i] = PermuteCiphertextByte(ciphertext[i]);
++        }
++
++        var mutatedKey = MutateGameKey(key.Span);
++        var gameKey = new FAesKey(mutatedKey, true);
++        return ciphertext.Decrypt(gameKey);
++    }
++
++    public byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key)
++    {
++        // For AES, chunked decryption is same as regular (ECB mode)
++        return Decrypt(ciphertext, key);
++    }
++}
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmMLE.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmMLE.cs
+new file mode 100644
+index 0000000..d1b3ad8
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmMLE.cs
+@@ -0,0 +1,150 @@
++using System.IO.Hashing;
++using System.Numerics;
++using System.Runtime.InteropServices;
++
++namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Algorithms;
++
++public class FConfigurableCryptoAlgorithmMLE : IConfigurableCryptoAlgorithm
++{
++    private static void ComputeBlockIndices(Span<int> indices, ulong keySeed, ReadOnlySpan<byte> key)
++    {
++        for (int i = 0; i < indices.Length; i++)
++        {
++            indices[i] = i;
++        }
++
++        var indicesKey = XxHash3.HashToUInt64(key, (long) keySeed);
++        if (indicesKey == 0)
++            indicesKey = 0x9E3779B97F4A7C15;
++
++        for (int i = indices.Length - 1; i > 0; i--)
++        {
++            var tmp = indicesKey ^ (indicesKey << 13) ^ ((indicesKey ^ (indicesKey << 13)) >> 7);
++            indicesKey = tmp ^ (tmp << 17);
++
++            var swapIndex0 = (int) (indicesKey % (uint) (i + 1));
++            (indices[swapIndex0], indices[i]) = (indices[i], indices[swapIndex0]);
++        }
++    }
++
++    private static void DecryptSlice(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key, Span<byte> plaintext)
++    {
++        var keySeed = XxHash3.HashToUInt64(key);
++
++        var calculatedBlockSize = (int) BitOperations.RoundUpToPowerOf2((uint) Math.Ceiling(Math.Sqrt(ciphertext.Length))) << 1;
++        calculatedBlockSize = Math.Min(calculatedBlockSize, 0x1000 << 1);
++
++        var minimumBlockSize = Math.Max(0x10, calculatedBlockSize);
++        var blockSize = Math.Min(0x1000, minimumBlockSize);
++
++        DecryptSlice(ciphertext, key, plaintext, blockSize, keySeed);
++    }
++
++    public static void DecryptSlice(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key, Span<byte> plaintext,
++        int blockSize, ulong keySeed)
++    {
++        var blockHashPartSize = Math.Min(0x40, blockSize);
++
++        var totalSize = ciphertext.Length + blockSize - 1;
++        var totalBlockCount = totalSize / blockSize;
++        var fullBlockCount = totalBlockCount - 1;
++
++        var blockIndices = new int[fullBlockCount];
++        ComputeBlockIndices(blockIndices, keySeed, key);
++
++        var keys = new ulong[totalBlockCount];
++        {
++            var xxh = new XxHash3();
++
++            xxh.Append(key);
++            xxh.Append(MemoryMarshal.Cast<ulong, byte>(new ReadOnlySpan<ulong>(ref keySeed)));
++
++            keys[0] = xxh.GetCurrentHashAsUInt64();
++        }
++
++        for (int i = 0; i < blockIndices.Length; i++)
++        {
++            var index = i == fullBlockCount
++                ? fullBlockCount
++                : blockIndices[i];
++
++            var offset = blockSize * index;
++            keys[i + 1] = XxHash3.HashToUInt64(ciphertext.Slice(offset, blockHashPartSize));
++        }
++
++        for (int i = 0; i < totalBlockCount; i++)
++        {
++            int currentBlockSize;
++            int blockIndex;
++
++            if (i == fullBlockCount)
++            {
++                currentBlockSize = ciphertext.Length - fullBlockCount * blockSize;
++                blockIndex = fullBlockCount;
++            }
++            else
++            {
++                currentBlockSize = blockSize;
++                blockIndex = blockIndices[i];
++            }
++
++            var blockKey = keys[i];
++            if (blockKey == 0)
++                blockKey = 0x9E3779B97F4A7C15;
++
++            ReadOnlySpan<byte> encryptedBlockData = ciphertext.Slice(blockIndex * blockSize, currentBlockSize);
++            Span<byte> decryptedBlockData = plaintext.Slice(i * blockSize, currentBlockSize);
++
++            for (int blockOffset = 0; blockOffset < currentBlockSize; blockOffset += 8)
++            {
++                var tmp = blockKey ^ (blockKey << 13) ^ ((blockKey ^ (blockKey << 13)) >> 7);
++                blockKey = tmp ^ (tmp << 17);
++
++                var currentChunkSize = Math.Min(8, currentBlockSize - blockOffset);
++                for (int chunkOffset = 0; chunkOffset < currentChunkSize; chunkOffset++)
++                {
++                    var currentByte = encryptedBlockData[blockOffset + chunkOffset];
++                    currentByte ^= (byte) (blockKey >> (8 * chunkOffset));
++                    decryptedBlockData[blockOffset + chunkOffset] = currentByte;
++                }
++            }
++        }
++    }
++
++    public byte[] Decrypt(byte[] ciphertext, ReadOnlyMemory<byte> key)
++    {
++        Span<byte> ciphertextSpan = ciphertext.AsSpan();
++        ReadOnlySpan<byte> keySpan = key.Span;
++
++        var decryptedData = new byte[ciphertextSpan.Length];
++        Span<byte> decryptedSpan = decryptedData.AsSpan();
++
++        DecryptSlice(ciphertextSpan, keySpan, decryptedSpan);
++        return decryptedData;
++    }
++
++    public byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key)
++    {
++        const int encryptionBlockSize = 0x1000;
++
++        Span<byte> ciphertextSpan = ciphertext.AsSpan();
++        ReadOnlySpan<byte> keySpan = key.Span;
++
++        var decryptedData = new byte[ciphertextSpan.Length];
++        Span<byte> decryptedSpan = decryptedData.AsSpan();
++
++        var currentOffset = 0;
++        while (currentOffset != ciphertextSpan.Length)
++        {
++            var currentBlockSize = Math.Min(ciphertext.Length - currentOffset, encryptionBlockSize);
++
++            Span<byte> currentEncrypted = ciphertextSpan.Slice(currentOffset, currentBlockSize);
++            Span<byte> currentDecrypted = decryptedSpan.Slice(currentOffset, currentBlockSize);
++            DecryptSlice(currentEncrypted, keySpan, currentDecrypted);
++
++            currentOffset += currentBlockSize;
++        }
++
++        return decryptedData;
++    }
++}
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmSM4.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmSM4.cs
+new file mode 100644
+index 0000000..ba247b3
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/FConfigurableCryptoAlgorithmSM4.cs
+@@ -0,0 +1,78 @@
++using System.Buffers.Binary;
++using System.Numerics;
++
++namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Algorithms;
++
++public class FConfigurableCryptoAlgorithmSM4 : IConfigurableCryptoAlgorithm
++{
++    // The client uses a non-bijective S-box with the standard SM4 round structure.
++    // Extracted from NRC-Win64-Shipping.exe at file offset 0x7666990.
++    private static readonly byte[] Sbox =
++    [
++        0xd6, 0x90, 0xe9, 0xfe, 0xcc, 0xe1, 0x3d, 0xb7, 0x16, 0xb6, 0x14, 0xc2, 0x28, 0xfb, 0x2c, 0x05,
++        0x2b, 0x67, 0x9a, 0x76, 0x2a, 0xbe, 0x04, 0xc3, 0xaa, 0x44, 0x13, 0x26, 0x49, 0x86, 0x06, 0x99,
++        0x9c, 0x42, 0x50, 0xf4, 0x91, 0xef, 0x98, 0x7a, 0x33, 0x54, 0x0b, 0x43, 0xed, 0xcf, 0xac, 0x62,
++        0xe4, 0xb3, 0x1c, 0xa9, 0xc9, 0x08, 0xe8, 0x95, 0x80, 0xdf, 0x94, 0xfa, 0x75, 0x8f, 0x3f, 0xa6,
++        0x47, 0x07, 0xa7, 0xfc, 0xf3, 0x73, 0x17, 0xba, 0x83, 0x59, 0x3c, 0x19, 0xe6, 0x85, 0x4f, 0xa8,
++        0x68, 0x6b, 0x81, 0xb2, 0x71, 0x64, 0xda, 0x8b, 0xf8, 0xeb, 0x0f, 0x4b, 0x70, 0x56, 0x9d, 0x35,
++        0x1e, 0x24, 0x0e, 0x5e, 0x63, 0x58, 0xd1, 0xa2, 0x25, 0x22, 0x7c, 0x3b, 0x01, 0x21, 0x78, 0x87,
++        0xd4, 0x00, 0x46, 0x57, 0x9f, 0xd3, 0x27, 0x52, 0x4c, 0x36, 0x02, 0xe7, 0xa0, 0xc4, 0xc8, 0x9e,
++        0xea, 0xbf, 0x8a, 0xd2, 0x40, 0xc7, 0x38, 0xb5, 0xe3, 0x39, 0x4a, 0x4d, 0x20, 0x0a, 0x90, 0x08,
++        0x38, 0x57, 0xde, 0x24, 0x45, 0xc0, 0x77, 0x0e, 0x65, 0xb9, 0x70, 0xc1, 0x10, 0x9b, 0x18, 0x5a,
++        0xe0, 0x9c, 0xa3, 0xbc, 0x48, 0xe5, 0xd7, 0x05, 0x41, 0x34, 0x8d, 0x28, 0x82, 0x2e, 0x42, 0xc5,
++        0x6f, 0xa1, 0x72, 0xe2, 0xd5, 0x12, 0x4e, 0x28, 0x73, 0x97, 0x6d, 0x37, 0x92, 0x8e, 0xae, 0x95,
++        0x7d, 0xbd, 0x4a, 0x21, 0x29, 0x9b, 0x6a, 0x8d, 0x0c, 0x16, 0x8e, 0xb0, 0x45, 0x05, 0xe7, 0xfa,
++        0x7c, 0x5b, 0xca, 0xa8, 0x30, 0x53, 0x96, 0xa9, 0x5e, 0x9b, 0x2f, 0xcc, 0x99, 0x46, 0x68, 0x40,
++        0xe4, 0x4e, 0xd2, 0xc0, 0x20, 0x4a, 0x9f, 0xa5, 0x36, 0x60, 0x08, 0x1e, 0x9a, 0xe3, 0xf7, 0xfb,
++        0x7e, 0xc1, 0x2c, 0x9d, 0x66, 0x33, 0xa8, 0x5f, 0xc9, 0xb2, 0x1b, 0x53, 0x7b, 0x84, 0x0e, 0x16
++    ];
++
++    private static uint Substitute(uint value) =>
++        (uint) Sbox[value >> 24] << 24 |
++        (uint) Sbox[(value >> 16) & 255] << 16 |
++        (uint) Sbox[(value >> 8) & 255] << 8 |
++        Sbox[value & 255];
++
++    public byte[] Decrypt(byte[] ciphertext, ReadOnlyMemory<byte> key)
++    {
++        var material = key.Span;
++        var k0 = BinaryPrimitives.ReadUInt32BigEndian(material) ^ 0xa3b1bac6u;
++        var k1 = BinaryPrimitives.ReadUInt32BigEndian(material[4..]) ^ 0x56aa3350u;
++        var k2 = BinaryPrimitives.ReadUInt32BigEndian(material[8..]) ^ 0x677d9197u;
++        var k3 = BinaryPrimitives.ReadUInt32BigEndian(material[12..]) ^ 0xb27022dcu;
++        Span<uint> rounds = stackalloc uint[32];
++        for (var i = 0; i < 32; i++)
++        {
++            uint ck = 0;
++            for (var j = 0; j < 4; j++)
++                ck = (ck << 8) | (uint) (((4 * i + j) * 7) & 255);
++            var t = Substitute(k1 ^ k2 ^ k3 ^ ck);
++            var next = k0 ^ t ^ BitOperations.RotateLeft(t, 13) ^ BitOperations.RotateLeft(t, 23);
++            rounds[i] = next;
++            (k0, k1, k2, k3) = (k1, k2, k3, next);
++        }
++
++        for (var offset = 0; offset < ciphertext.Length; offset += 16)
++        {
++            var block = ciphertext.AsSpan(offset, 16);
++            var x0 = BinaryPrimitives.ReadUInt32BigEndian(block);
++            var x1 = BinaryPrimitives.ReadUInt32BigEndian(block[4..]);
++            var x2 = BinaryPrimitives.ReadUInt32BigEndian(block[8..]);
++            var x3 = BinaryPrimitives.ReadUInt32BigEndian(block[12..]);
++            for (var i = 31; i >= 0; i--)
++            {
++                var t = Substitute(x1 ^ x2 ^ x3 ^ rounds[i]);
++                var next = x0 ^ t ^ BitOperations.RotateLeft(t, 2) ^ BitOperations.RotateLeft(t, 10)
++                           ^ BitOperations.RotateLeft(t, 18) ^ BitOperations.RotateLeft(t, 24);
++                (x0, x1, x2, x3) = (x1, x2, x3, next);
++            }
++            BinaryPrimitives.WriteUInt32BigEndian(block, x3);
++            BinaryPrimitives.WriteUInt32BigEndian(block[4..], x2);
++            BinaryPrimitives.WriteUInt32BigEndian(block[8..], x1);
++            BinaryPrimitives.WriteUInt32BigEndian(block[12..], x0);
++        }
++        return ciphertext;
++    }
++
++    public byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key) => Decrypt(ciphertext, key);
++}
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/IConfigurableCryptoAlgorithm.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/IConfigurableCryptoAlgorithm.cs
+new file mode 100644
+index 0000000..b40a578
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/Algorithms/IConfigurableCryptoAlgorithm.cs
+@@ -0,0 +1,7 @@
++namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Algorithms;
++
++public interface IConfigurableCryptoAlgorithm
++{
++    byte[] Decrypt(byte[] ciphertext, ReadOnlyMemory<byte> key);
++    byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key);
++}
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/FConfigurableCrypto.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/FConfigurableCrypto.cs
+new file mode 100644
+index 0000000..3a8884a
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/FConfigurableCrypto.cs
+@@ -0,0 +1,180 @@
++using System.Security.Cryptography;
++using System.Text;
++using CUE4Parse.Encryption.Aes;
++using CUE4Parse.GameTypes.RocoKingdomWorld.Encryption.Algorithms;
++
++namespace CUE4Parse.GameTypes.RocoKingdomWorld.Encryption;
++
++public static class FConfigurableCrypto
++{
++    private readonly record struct CryptoStrategy(byte KeyId, byte AlgorithmId)
++    {
++        private const byte FileBasedKeyId = 0x80;
++
++        public bool IsFileBasedKey => KeyId == FileBasedKeyId;
++        public bool IsDefaultAesKey => KeyId == 0;
++    }
++
++    private static readonly List<IConfigurableCryptoAlgorithm> _algorithms;
++    private static readonly List<byte[]> _keyMaterial;
++    private static readonly List<CryptoStrategy> _strategies;
++
++    private static ReadOnlySpan<byte> DerivationSeed => "NRC_CRYPTO_OBFUSCATION_SEED2026\x07"u8;
++
++    static FConfigurableCrypto()
++    {
++        _algorithms =
++        [
++            new FConfigurableCryptoAlgorithmAES(),
++            new FConfigurableCryptoAlgorithmSM4(),
++            new FConfigurableCryptoAlgorithmMLE(),
++            new FConfigurableCryptoAlgorithmNotImplemented("RC5"),
++            new FConfigurableCryptoAlgorithmNotImplemented("XTEA"),
++            new FConfigurableCryptoAlgorithmNotImplemented("Speck"),
++            new FConfigurableCryptoAlgorithmNotImplemented("Salsa20"),
++            new FConfigurableCryptoAlgorithmNotImplemented("Simon"),
++            new FConfigurableCryptoAlgorithmNotImplemented("ChaCha20")
++        ];
++
++        _keyMaterial =
++        [
++            [],
++            [
++                0xdf, 0x1b, 0x06, 0x73, 0xb2, 0xf4, 0x1a, 0x73, 0x5b, 0xc4, 0xce, 0x06, 0x84, 0xdc, 0x6f, 0x15, 0xad,
++                0x4f, 0xc6, 0x84, 0xf6, 0x88, 0xb4, 0x74, 0x54, 0x32, 0x19, 0x34, 0xea, 0xb3, 0x7a, 0xff
++            ],
++            [
++                0x7c, 0xe3, 0x61, 0x9c, 0xc9, 0x04, 0xe1, 0xfe, 0xe2, 0xee, 0x03, 0x77, 0xbb, 0xde, 0xc0, 0xe5, 0xbc,
++                0xb7, 0x61, 0xe8, 0xfc, 0xcf, 0x8e, 0x81, 0x62, 0x03, 0x21, 0x55, 0x4a, 0x96, 0x41, 0xf7
++            ],
++            [
++                0xe0, 0x8e, 0x51, 0x6e, 0xb7, 0xa3, 0x88, 0x8e, 0xad, 0x93, 0x8c, 0xd6, 0xaa, 0x9c, 0x82, 0x8a, 0x25,
++                0x85, 0x87, 0x7e, 0xab, 0x46, 0xc9, 0x69, 0x4a, 0x62, 0x5d, 0x1b, 0xa2, 0xff, 0x05, 0x9f
++            ],
++            [
++                0x60, 0xd2, 0xf9, 0x57, 0x8a, 0x03, 0x22, 0xed, 0x62, 0x31, 0xed, 0xc8, 0xd7, 0x5d, 0x03, 0x2e, 0x80,
++                0x54, 0x33, 0x9d, 0x37, 0x13, 0x2f, 0x6f, 0x52, 0xba, 0xab, 0xa6, 0xfe, 0xea, 0x11, 0x55
++            ],
++            [
++                0x23, 0x68, 0xf2, 0x14, 0xed, 0xd0, 0xf1, 0x8b, 0xc0, 0x10, 0x34, 0xcf, 0x99, 0x62, 0x0f, 0x5d, 0x64,
++                0x0d, 0x60, 0x23, 0x48, 0x0a, 0x90, 0x87, 0x19, 0xd4, 0x9f, 0x5e, 0xc5, 0xc4, 0x7c, 0xa3
++            ]
++        ];
++
++        _strategies =
++        [
++            new CryptoStrategy(0, 0)
++        ];
++
++        for (byte i = 0; i < _algorithms.Count; i++)
++        {
++            for (byte j = 1; j < _keyMaterial.Count - 1; j++) // the last key is not used??
++            {
++                _strategies.Add(new CryptoStrategy(j, i));
++            }
++            _strategies.Add(new CryptoStrategy(0x80, i));
++        }
++    }
++
++    private sealed class FConfigurableCryptoAlgorithmNotImplemented(string name) : IConfigurableCryptoAlgorithm
++    {
++        public byte[] Decrypt(byte[] ciphertext, ReadOnlyMemory<byte> key)
++        {
++            throw new NotImplementedException($"Algorithm {name} not yet implemented");
++        }
++
++        public byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key)
++        {
++            throw new NotImplementedException($"Algorithm {name} not yet implemented");
++        }
++    }
++
++    private static byte[] DeriveFileNameKey(string fileName)
++    {
++        var name = Path.GetFileNameWithoutExtension(fileName).ToLower();
++        var encoded = Encoding.Unicode.GetBytes(name);
++
++        using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
++        sha1.AppendData(encoded);
++        sha1.AppendData(DerivationSeed[..16]);
++        var shaDigest = sha1.GetCurrentHash();
++
++        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
++        md5.AppendData(shaDigest);
++        md5.AppendData(DerivationSeed[16..]);
++        var xorKey = md5.GetCurrentHash();
++
++        var outputKey = new byte[32];
++        for (int i = 0; i < 16; i++)
++        {
++            outputKey[i] = (byte) (xorKey[i] ^ DerivationSeed[i]);
++        }
++        for (int i = 0; i < 16; i++)
++        {
++            outputKey[16 + i] = (byte) (xorKey[i] ^ DerivationSeed[DerivationSeed.Length - i - 1]);
++        }
++
++        return outputKey;
++    }
++
++    private static byte[] DeriveKey(byte[] keyMaterial)
++    {
++        var outputKey = new byte[keyMaterial.Length];
++        var outputKeySpan = outputKey.AsSpan();
++        var processed = 0;
++        byte round = 0;
++
++        using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
++        while (processed != outputKey.Length)
++        {
++            sha1.AppendData(keyMaterial);
++            sha1.AppendData(DerivationSeed);
++            sha1.AppendData(new ReadOnlySpan<byte>(ref round));
++            var currentHash = sha1.GetHashAndReset();
++
++            var currentSize = Math.Min(outputKey.Length - processed, currentHash.Length);
++            currentHash.AsSpan(0, currentSize).CopyTo(outputKeySpan.Slice(processed, currentSize));
++
++            round++;
++            processed += currentSize;
++        }
++
++        return outputKey;
++    }
++
++    private static byte[] GetKeyForStrategy(in CryptoStrategy strategy, FAesKey? masterKey, string? fileName)
++    {
++        if (strategy.IsDefaultAesKey)
++        {
++            if (masterKey == null)
++                throw new ArgumentNullException(nameof(masterKey));
++
++            return masterKey.Key;
++        }
++
++        if (strategy.IsFileBasedKey)
++        {
++            if (fileName == null)
++                throw new ArgumentNullException(nameof(fileName));
++
++            return DeriveFileNameKey(fileName);
++        }
++
++        var keyMaterial = _keyMaterial[strategy.KeyId];
++        return DeriveKey(keyMaterial);
++    }
++
++    public static byte[] Decrypt(byte[] ciphertext, byte strategyIndex, FAesKey? masterKey, string? fileName)
++    {
++        CryptoStrategy strategy = _strategies[strategyIndex];
++        var key = GetKeyForStrategy(strategy, masterKey, fileName);
++        return _algorithms[strategy.AlgorithmId].Decrypt(ciphertext, key);
++    }
++
++    public static byte[] DecryptChunked(byte[] ciphertext, byte strategyIndex, FAesKey? masterKey, string? fileName)
++    {
++        CryptoStrategy strategy = _strategies[strategyIndex];
++        var key = GetKeyForStrategy(strategy, masterKey, fileName);
++        return _algorithms[strategy.AlgorithmId].DecryptChunked(ciphertext, key);
++    }
++}
+diff --git a/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs
+new file mode 100644
+index 0000000..9d28bc5
+--- /dev/null
++++ b/CUE4Parse/GameTypes/RocoKingdomWorld/Encryption/NRCPakFileReader.cs
+@@ -0,0 +1,124 @@
++using System.Buffers.Binary;
++using System.Runtime.CompilerServices;
++using System.Runtime.InteropServices;
++using CUE4Parse.Encryption.Aes;
++using CUE4Parse.GameTypes.RocoKingdomWorld.Encryption;
++using CUE4Parse.UE4.Assets.Objects;
++using CUE4Parse.UE4.Pak.Objects;
++using CUE4Parse.UE4.Readers;
++using CUE4Parse.Utils;
++
++namespace CUE4Parse.UE4.Pak;
++
++public partial class PakFileReader
++{
++    private byte[] NRCExtractEntry(FArchive reader, FPakEntry pakEntry, FByteBulkDataHeader? header = null)
++    {
++        var alignment = pakEntry.IsEncrypted ? Aes.ALIGN : 1;
++
++        long offset = 0;
++        var requestedSize = (int) pakEntry.UncompressedSize;
++        if (header is { } bulk)
++        {
++            offset = bulk.OffsetInFile;
++            requestedSize = (int) bulk.SizeOnDisk;
++        }
++
++        if (pakEntry.IsCompressed)
++        {
++            var compressionBlockSize = (int) pakEntry.CompressionBlockSize;
++            var firstBlockIndex = offset / compressionBlockSize;
++            var lastBlockIndex = (offset + requestedSize - 1) / compressionBlockSize;
++
++            // blocks are full size, except potentially the last one
++            var numBlocks = lastBlockIndex - firstBlockIndex + 1;
++            var bufferSize = numBlocks * compressionBlockSize;
++            if (lastBlockIndex == (int) ((pakEntry.UncompressedSize - 1) / compressionBlockSize))
++            {
++                var lastBlockInFileSize = (int) (pakEntry.UncompressedSize % compressionBlockSize);
++                if (lastBlockInFileSize > 0)
++                    bufferSize -= compressionBlockSize - lastBlockInFileSize;
++            }
++
++            var uncompressed = new byte[bufferSize];
++            var uncompressedOff = 0;
++
++            var compressedBuffer = Array.Empty<byte>();
++            // decompress the required blocks
++            for (var blockIndex = firstBlockIndex; blockIndex <= lastBlockIndex; blockIndex++)
++            {
++                var block = pakEntry.CompressionBlocks[blockIndex];
++                var blockSize = (int) block.Size;
++                var srcSize = blockSize.Align(alignment);
++                if (srcSize > compressedBuffer.Length)
++                {
++                    compressedBuffer = new byte[srcSize];
++                }
++
++                // Read the compressed block
++                reader.ReadAt(block.CompressedStart, compressedBuffer, 0, srcSize);
++
++                // Each compression block is encrypted as a single MLE slice, not as part of a chunked stream.
++                // Pass exactly srcSize: MLE derives its block layout from the ciphertext length.
++                var compressed = pakEntry.IsEncrypted
++                    ? FConfigurableCrypto.Decrypt(compressedBuffer[..srcSize], (byte) pakEntry.CustomData, AesKey, pakEntry.Name)
++                    : compressedBuffer;
++
++                // Calculate the uncompressed size,
++                // its either just the compression block size,
++                // or if it's the last block, it's the remaining data size
++                var uncompressedSize = (int) Math.Min(compressionBlockSize, pakEntry.UncompressedSize - blockIndex * compressionBlockSize);
++                Compression.Compression.Decompress(compressed, 0, blockSize, uncompressed, uncompressedOff, uncompressedSize, pakEntry.CompressionMethod);
++                uncompressedOff += uncompressedSize;
++            }
++
++            var offsetInFirstBlock = offset - firstBlockIndex * compressionBlockSize;
++            if (offsetInFirstBlock == 0 && requestedSize == bufferSize)
++                return uncompressed;
++
++            var result = new byte[requestedSize];
++            Array.Copy(uncompressed, offsetInFirstBlock, result, 0, requestedSize);
++            return result;
++        }
++
++        // Pak Entry is written before the file data,
++        // but it's the same as the one from the index, just without a name
++        // We don't need to serialize that again so + file.StructSize
++
++        var readOffset = offset & ~((long) alignment - 1);
++        var dataOffset = offset - readOffset;
++        var readSize = (dataOffset + requestedSize).Align(alignment);
++
++        var data = reader.ReadBytesAt(pakEntry.Offset + pakEntry.StructSize + readOffset, (int) readSize);
++        if (pakEntry.IsEncrypted)
++            data = FConfigurableCrypto.DecryptChunked(data, (byte) pakEntry.CustomData, AesKey, pakEntry.Name);
++
++        if (dataOffset == 0 && requestedSize == data.Length)
++            return data;
++
++        var chunk = new byte[requestedSize];
++        Array.Copy(data, dataOffset, chunk, 0, requestedSize);
++        return chunk;
++    }
++
++    public byte[] NRCExtract(FArchive reader, FPakEntry pakEntry, FByteBulkDataHeader? header = null)
++    {
++        var data = NRCExtractEntry(reader, pakEntry, header);
++        if (data.Length > 8 && BinaryPrimitives.ReadUInt64LittleEndian(data) == 0x7C3F9A215E8B4D26)
++        {
++            FConfigurableCryptoInfoHeader cryptoHeader = MemoryMarshal.Read<FConfigurableCryptoInfoHeader>(data);
++            var encrypted = data[Unsafe.SizeOf<FConfigurableCryptoInfoHeader>()..];
++            return FConfigurableCrypto.Decrypt(encrypted, (byte) cryptoHeader.StrategyIndex, AesKey, pakEntry.Name)[..cryptoHeader.DecryptedSize];
++        }
++
++        return data;
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    private struct FConfigurableCryptoInfoHeader
++    {
++        public ulong Magic;
++        public uint StrategyIndex;
++        public int DecryptedSize;
++    }
++}
+diff --git a/CUE4Parse/UE4/Pak/Objects/FPakEntry.cs b/CUE4Parse/UE4/Pak/Objects/FPakEntry.cs
+index 1b7530c..63e397f 100644
+--- a/CUE4Parse/UE4/Pak/Objects/FPakEntry.cs
++++ b/CUE4Parse/UE4/Pak/Objects/FPakEntry.cs
+@@ -169,6 +169,16 @@ public FPakEntry(PakFileReader reader, string path, GenericBufferReader Ar, int
+             CustomData = Ar.Read<byte>();
+         }
+ 
++        // RocoKingdomWorld V12: bitfield layout is different
++        // bits 16-21 (6 bits) store the encryption strategy index, not part of compressionBlocksCount
++        // compressionBlocksCount is only 10 bits (bits 6-15)
++        if (reader.Game == GAME_RocoKingdomWorld && reader.Info.Version >= PakFile_Version_Utf8PakDirectory)
++        {
++            CustomData = (int)((bitfield >> 16) & 0x3F);
++            // Clear bits 16-21 so the standard code reads the correct compressionBlocksCount
++            bitfield &= ~(0x3Fu << 16);
++        }
++
+         if (reader.Game is GAME_InfinityNikki)
+         {
+             var compressionBlocksNum = (bitfield >> 6) & 0xFFFF;
+diff --git a/CUE4Parse/UE4/Pak/Objects/FPakInfo.cs b/CUE4Parse/UE4/Pak/Objects/FPakInfo.cs
+index 4e5d6c7..3f30cc8 100644
+--- a/CUE4Parse/UE4/Pak/Objects/FPakInfo.cs
++++ b/CUE4Parse/UE4/Pak/Objects/FPakInfo.cs
+@@ -534,6 +534,12 @@ private FPakInfo(FArchive Ar, OffsetsToTry offsetToTry)
+             }
+         }
+ 
++        // RocoKingdomWorld V12: Custom encryption data (strategy index)
++        if (Ar.Game == GAME_RocoKingdomWorld && Version >= EPakFileVersion.PakFile_Version_Utf8PakDirectory)
++        {
++            CustomEncryptionData = Ar.ReadBytes(1);
++        }
++
+         // Written at the tail so the trailer for older versions remains byte-compatible. Paks authored before
+         // this version leave PakchunkIndex at INDEX_NONE, and the reader falls back to deriving it from the filename.
+         if (Version >= EPakFileVersion.PakFile_Version_PakchunkIndex && Ar.Game >= GAME_UE6_0)
+diff --git a/CUE4Parse/UE4/Pak/PakFileReader.cs b/CUE4Parse/UE4/Pak/PakFileReader.cs
+index fd5b9fb..e710360 100644
+--- a/CUE4Parse/UE4/Pak/PakFileReader.cs
++++ b/CUE4Parse/UE4/Pak/PakFileReader.cs
+@@ -73,7 +73,7 @@ or GAME_Snowbreak or GAME_TorchlightInfinite or GAME_TowerOfFantasy
+                 or GAME_TheDivisionResurgence or GAME_QQ or GAME_DreamStar
+                 or GAME_EtheriaRestart or GAME_DeadByDaylight_Old or GAME_WorldofJadeDynasty
+                 or GAME_EmbersofTheUncrowned or GAME_ValorantSource or GAME_PUBGMobile
+-                or GAME_PUBGLite or GAME_DragonSwordAwakening => true,
++                or GAME_PUBGLite or GAME_DragonSwordAwakening or GAME_RocoKingdomWorld => true,
+             _ => false
+         };
+     }
+@@ -94,6 +94,16 @@ public override byte[] Extract(VfsEntry entry, FByteBulkDataHeader? header = nul
+         var reader = IsConcurrent ? (FArchive) Ar.Clone() : Ar;
+         var alignment = pakEntry.IsEncrypted ? Aes.ALIGN : 1;
+ 
++        // RocoKingdomWorld V12 uses configurable crypto with per-entry strategy and chunked decryption
++        if (Game == GAME_RocoKingdomWorld && Info.Version >= PakFile_Version_Utf8PakDirectory)
++        {
++            var resultData = NRCExtract(reader, pakEntry, header);
++            // Handle Lua bytecode decryption
++            if (pakEntry.Extension is "luac")
++                return GameTypes.RocoKingdomWorld.Lua.NRCLua.DecryptLuaBytecode(pakEntry.Path, resultData);
++            return resultData;
++        }
++
+         if (Game is GAME_PUBGMobile or GAME_PUBGLite) // There's so many changes I'll just leave it here
+             return PUBGMobileExtract(reader, pakEntry, header);
+ 

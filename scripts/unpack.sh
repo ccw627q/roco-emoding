@@ -50,6 +50,8 @@ export CUE4PARSE_DIR
 #   (约占 9 成,导致 AES 对整段解密 padding 失败),补丁剥头后再解密。
 # - nrc-pak-mle-block.patch: V12 压缩块必须逐块单段 MLE 解密,不能按 4KB 连续分块;需要克隆
 #   里已有本地 V12 自定义加密支持 (FConfigurableCrypto/NRCPakFileReader),详见 docs/pak-v12-mle.md。
+# - nrc-sm4-custom-sbox.patch: 补齐本地 V12 自定义加密和 SM4 变体(客户端自定义非置换 S-box),
+#   其中 NRCPakFileReader 已含逐块 MLE 修复;详见 docs/pak-v12-mle.md。
 # 新补丁直接放进 patches/, 无需改脚本。
 for PATCH in "$SCRIPT_DIR"/unpack/patches/*.patch; do
     [[ -f "$PATCH" ]] || continue

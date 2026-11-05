@@ -8,6 +8,7 @@
 #   - V12 PAK (strategy 0x01~0x0F): 可配置加密系统 ✓ 完全支持
 #     • 压缩块: 逐块单段 MLE 解密 (每个压缩块独立加密, 不能按 4KB 连续分块)
 #     • 未压缩大文件: 按 4KB 分块解密
+#   - V12 SM4 变体: 客户端自定义非置换 S-box ✓ 2026-11-05 起支持
 #     • 全部 V11/V12 PAK 挂载成功
 
 $ErrorActionPreference = "Stop"

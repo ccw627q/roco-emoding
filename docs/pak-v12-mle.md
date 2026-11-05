@@ -62,6 +62,27 @@ var compressed = pakEntry.IsEncrypted
 
 仓库内补丁：`scripts/unpack/patches/nrc-pak-mle-block.patch`，由 `scripts/unpack.sh` 自动应用。
 
+## SM4 PAK（2026-11-05）
+
+2026-11-05 更新后有 17 个 pak 改用 SM4。它们使用标准 SM4 的 FK/CK、32 轮结构和大端字序，
+但 S-box 是客户端魔改的**非置换表**：256 字节里只有 199 个不同值，位于
+`NRC-Win64-Shipping.exe` 文件偏移 `0x7666990`（256 字节）。
+
+不能用“S-box 是否为 256 个唯一值”来排除它——SM4 轮函数并不要求 S-box 可逆。密钥无需重新抓包，
+仍由原有 KDF 派生：
+
+- customData `6/7/8`：key1/key2/key3 经 `DeriveKey` 后取前 16 字节。
+- customData `10`：`DeriveFileNameKey` 后取前 16 字节。
+
+实现是 ECB、16 字节分块，解密轮密钥按 31→0 使用。仓库补丁
+`scripts/unpack/patches/nrc-sm4-custom-sbox.patch` 同时补齐 `FConfigurableCrypto`、
+`NRCPakFileReader`、`Algorithms/` 和 pak 字段读取，`unpack.sh` 会自动应用。
+
+验证标准是完整索引哈希，而不是只看能读出字符串：
+
+- 17 个 SM4 pak 解密后 `SHA1(index[..IndexSize]) == FPakInfo.IndexHash`。
+- 156 个 pak 全部挂载，2375 份 RocoBinData 解析 0 失败。
+
 ## 验证
 
 ### Windows（`update_game.ps1` 使用的本地工具）
@@ -104,14 +125,16 @@ CUE4PARSE_DIR=~/Git/gh/CUE4Parse ./scripts/unpack.sh --list CommonStatic
 ## 交接注意
 
 - **Windows 一键更新用本地 gitignore 的工具，不在仓库里**：
-  - `E:\rocom-capture\CUE4Parse_src\`：本地修改版 CUE4Parse，含 V12 自定义加密
+  - `E:\rocom-capture\CUE4Parse_src\`：本地修改版 CUE4Parse，含 V12 自定义加密与 SM4
     （`FConfigurableCrypto`、`Algorithms/`、`NRCPakFileReader.cs`，以及对 `FPakEntry.cs`、
     `FPakInfo.cs`、`PakFileReader.cs`、`RocoKingdomWorldAes.cs` 的改动）。
   - `E:\rocom-capture\NrcUnpack\`：Windows 解包器（含 `--inspect` 诊断参数）。
   - `update_game.ps1` / `auto_update.ps1` 每次先 `dotnet build` 这份源码再运行，所以修源码后
     直接重跑脚本即可生效。
-- 换机器时：要么复制整个 `CUE4Parse_src`，要么在目标 CUE4Parse 克隆里补齐上述 V12 文件/改动，
-  再应用 `nrc-pak-mle-block.patch`。只打这一行补丁而克隆里没有 `NRCPakFileReader.cs` 是不会生效的。
+- 换机器时：加密/pak/SM4 部分应用 `nrc-sm4-custom-sbox.patch` 即可；Lua MLE 支持仍需
+  `nrc` 分支的 `NRCLua.cs` / `NRCLuaReader.cs` 等（见文末），最省事仍是复制整个 `CUE4Parse_src`。
+  新补丁里的 `NRCPakFileReader.cs` 已包含逐块 MLE 修复，因此在全新克隆上
+  `nrc-pak-mle-block.patch` 会跳过，两者效果一致。
 - `scripts/unpack/` 是 Linux 侧解包器，本身不实现解密，只引用 `CUE4PARSE_DIR` 指向的 CUE4Parse。
 - 以后看到 `Failed to decompress`，先看 `update_game.ps1` 在 exit 2 时打印的 `[err]` 清单，再按
   本文核对 pak 条目的 `version/customData/compression/blocks`。
@@ -155,4 +178,5 @@ CUE4PARSE_DIR=~/Git/gh/CUE4Parse ./scripts/unpack.sh --list CommonStatic
 
 > 换机器时若要复现 MLE Lua 支持，直接取 `nrc` 分支的 `NRCLua.cs` / `NRCLuaReader.cs` /
   `FLua54Reader.cs`（DefaultHeader）/ `FConfigurableCryptoAlgorithmMLE.cs`（公开 DecryptSlice），
-> 或复制本机完整 `CUE4Parse_src`。本仓库跟踪的补丁仍只有 pak 压缩块和 AES luac 头两个。
+> 或复制本机完整 `CUE4Parse_src`。本仓库跟踪的补丁现在有三个：pak 压缩块、SM4 自定义加密、
+> AES luac 头。
