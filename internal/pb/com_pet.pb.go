@@ -7166,8 +7166,6 @@ func (x *ColorInfo) GetObjId() uint64 {
 type GlassColorRandomInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ColorList     []*ColorInfo           `protobuf:"bytes,1,rep,name=color_list,json=colorList" json:"color_list,omitempty"`
-	BlackWhiteNum *uint32                `protobuf:"varint,2,opt,name=black_white_num,json=blackWhiteNum" json:"black_white_num,omitempty"`
-	BlackWhiteVer *uint64                `protobuf:"varint,3,opt,name=black_white_ver,json=blackWhiteVer" json:"black_white_ver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7207,20 +7205,6 @@ func (x *GlassColorRandomInfo) GetColorList() []*ColorInfo {
 		return x.ColorList
 	}
 	return nil
-}
-
-func (x *GlassColorRandomInfo) GetBlackWhiteNum() uint32 {
-	if x != nil && x.BlackWhiteNum != nil {
-		return *x.BlackWhiteNum
-	}
-	return 0
-}
-
-func (x *GlassColorRandomInfo) GetBlackWhiteVer() uint64 {
-	if x != nil && x.BlackWhiteVer != nil {
-		return *x.BlackWhiteVer
-	}
-	return 0
 }
 
 type PetBoxFilterItem struct {
@@ -7932,12 +7916,10 @@ const file_com_pet_proto_rawDesc = "" +
 	"\tColorInfo\x12\x19\n" +
 	"\bcolor_id\x18\x01 \x01(\rR\acolorId\x12\"\n" +
 	"\rvalid_ms_time\x18\x02 \x01(\x03R\vvalidMsTime\x12\x15\n" +
-	"\x06obj_id\x18\x03 \x01(\x04R\x05objId\"\x96\x01\n" +
+	"\x06obj_id\x18\x03 \x01(\x04R\x05objId\"F\n" +
 	"\x14GlassColorRandomInfo\x12.\n" +
 	"\n" +
-	"color_list\x18\x01 \x03(\v2\x0f.Next.ColorInfoR\tcolorList\x12&\n" +
-	"\x0fblack_white_num\x18\x02 \x01(\rR\rblackWhiteNum\x12&\n" +
-	"\x0fblack_white_ver\x18\x03 \x01(\x04R\rblackWhiteVer\"V\n" +
+	"color_list\x18\x01 \x03(\v2\x0f.Next.ColorInfoR\tcolorList\"V\n" +
 	"\x10PetBoxFilterItem\x12*\n" +
 	"\x04rule\x18\x01 \x01(\x0e2\x16.dataconfig.FilterRuleR\x04rule\x12\x16\n" +
 	"\x06values\x18\x02 \x03(\rR\x06values*f\n" +

@@ -1537,8 +1537,6 @@ const (
 	BattleType_BT_SEASONBOSS                      BattleType = 38
 	BattleType_BT_PVP_GAME1                       BattleType = 39
 	BattleType_BT_PVP_GAME2                       BattleType = 40
-	BattleType_BT_PVP_GAME3                       BattleType = 44
-	BattleType_BT_PVP_GAME4                       BattleType = 45
 )
 
 // Enum value maps for BattleType.
@@ -1584,8 +1582,6 @@ var (
 		38: "BT_SEASONBOSS",
 		39: "BT_PVP_GAME1",
 		40: "BT_PVP_GAME2",
-		44: "BT_PVP_GAME3",
-		45: "BT_PVP_GAME4",
 	}
 	BattleType_value = map[string]int32{
 		"BT_INVALID":                         0,
@@ -1628,8 +1624,6 @@ var (
 		"BT_SEASONBOSS":                      38,
 		"BT_PVP_GAME1":                       39,
 		"BT_PVP_GAME2":                       40,
-		"BT_PVP_GAME3":                       44,
-		"BT_PVP_GAME4":                       45,
 	}
 )
 
@@ -2049,7 +2043,6 @@ const (
 	InteractConditionType_INTERACT_COND_NONE                     InteractConditionType = 0
 	InteractConditionType_INTERACT_COND_COMMON_DEMANDS           InteractConditionType = 1
 	InteractConditionType_INTERACT_COND_NPC_CREATOR_AND_TOGETHER InteractConditionType = 2
-	InteractConditionType_INTERACT_COND_VIREM_DEMAND             InteractConditionType = 9
 )
 
 // Enum value maps for InteractConditionType.
@@ -2058,13 +2051,11 @@ var (
 		0: "INTERACT_COND_NONE",
 		1: "INTERACT_COND_COMMON_DEMANDS",
 		2: "INTERACT_COND_NPC_CREATOR_AND_TOGETHER",
-		9: "INTERACT_COND_VIREM_DEMAND",
 	}
 	InteractConditionType_value = map[string]int32{
 		"INTERACT_COND_NONE":                     0,
 		"INTERACT_COND_COMMON_DEMANDS":           1,
 		"INTERACT_COND_NPC_CREATOR_AND_TOGETHER": 2,
-		"INTERACT_COND_VIREM_DEMAND":             9,
 	}
 )
 
@@ -2641,7 +2632,6 @@ const (
 	ActionType_ACT_NPC_RENAME                           ActionType = 246
 	ActionType_ACT_NPC_PICK_AS_NAMED_ITEM               ActionType = 247
 	ActionType_ACT_CHANGE_TOD_PET                       ActionType = 248
-	ActionType_ACT_BLINDBOX_OPEN                        ActionType = 266
 	ActionType_ACT_HOME_PET_CHECK_IN                    ActionType = 301
 	ActionType_ACT_HOME_PET_GET_BACK                    ActionType = 302
 	ActionType_ACT_HOME_PET_FEED                        ActionType = 303
@@ -2838,7 +2828,6 @@ const (
 	ActionType_ACT_OPENLOTTERYCHEST_PET                 ActionType = 10178
 	ActionType_ACT_TOUCHLIGHT_PET                       ActionType = 10179
 	ActionType_ACT_ACTIVITY_COMPOSE_INTERACT            ActionType = 10182
-	ActionType_ACT_TOKEN_USE_VITEM                      ActionType = 10185
 	ActionType_ACT_BOND_NONE                            ActionType = 10301
 	ActionType_ACT_BOND_GIFT                            ActionType = 10302
 	ActionType_ACT_BOND_FIND                            ActionType = 10303
@@ -3073,7 +3062,6 @@ var (
 		246:   "ACT_NPC_RENAME",
 		247:   "ACT_NPC_PICK_AS_NAMED_ITEM",
 		248:   "ACT_CHANGE_TOD_PET",
-		266:   "ACT_BLINDBOX_OPEN",
 		301:   "ACT_HOME_PET_CHECK_IN",
 		302:   "ACT_HOME_PET_GET_BACK",
 		303:   "ACT_HOME_PET_FEED",
@@ -3270,7 +3258,6 @@ var (
 		10178: "ACT_OPENLOTTERYCHEST_PET",
 		10179: "ACT_TOUCHLIGHT_PET",
 		10182: "ACT_ACTIVITY_COMPOSE_INTERACT",
-		10185: "ACT_TOKEN_USE_VITEM",
 		10301: "ACT_BOND_NONE",
 		10302: "ACT_BOND_GIFT",
 		10303: "ACT_BOND_FIND",
@@ -3502,7 +3489,6 @@ var (
 		"ACT_NPC_RENAME":                           246,
 		"ACT_NPC_PICK_AS_NAMED_ITEM":               247,
 		"ACT_CHANGE_TOD_PET":                       248,
-		"ACT_BLINDBOX_OPEN":                        266,
 		"ACT_HOME_PET_CHECK_IN":                    301,
 		"ACT_HOME_PET_GET_BACK":                    302,
 		"ACT_HOME_PET_FEED":                        303,
@@ -3699,7 +3685,6 @@ var (
 		"ACT_OPENLOTTERYCHEST_PET":                 10178,
 		"ACT_TOUCHLIGHT_PET":                       10179,
 		"ACT_ACTIVITY_COMPOSE_INTERACT":            10182,
-		"ACT_TOKEN_USE_VITEM":                      10185,
 		"ACT_BOND_NONE":                            10301,
 		"ACT_BOND_GIFT":                            10302,
 		"ACT_BOND_FIND":                            10303,
@@ -4481,7 +4466,6 @@ const (
 	TaskKeyType_TKT_RP_BEHAVIOR_TRIGGERED              TaskKeyType = 392
 	TaskKeyType_TKT_WEAR_MEDAL                         TaskKeyType = 393
 	TaskKeyType_TKT_ACADEMY_ACTIVITY_OVER              TaskKeyType = 395
-	TaskKeyType_TKT_REPEATED_TASK_DONE                 TaskKeyType = 396
 	TaskKeyType_TKT_OTHER_MAX                          TaskKeyType = 400
 )
 
@@ -4657,7 +4641,6 @@ var (
 		392: "TKT_RP_BEHAVIOR_TRIGGERED",
 		393: "TKT_WEAR_MEDAL",
 		395: "TKT_ACADEMY_ACTIVITY_OVER",
-		396: "TKT_REPEATED_TASK_DONE",
 		400: "TKT_OTHER_MAX",
 	}
 	TaskKeyType_value = map[string]int32{
@@ -4830,7 +4813,6 @@ var (
 		"TKT_RP_BEHAVIOR_TRIGGERED":              392,
 		"TKT_WEAR_MEDAL":                         393,
 		"TKT_ACADEMY_ACTIVITY_OVER":              395,
-		"TKT_REPEATED_TASK_DONE":                 396,
 		"TKT_OTHER_MAX":                          400,
 	}
 )
@@ -11068,20 +11050,19 @@ func (BuffLevelRule) EnumDescriptor() ([]byte, []int) {
 type BuffReduceType int32
 
 const (
-	BuffReduceType_BRT_CODE                    BuffReduceType = 1
-	BuffReduceType_BRT_ROUND                   BuffReduceType = 2
-	BuffReduceType_BRT_ACT                     BuffReduceType = 3
-	BuffReduceType_BRT_HURT                    BuffReduceType = 4
-	BuffReduceType_BRT_BEFOREACT               BuffReduceType = 5
-	BuffReduceType_BRT_ROUND_RATIO             BuffReduceType = 6
-	BuffReduceType_BRT_TRIGGER                 BuffReduceType = 7
-	BuffReduceType_BRT_LAYER_ROUND             BuffReduceType = 8
-	BuffReduceType_BRT_SLEEP                   BuffReduceType = 9
-	BuffReduceType_BRT_RESTRAINT_ATTACK        BuffReduceType = 10
-	BuffReduceType_BRT_BACKHEAD                BuffReduceType = 11
-	BuffReduceType_BRT_SKILL                   BuffReduceType = 12
-	BuffReduceType_BRT_ROUND_SEVENTY_FIVE      BuffReduceType = 13
-	BuffReduceType_BRT_ROUND_SEVENTY_FIVE_LAST BuffReduceType = 14
+	BuffReduceType_BRT_CODE               BuffReduceType = 1
+	BuffReduceType_BRT_ROUND              BuffReduceType = 2
+	BuffReduceType_BRT_ACT                BuffReduceType = 3
+	BuffReduceType_BRT_HURT               BuffReduceType = 4
+	BuffReduceType_BRT_BEFOREACT          BuffReduceType = 5
+	BuffReduceType_BRT_ROUND_RATIO        BuffReduceType = 6
+	BuffReduceType_BRT_TRIGGER            BuffReduceType = 7
+	BuffReduceType_BRT_LAYER_ROUND        BuffReduceType = 8
+	BuffReduceType_BRT_SLEEP              BuffReduceType = 9
+	BuffReduceType_BRT_RESTRAINT_ATTACK   BuffReduceType = 10
+	BuffReduceType_BRT_BACKHEAD           BuffReduceType = 11
+	BuffReduceType_BRT_SKILL              BuffReduceType = 12
+	BuffReduceType_BRT_ROUND_SEVENTY_FIVE BuffReduceType = 13
 )
 
 // Enum value maps for BuffReduceType.
@@ -11100,23 +11081,21 @@ var (
 		11: "BRT_BACKHEAD",
 		12: "BRT_SKILL",
 		13: "BRT_ROUND_SEVENTY_FIVE",
-		14: "BRT_ROUND_SEVENTY_FIVE_LAST",
 	}
 	BuffReduceType_value = map[string]int32{
-		"BRT_CODE":                    1,
-		"BRT_ROUND":                   2,
-		"BRT_ACT":                     3,
-		"BRT_HURT":                    4,
-		"BRT_BEFOREACT":               5,
-		"BRT_ROUND_RATIO":             6,
-		"BRT_TRIGGER":                 7,
-		"BRT_LAYER_ROUND":             8,
-		"BRT_SLEEP":                   9,
-		"BRT_RESTRAINT_ATTACK":        10,
-		"BRT_BACKHEAD":                11,
-		"BRT_SKILL":                   12,
-		"BRT_ROUND_SEVENTY_FIVE":      13,
-		"BRT_ROUND_SEVENTY_FIVE_LAST": 14,
+		"BRT_CODE":               1,
+		"BRT_ROUND":              2,
+		"BRT_ACT":                3,
+		"BRT_HURT":               4,
+		"BRT_BEFOREACT":          5,
+		"BRT_ROUND_RATIO":        6,
+		"BRT_TRIGGER":            7,
+		"BRT_LAYER_ROUND":        8,
+		"BRT_SLEEP":              9,
+		"BRT_RESTRAINT_ATTACK":   10,
+		"BRT_BACKHEAD":           11,
+		"BRT_SKILL":              12,
+		"BRT_ROUND_SEVENTY_FIVE": 13,
 	}
 )
 
@@ -31319,8 +31298,6 @@ const (
 	PlayerTeamType_PTT_PVE_WEEKLY_CHALLENGE_FIGHT PlayerTeamType = 11
 	PlayerTeamType_PTT_PVP_BATTLE_6               PlayerTeamType = 12
 	PlayerTeamType_PTT_PVP_BATTLE_7               PlayerTeamType = 13
-	PlayerTeamType_PTT_PVP_BATTLE_RAND_3          PlayerTeamType = 14
-	PlayerTeamType_PTT_PVP_BATTLE_8               PlayerTeamType = 15
 )
 
 // Enum value maps for PlayerTeamType.
@@ -31340,8 +31317,6 @@ var (
 		11: "PTT_PVE_WEEKLY_CHALLENGE_FIGHT",
 		12: "PTT_PVP_BATTLE_6",
 		13: "PTT_PVP_BATTLE_7",
-		14: "PTT_PVP_BATTLE_RAND_3",
-		15: "PTT_PVP_BATTLE_8",
 	}
 	PlayerTeamType_value = map[string]int32{
 		"PTT_INVALID":                    0,
@@ -31358,8 +31333,6 @@ var (
 		"PTT_PVE_WEEKLY_CHALLENGE_FIGHT": 11,
 		"PTT_PVP_BATTLE_6":               12,
 		"PTT_PVP_BATTLE_7":               13,
-		"PTT_PVP_BATTLE_RAND_3":          14,
-		"PTT_PVP_BATTLE_8":               15,
 	}
 )
 
@@ -33994,7 +33967,6 @@ const (
 	FunctionEntrance_FE_SHAFE_PVP_RECORD               FunctionEntrance = 53070000
 	FunctionEntrance_FE_SHAFE_ACTIVITY_SIM             FunctionEntrance = 53080000
 	FunctionEntrance_FE_SHAFE_ACTIVITY_INVITE_FRIEND   FunctionEntrance = 53090000
-	FunctionEntrance_FE_SHARE_ACTIVITY_TARTPEACH_H5    FunctionEntrance = 53200000
 	FunctionEntrance_FE_QRLOGIN_IOS                    FunctionEntrance = 55010000
 	FunctionEntrance_FE_QRLOGIN_AOS                    FunctionEntrance = 55020000
 	FunctionEntrance_FE_COMMENT_MESSAGE_TRACE          FunctionEntrance = 57010000
@@ -34240,7 +34212,6 @@ var (
 		53070000: "FE_SHAFE_PVP_RECORD",
 		53080000: "FE_SHAFE_ACTIVITY_SIM",
 		53090000: "FE_SHAFE_ACTIVITY_INVITE_FRIEND",
-		53200000: "FE_SHARE_ACTIVITY_TARTPEACH_H5",
 		55010000: "FE_QRLOGIN_IOS",
 		55020000: "FE_QRLOGIN_AOS",
 		57010000: "FE_COMMENT_MESSAGE_TRACE",
@@ -34483,7 +34454,6 @@ var (
 		"FE_SHAFE_PVP_RECORD":               53070000,
 		"FE_SHAFE_ACTIVITY_SIM":             53080000,
 		"FE_SHAFE_ACTIVITY_INVITE_FRIEND":   53090000,
-		"FE_SHARE_ACTIVITY_TARTPEACH_H5":    53200000,
 		"FE_QRLOGIN_IOS":                    55010000,
 		"FE_QRLOGIN_AOS":                    55020000,
 		"FE_COMMENT_MESSAGE_TRACE":          57010000,
@@ -35820,7 +35790,6 @@ const (
 	RedPointReason_RPR_A2_ALL_FINISH_TOPIC                    RedPointReason = 108
 	RedPointReason_RPR_LEGEND_ALL_FINISH_TOPIC                RedPointReason = 109
 	RedPointReason_RPR_LEGEND_SEASON_PHOTO_FINISH             RedPointReason = 110
-	RedPointReason_RPR_SEASON_COLLECT_TASK_FINISH             RedPointReason = 111
 	RedPointReason_RPR_PVP_RANK_TRIAL_PET                     RedPointReason = 141
 	RedPointReason_RPR_SEASON_TIPS_NOTIFY                     RedPointReason = 142
 	RedPointReason_RPR_ACTIVITY_SEASON_CHECKIN_REWARD         RedPointReason = 143
@@ -35895,8 +35864,6 @@ const (
 	RedPointReason_RPR_ACADEMY_ACTIVITY_JOIN_IN               RedPointReason = 227
 	RedPointReason_RPR_NEW_ACADEMY_JOIN_IN                    RedPointReason = 228
 	RedPointReason_RPR_ACADEMY_TASK_FINISH                    RedPointReason = 229
-	RedPointReason_RPR_VARIANT_PET_PREVIEW_REWARD             RedPointReason = 233
-	RedPointReason_RPR_HALLOWEEN_NOTICE                       RedPointReason = 235
 	RedPointReason_RPR_NONE                                   RedPointReason = 999
 )
 
@@ -36015,7 +35982,6 @@ var (
 		108: "RPR_A2_ALL_FINISH_TOPIC",
 		109: "RPR_LEGEND_ALL_FINISH_TOPIC",
 		110: "RPR_LEGEND_SEASON_PHOTO_FINISH",
-		111: "RPR_SEASON_COLLECT_TASK_FINISH",
 		141: "RPR_PVP_RANK_TRIAL_PET",
 		142: "RPR_SEASON_TIPS_NOTIFY",
 		143: "RPR_ACTIVITY_SEASON_CHECKIN_REWARD",
@@ -36090,8 +36056,6 @@ var (
 		227: "RPR_ACADEMY_ACTIVITY_JOIN_IN",
 		228: "RPR_NEW_ACADEMY_JOIN_IN",
 		229: "RPR_ACADEMY_TASK_FINISH",
-		233: "RPR_VARIANT_PET_PREVIEW_REWARD",
-		235: "RPR_HALLOWEEN_NOTICE",
 		999: "RPR_NONE",
 	}
 	RedPointReason_value = map[string]int32{
@@ -36207,7 +36171,6 @@ var (
 		"RPR_A2_ALL_FINISH_TOPIC":                    108,
 		"RPR_LEGEND_ALL_FINISH_TOPIC":                109,
 		"RPR_LEGEND_SEASON_PHOTO_FINISH":             110,
-		"RPR_SEASON_COLLECT_TASK_FINISH":             111,
 		"RPR_PVP_RANK_TRIAL_PET":                     141,
 		"RPR_SEASON_TIPS_NOTIFY":                     142,
 		"RPR_ACTIVITY_SEASON_CHECKIN_REWARD":         143,
@@ -36282,8 +36245,6 @@ var (
 		"RPR_ACADEMY_ACTIVITY_JOIN_IN":               227,
 		"RPR_NEW_ACADEMY_JOIN_IN":                    228,
 		"RPR_ACADEMY_TASK_FINISH":                    229,
-		"RPR_VARIANT_PET_PREVIEW_REWARD":             233,
-		"RPR_HALLOWEEN_NOTICE":                       235,
 		"RPR_NONE":                                   999,
 	}
 )
@@ -40869,7 +40830,6 @@ const (
 	ActivityType_ATP_ABU_ARISE                  ActivityType = 68
 	ActivityType_ATP_PUBLIC_WELFARE             ActivityType = 72
 	ActivityType_ATP_ACADEMY                    ActivityType = 73
-	ActivityType_ATP_COMPOSE                    ActivityType = 74
 )
 
 // Enum value maps for ActivityType.
@@ -40943,7 +40903,6 @@ var (
 		68: "ATP_ABU_ARISE",
 		72: "ATP_PUBLIC_WELFARE",
 		73: "ATP_ACADEMY",
-		74: "ATP_COMPOSE",
 	}
 	ActivityType_value = map[string]int32{
 		"ATP_ACTIVITY_SPECIAL":           1,
@@ -41014,7 +40973,6 @@ var (
 		"ATP_ABU_ARISE":                  68,
 		"ATP_PUBLIC_WELFARE":             72,
 		"ATP_ACADEMY":                    73,
-		"ATP_COMPOSE":                    74,
 	}
 )
 
@@ -41264,7 +41222,6 @@ const (
 	ActiviyMixSlotFunciton_AMSF_CERTIFICATE_UNLOCK      ActiviyMixSlotFunciton = 21
 	ActiviyMixSlotFunciton_AMSF_CONDITION_REWARD_ACTION ActiviyMixSlotFunciton = 22
 	ActiviyMixSlotFunciton_AMSF_NPC_INTERACT            ActiviyMixSlotFunciton = 23
-	ActiviyMixSlotFunciton_AMSF_DAILY_LIMIT             ActiviyMixSlotFunciton = 24
 	ActiviyMixSlotFunciton_AMSF_CONFIG_MAX              ActiviyMixSlotFunciton = 1000
 	ActiviyMixSlotFunciton_AMSF_PREREQUISITE_TASKS      ActiviyMixSlotFunciton = 1001
 	ActiviyMixSlotFunciton_AMSF_MUST_DO_TASKS           ActiviyMixSlotFunciton = 1002
@@ -41296,7 +41253,6 @@ var (
 		21:   "AMSF_CERTIFICATE_UNLOCK",
 		22:   "AMSF_CONDITION_REWARD_ACTION",
 		23:   "AMSF_NPC_INTERACT",
-		24:   "AMSF_DAILY_LIMIT",
 		1000: "AMSF_CONFIG_MAX",
 		1001: "AMSF_PREREQUISITE_TASKS",
 		1002: "AMSF_MUST_DO_TASKS",
@@ -41325,7 +41281,6 @@ var (
 		"AMSF_CERTIFICATE_UNLOCK":      21,
 		"AMSF_CONDITION_REWARD_ACTION": 22,
 		"AMSF_NPC_INTERACT":            23,
-		"AMSF_DAILY_LIMIT":             24,
 		"AMSF_CONFIG_MAX":              1000,
 		"AMSF_PREREQUISITE_TASKS":      1001,
 		"AMSF_MUST_DO_TASKS":           1002,
@@ -49945,11 +49900,10 @@ func (AcitivityDropAreaShow) EnumDescriptor() ([]byte, []int) {
 type ActivityResetType int32
 
 const (
-	ActivityResetType_ACTIVITY_RESET_NONE      ActivityResetType = 0
-	ActivityResetType_ACTIVITY_RESET_DAILY     ActivityResetType = 1
-	ActivityResetType_ACTIVITY_RESET_WEEKLY    ActivityResetType = 2
-	ActivityResetType_ACTIVITY_RESET_MONTHLY   ActivityResetType = 3
-	ActivityResetType_ACTIVITY_RESET_SPEC_TIME ActivityResetType = 4
+	ActivityResetType_ACTIVITY_RESET_NONE    ActivityResetType = 0
+	ActivityResetType_ACTIVITY_RESET_DAILY   ActivityResetType = 1
+	ActivityResetType_ACTIVITY_RESET_WEEKLY  ActivityResetType = 2
+	ActivityResetType_ACTIVITY_RESET_MONTHLY ActivityResetType = 3
 )
 
 // Enum value maps for ActivityResetType.
@@ -49959,14 +49913,12 @@ var (
 		1: "ACTIVITY_RESET_DAILY",
 		2: "ACTIVITY_RESET_WEEKLY",
 		3: "ACTIVITY_RESET_MONTHLY",
-		4: "ACTIVITY_RESET_SPEC_TIME",
 	}
 	ActivityResetType_value = map[string]int32{
-		"ACTIVITY_RESET_NONE":      0,
-		"ACTIVITY_RESET_DAILY":     1,
-		"ACTIVITY_RESET_WEEKLY":    2,
-		"ACTIVITY_RESET_MONTHLY":   3,
-		"ACTIVITY_RESET_SPEC_TIME": 4,
+		"ACTIVITY_RESET_NONE":    0,
+		"ACTIVITY_RESET_DAILY":   1,
+		"ACTIVITY_RESET_WEEKLY":  2,
+		"ACTIVITY_RESET_MONTHLY": 3,
 	}
 )
 
@@ -50332,7 +50284,6 @@ const (
 	ShareButtonType_SBT_ACTIVITY_PICGAME               ShareButtonType = 14
 	ShareButtonType_SBT_PET_CERTIFICATE_RECOGNITION    ShareButtonType = 15
 	ShareButtonType_SBT_PET_CERTIFICATE_RECOGNITION_JT ShareButtonType = 16
-	ShareButtonType_SBT_TARTPEACH_H5                   ShareButtonType = 20
 )
 
 // Enum value maps for ShareButtonType.
@@ -50359,7 +50310,6 @@ var (
 		14:  "SBT_ACTIVITY_PICGAME",
 		15:  "SBT_PET_CERTIFICATE_RECOGNITION",
 		16:  "SBT_PET_CERTIFICATE_RECOGNITION_JT",
-		20:  "SBT_TARTPEACH_H5",
 	}
 	ShareButtonType_value = map[string]int32{
 		"SBT_PET":                            1,
@@ -50383,7 +50333,6 @@ var (
 		"SBT_ACTIVITY_PICGAME":               14,
 		"SBT_PET_CERTIFICATE_RECOGNITION":    15,
 		"SBT_PET_CERTIFICATE_RECOGNITION_JT": 16,
-		"SBT_TARTPEACH_H5":                   20,
 	}
 )
 
@@ -54480,7 +54429,6 @@ const (
 	BonusVariableType_BVT_PETBASE_PARAM     BonusVariableType = 5
 	BonusVariableType_BVT_EVENT_TRIG_TIME   BonusVariableType = 6
 	BonusVariableType_BVT_ACCU_NUM          BonusVariableType = 7
-	BonusVariableType_BVT_BALL              BonusVariableType = 8
 )
 
 // Enum value maps for BonusVariableType.
@@ -54494,7 +54442,6 @@ var (
 		5: "BVT_PETBASE_PARAM",
 		6: "BVT_EVENT_TRIG_TIME",
 		7: "BVT_ACCU_NUM",
-		8: "BVT_BALL",
 	}
 	BonusVariableType_value = map[string]int32{
 		"BVT_NONE":              0,
@@ -54505,7 +54452,6 @@ var (
 		"BVT_PETBASE_PARAM":     5,
 		"BVT_EVENT_TRIG_TIME":   6,
 		"BVT_ACCU_NUM":          7,
-		"BVT_BALL":              8,
 	}
 )
 
@@ -56248,8 +56194,6 @@ const (
 	ActivityMixSlot_AMSLOT_8  ActivityMixSlot = 8
 	ActivityMixSlot_AMSLOT_9  ActivityMixSlot = 9
 	ActivityMixSlot_AMSLOT_10 ActivityMixSlot = 10
-	ActivityMixSlot_AMSLOT_11 ActivityMixSlot = 11
-	ActivityMixSlot_AMSLOT_12 ActivityMixSlot = 12
 )
 
 // Enum value maps for ActivityMixSlot.
@@ -56265,8 +56209,6 @@ var (
 		8:  "AMSLOT_8",
 		9:  "AMSLOT_9",
 		10: "AMSLOT_10",
-		11: "AMSLOT_11",
-		12: "AMSLOT_12",
 	}
 	ActivityMixSlot_value = map[string]int32{
 		"AMSLOT_1":  1,
@@ -56279,8 +56221,6 @@ var (
 		"AMSLOT_8":  8,
 		"AMSLOT_9":  9,
 		"AMSLOT_10": 10,
-		"AMSLOT_11": 11,
-		"AMSLOT_12": 12,
 	}
 )
 
@@ -63232,9 +63172,6 @@ const (
 	AcademyTaskType_ACATT_PIKA_FASHION          AcademyTaskType = 12
 	AcademyTaskType_ACATT_INTERACTION_OTHERS    AcademyTaskType = 13
 	AcademyTaskType_ACATT_COLLECT_PET           AcademyTaskType = 14
-	AcademyTaskType_ACATT_SHOW_PHOTO_BE_LIKE    AcademyTaskType = 15
-	AcademyTaskType_ACATT_WATER_FERTILIZE       AcademyTaskType = 16
-	AcademyTaskType_ACATT_PVP_WIN               AcademyTaskType = 17
 )
 
 // Enum value maps for AcademyTaskType.
@@ -63255,9 +63192,6 @@ var (
 		12: "ACATT_PIKA_FASHION",
 		13: "ACATT_INTERACTION_OTHERS",
 		14: "ACATT_COLLECT_PET",
-		15: "ACATT_SHOW_PHOTO_BE_LIKE",
-		16: "ACATT_WATER_FERTILIZE",
-		17: "ACATT_PVP_WIN",
 	}
 	AcademyTaskType_value = map[string]int32{
 		"ACATT_NONE":                  0,
@@ -63275,9 +63209,6 @@ var (
 		"ACATT_PIKA_FASHION":          12,
 		"ACATT_INTERACTION_OTHERS":    13,
 		"ACATT_COLLECT_PET":           14,
-		"ACATT_SHOW_PHOTO_BE_LIKE":    15,
-		"ACATT_WATER_FERTILIZE":       16,
-		"ACATT_PVP_WIN":               17,
 	}
 )
 
@@ -64740,65 +64671,6 @@ func (IdipPetStatusBit) EnumDescriptor() ([]byte, []int) {
 	return file_xls_enum_proto_rawDescGZIP(), []int{788}
 }
 
-type ShinningWeekendPrivilege int32
-
-const (
-	ShinningWeekendPrivilege_SWP_PVP_Privilege        ShinningWeekendPrivilege = 1
-	ShinningWeekendPrivilege_SWP_GRASS_Privilege      ShinningWeekendPrivilege = 2
-	ShinningWeekendPrivilege_SWP_SEASON_PET_Privilege ShinningWeekendPrivilege = 3
-)
-
-// Enum value maps for ShinningWeekendPrivilege.
-var (
-	ShinningWeekendPrivilege_name = map[int32]string{
-		1: "SWP_PVP_Privilege",
-		2: "SWP_GRASS_Privilege",
-		3: "SWP_SEASON_PET_Privilege",
-	}
-	ShinningWeekendPrivilege_value = map[string]int32{
-		"SWP_PVP_Privilege":        1,
-		"SWP_GRASS_Privilege":      2,
-		"SWP_SEASON_PET_Privilege": 3,
-	}
-)
-
-func (x ShinningWeekendPrivilege) Enum() *ShinningWeekendPrivilege {
-	p := new(ShinningWeekendPrivilege)
-	*p = x
-	return p
-}
-
-func (x ShinningWeekendPrivilege) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ShinningWeekendPrivilege) Descriptor() protoreflect.EnumDescriptor {
-	return file_xls_enum_proto_enumTypes[789].Descriptor()
-}
-
-func (ShinningWeekendPrivilege) Type() protoreflect.EnumType {
-	return &file_xls_enum_proto_enumTypes[789]
-}
-
-func (x ShinningWeekendPrivilege) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Do not use.
-func (x *ShinningWeekendPrivilege) UnmarshalJSON(b []byte) error {
-	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
-	if err != nil {
-		return err
-	}
-	*x = ShinningWeekendPrivilege(num)
-	return nil
-}
-
-// Deprecated: Use ShinningWeekendPrivilege.Descriptor instead.
-func (ShinningWeekendPrivilege) EnumDescriptor() ([]byte, []int) {
-	return file_xls_enum_proto_rawDescGZIP(), []int{789}
-}
-
 var File_xls_enum_proto protoreflect.FileDescriptor
 
 const file_xls_enum_proto_rawDesc = "" +
@@ -65087,7 +64959,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\rSE_INTER_AREA\x10\r\x12\x0f\n" +
 	"\vSE_MARK_BAN\x10\x0e\x12\x1b\n" +
 	"\x17SE_ETERNAL_NIGHT_REGION\x10\x0f\x12\x17\n" +
-	"\x13SE_SET_MIN_MAX_TEMP\x10\x10*\x87\a\n" +
+	"\x13SE_SET_MIN_MAX_TEMP\x10\x10*\xe3\x06\n" +
 	"\n" +
 	"BattleType\x12\x0e\n" +
 	"\n" +
@@ -65136,9 +65008,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x14BT_STORY_TEAM_BATTLE\x10%\x12\x11\n" +
 	"\rBT_SEASONBOSS\x10&\x12\x10\n" +
 	"\fBT_PVP_GAME1\x10'\x12\x10\n" +
-	"\fBT_PVP_GAME2\x10(\x12\x10\n" +
-	"\fBT_PVP_GAME3\x10,\x12\x10\n" +
-	"\fBT_PVP_GAME4\x10-*P\n" +
+	"\fBT_PVP_GAME2\x10(*P\n" +
 	"\x10VictoryCondition\x12\v\n" +
 	"\aVC_NONE\x10\x00\x12\x10\n" +
 	"\fVC_BUFF_TIME\x10\x01\x12\x1d\n" +
@@ -65190,12 +65060,11 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x18ENABLE_CONDITION_WEATHER\x10\x01\x12\x19\n" +
 	"\x15ENABLE_CONDITION_TIME\x10\x02\x12\x1d\n" +
 	"\x19DISABLE_CONDITION_WEATHER\x10\x03\x12 \n" +
-	"\x1cENABLE_CONDITION_OPTION_TYPE\x10\x04*\x9d\x01\n" +
+	"\x1cENABLE_CONDITION_OPTION_TYPE\x10\x04*}\n" +
 	"\x15InteractConditionType\x12\x16\n" +
 	"\x12INTERACT_COND_NONE\x10\x00\x12 \n" +
 	"\x1cINTERACT_COND_COMMON_DEMANDS\x10\x01\x12*\n" +
-	"&INTERACT_COND_NPC_CREATOR_AND_TOGETHER\x10\x02\x12\x1e\n" +
-	"\x1aINTERACT_COND_VIREM_DEMAND\x10\t*\xd2\x02\n" +
+	"&INTERACT_COND_NPC_CREATOR_AND_TOGETHER\x10\x02*\xd2\x02\n" +
 	"\fInteractType\x12\v\n" +
 	"\aIT_NONE\x10\x00\x12\v\n" +
 	"\aIT_AUTO\x10\x01\x12\r\n" +
@@ -65242,7 +65111,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\bFFT_FLEE\x10\x01\x12\x14\n" +
 	"\x10FFT_FIGHT_TOWARD\x10\x02\x12\x13\n" +
 	"\x0fFFT_FIGHT_BLOCK\x10\x03\x12\x12\n" +
-	"\x0eFFT_FIGHT_LURK\x10\x04*\xa5Y\n" +
+	"\x0eFFT_FIGHT_LURK\x10\x04*\xf3X\n" +
 	"\n" +
 	"ActionType\x12\f\n" +
 	"\bACT_NONE\x10\x00\x12\x0e\n" +
@@ -65421,8 +65290,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x16ACT_BOOKWORLD_TELEPORT\x10\xf5\x01\x12\x13\n" +
 	"\x0eACT_NPC_RENAME\x10\xf6\x01\x12\x1f\n" +
 	"\x1aACT_NPC_PICK_AS_NAMED_ITEM\x10\xf7\x01\x12\x17\n" +
-	"\x12ACT_CHANGE_TOD_PET\x10\xf8\x01\x12\x16\n" +
-	"\x11ACT_BLINDBOX_OPEN\x10\x8a\x02\x12\x1a\n" +
+	"\x12ACT_CHANGE_TOD_PET\x10\xf8\x01\x12\x1a\n" +
 	"\x15ACT_HOME_PET_CHECK_IN\x10\xad\x02\x12\x1a\n" +
 	"\x15ACT_HOME_PET_GET_BACK\x10\xae\x02\x12\x16\n" +
 	"\x11ACT_HOME_PET_FEED\x10\xaf\x02\x12\x1c\n" +
@@ -65619,8 +65487,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x11ACT_METEOR_SHOWER\x10\xc1O\x12\x1d\n" +
 	"\x18ACT_OPENLOTTERYCHEST_PET\x10\xc2O\x12\x17\n" +
 	"\x12ACT_TOUCHLIGHT_PET\x10\xc3O\x12\"\n" +
-	"\x1dACT_ACTIVITY_COMPOSE_INTERACT\x10\xc6O\x12\x18\n" +
-	"\x13ACT_TOKEN_USE_VITEM\x10\xc9O\x12\x12\n" +
+	"\x1dACT_ACTIVITY_COMPOSE_INTERACT\x10\xc6O\x12\x12\n" +
 	"\rACT_BOND_NONE\x10\xbdP\x12\x12\n" +
 	"\rACT_BOND_GIFT\x10\xbeP\x12\x12\n" +
 	"\rACT_BOND_FIND\x10\xbfP\x12\x14\n" +
@@ -65744,7 +65611,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\bCUT_NONE\x10\x00\x12\x14\n" +
 	"\x10CUT_RESET_OPTION\x10\x01\x12\x14\n" +
 	"\x10CUT_RESET_RESULT\x10\x02\x12\x11\n" +
-	"\rCUT_RESET_ALL\x10\x03*\x8a$\n" +
+	"\rCUT_RESET_ALL\x10\x03*\xed#\n" +
 	"\vTaskKeyType\x12\f\n" +
 	"\bTKT_NONE\x10\x00\x12\x0f\n" +
 	"\vTKT_BAT_MIN\x10\x01\x12\x18\n" +
@@ -65916,8 +65783,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x15TKT_PET_BOND_PROGRESS\x10\x87\x03\x12\x1e\n" +
 	"\x19TKT_RP_BEHAVIOR_TRIGGERED\x10\x88\x03\x12\x13\n" +
 	"\x0eTKT_WEAR_MEDAL\x10\x89\x03\x12\x1e\n" +
-	"\x19TKT_ACADEMY_ACTIVITY_OVER\x10\x8b\x03\x12\x1b\n" +
-	"\x16TKT_REPEATED_TASK_DONE\x10\x8c\x03\x12\x12\n" +
+	"\x19TKT_ACADEMY_ACTIVITY_OVER\x10\x8b\x03\x12\x12\n" +
 	"\rTKT_OTHER_MAX\x10\x90\x03*\xaa\x04\n" +
 	"\rTaskClassType\x12\f\n" +
 	"\bTCT_NONE\x10\x00\x12\v\n" +
@@ -67093,7 +66959,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\n" +
 	"BLR_SHIELD\x10\x01\x12\x19\n" +
 	"\x15BLR_CASTER_CLASS_DIFF\x10\x02\x12\x15\n" +
-	"\x11BLR_MAGNIFICATION\x10\x03*\x9d\x02\n" +
+	"\x11BLR_MAGNIFICATION\x10\x03*\xfc\x01\n" +
 	"\x0eBuffReduceType\x12\f\n" +
 	"\bBRT_CODE\x10\x01\x12\r\n" +
 	"\tBRT_ROUND\x10\x02\x12\v\n" +
@@ -67108,8 +66974,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12\x10\n" +
 	"\fBRT_BACKHEAD\x10\v\x12\r\n" +
 	"\tBRT_SKILL\x10\f\x12\x1a\n" +
-	"\x16BRT_ROUND_SEVENTY_FIVE\x10\r\x12\x1f\n" +
-	"\x1bBRT_ROUND_SEVENTY_FIVE_LAST\x10\x0e*2\n" +
+	"\x16BRT_ROUND_SEVENTY_FIVE\x10\r*2\n" +
 	"\rAddResultType\x12\x0e\n" +
 	"\n" +
 	"ART_EFFECT\x10\x01\x12\x11\n" +
@@ -70479,7 +70344,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\fBR_PET_TYPES\x10\x04\x12\x12\n" +
 	"\x0eBR_FIRST_CATCH\x10\x05\x12\x0f\n" +
 	"\vBR_SAME_PET\x10\x06\x12\x15\n" +
-	"\x11BR_CRITICAL_CATCH\x10\a*\x9c\x03\n" +
+	"\x11BR_CRITICAL_CATCH\x10\a*\xeb\x02\n" +
 	"\x0ePlayerTeamType\x12\x0f\n" +
 	"\vPTT_INVALID\x10\x00\x12\x11\n" +
 	"\rPTT_BIG_WORLD\x10\x01\x12\x14\n" +
@@ -70495,9 +70360,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12\"\n" +
 	"\x1ePTT_PVE_WEEKLY_CHALLENGE_FIGHT\x10\v\x12\x14\n" +
 	"\x10PTT_PVP_BATTLE_6\x10\f\x12\x14\n" +
-	"\x10PTT_PVP_BATTLE_7\x10\r\x12\x19\n" +
-	"\x15PTT_PVP_BATTLE_RAND_3\x10\x0e\x12\x14\n" +
-	"\x10PTT_PVP_BATTLE_8\x10\x0f*Y\n" +
+	"\x10PTT_PVP_BATTLE_7\x10\r*Y\n" +
 	"\vBBInputType\x12\f\n" +
 	"\bBBIT_INT\x10\x01\x12\x0e\n" +
 	"\n" +
@@ -70795,7 +70658,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12\x0e\n" +
 	"\n" +
 	"WH_FALLING\x10\v\x12\x11\n" +
-	"\rWH_DRILL_IMME\x10\f*\xe6.\n" +
+	"\rWH_DRILL_IMME\x10\f*\xbf.\n" +
 	"\x10FunctionEntrance\x12\n" +
 	"\n" +
 	"\x06FE_PET\x10\x01\x12\n" +
@@ -71001,8 +70864,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12FE_SHAFE_ROLE_CARD\x10\xa0æ\x19\x12\x1a\n" +
 	"\x13FE_SHAFE_PVP_RECORD\x10\xb0\x91\xa7\x19\x12\x1c\n" +
 	"\x15FE_SHAFE_ACTIVITY_SIM\x10\xc0ߧ\x19\x12&\n" +
-	"\x1fFE_SHAFE_ACTIVITY_INVITE_FRIEND\x10Э\xa8\x19\x12%\n" +
-	"\x1eFE_SHARE_ACTIVITY_TARTPEACH_H5\x10\x80\x89\xaf\x19\x12\x15\n" +
+	"\x1fFE_SHAFE_ACTIVITY_INVITE_FRIEND\x10Э\xa8\x19\x12\x15\n" +
 	"\x0eFE_QRLOGIN_IOS\x10\xd0ŝ\x1a\x12\x15\n" +
 	"\x0eFE_QRLOGIN_AOS\x10\xe0\x93\x9e\x1a\x12\x1f\n" +
 	"\x18FE_COMMENT_MESSAGE_TRACE\x10\xd0Η\x1b\x12!\n" +
@@ -71187,7 +71049,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x06PT_ADD\x10\x01\x12\x0f\n" +
 	"\vPT_DISCOUNT\x10\x02\x12\r\n" +
 	"\tPT_RETURN\x10\x03\x12\f\n" +
-	"\bPT_SUPER\x10\x04*\x8a-\n" +
+	"\bPT_SUPER\x10\x04*\xa6,\n" +
 	"\x0eRedPointReason\x12\x0f\n" +
 	"\vRPR_NEW_PET\x10\x01\x12\x15\n" +
 	"\x11RPR_PET_NEW_SKILL\x10\x02\x12\x13\n" +
@@ -71301,8 +71163,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x17RPR_A1_ALL_FINISH_TOPIC\x10k\x12\x1b\n" +
 	"\x17RPR_A2_ALL_FINISH_TOPIC\x10l\x12\x1f\n" +
 	"\x1bRPR_LEGEND_ALL_FINISH_TOPIC\x10m\x12\"\n" +
-	"\x1eRPR_LEGEND_SEASON_PHOTO_FINISH\x10n\x12\"\n" +
-	"\x1eRPR_SEASON_COLLECT_TASK_FINISH\x10o\x12\x1b\n" +
+	"\x1eRPR_LEGEND_SEASON_PHOTO_FINISH\x10n\x12\x1b\n" +
 	"\x16RPR_PVP_RANK_TRIAL_PET\x10\x8d\x01\x12\x1b\n" +
 	"\x16RPR_SEASON_TIPS_NOTIFY\x10\x8e\x01\x12'\n" +
 	"\"RPR_ACTIVITY_SEASON_CHECKIN_REWARD\x10\x8f\x01\x12%\n" +
@@ -71376,9 +71237,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x18RPR_GRASS_TRIAL_HANDBOOK\x10\xd9\x01\x12!\n" +
 	"\x1cRPR_ACADEMY_ACTIVITY_JOIN_IN\x10\xe3\x01\x12\x1c\n" +
 	"\x17RPR_NEW_ACADEMY_JOIN_IN\x10\xe4\x01\x12\x1c\n" +
-	"\x17RPR_ACADEMY_TASK_FINISH\x10\xe5\x01\x12#\n" +
-	"\x1eRPR_VARIANT_PET_PREVIEW_REWARD\x10\xe9\x01\x12\x19\n" +
-	"\x14RPR_HALLOWEEN_NOTICE\x10\xeb\x01\x12\r\n" +
+	"\x17RPR_ACADEMY_TASK_FINISH\x10\xe5\x01\x12\r\n" +
 	"\bRPR_NONE\x10\xe7\a*d\n" +
 	"\fRedPointType\x12\x0e\n" +
 	"\n" +
@@ -71889,7 +71748,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x10WCERS_PROCESSING\x10\x00\x12\x12\n" +
 	"\x0eWCERS_COMPLETE\x10\x01\x12\x0e\n" +
 	"\n" +
-	"WCERS_FAIL\x10\x02*\x9b\r\n" +
+	"WCERS_FAIL\x10\x02*\x8a\r\n" +
 	"\fActivityType\x12\x18\n" +
 	"\x14ATP_ACTIVITY_SPECIAL\x10\x01\x12 \n" +
 	"\x1cATP_ACTIVITY_REWARD_BY_STAGE\x10\x02\x12\x1d\n" +
@@ -71961,8 +71820,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\fATP_PET_GIFT\x10C\x12\x11\n" +
 	"\rATP_ABU_ARISE\x10D\x12\x16\n" +
 	"\x12ATP_PUBLIC_WELFARE\x10H\x12\x0f\n" +
-	"\vATP_ACADEMY\x10I\x12\x0f\n" +
-	"\vATP_COMPOSE\x10J*X\n" +
+	"\vATP_ACADEMY\x10I*X\n" +
 	"\x15ActivityLoginRequired\x12\x10\n" +
 	"\fALR_LOGIN_QQ\x10\x01\x12\x14\n" +
 	"\x10ALR_LOGIN_WECHAT\x10\x02\x12\x17\n" +
@@ -71976,7 +71834,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x1aActivityIconChangeRequired\x12\x16\n" +
 	"\x12AICR_SUCCESS_CLICK\x10\x01\x12\x15\n" +
 	"\x11AICR_RECEIVE_NOTE\x10\x02\x12\r\n" +
-	"\tAICR_NONE\x10\x03*\xa0\x05\n" +
+	"\tAICR_NONE\x10\x03*\x8a\x05\n" +
 	"\x16ActiviyMixSlotFunciton\x12\r\n" +
 	"\tAMSF_NONE\x10\x00\x12\x14\n" +
 	"\x10AMSF_CHECK_VITEM\x10\x01\x12\x11\n" +
@@ -72002,7 +71860,6 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x17AMSF_CERTIFICATE_UNLOCK\x10\x15\x12 \n" +
 	"\x1cAMSF_CONDITION_REWARD_ACTION\x10\x16\x12\x15\n" +
 	"\x11AMSF_NPC_INTERACT\x10\x17\x12\x14\n" +
-	"\x10AMSF_DAILY_LIMIT\x10\x18\x12\x14\n" +
 	"\x0fAMSF_CONFIG_MAX\x10\xe8\a\x12\x1c\n" +
 	"\x17AMSF_PREREQUISITE_TASKS\x10\xe9\a\x12\x17\n" +
 	"\x12AMSF_MUST_DO_TASKS\x10\xea\a*M\n" +
@@ -73021,13 +72878,12 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x0eADSA_LEGENDARY\x10\x03*5\n" +
 	"\x15AcitivityDropAreaShow\x12\r\n" +
 	"\tADAS_NONE\x10\x00\x12\r\n" +
-	"\tADAS_STAR\x10\x01*\x9b\x01\n" +
+	"\tADAS_STAR\x10\x01*}\n" +
 	"\x11ActivityResetType\x12\x17\n" +
 	"\x13ACTIVITY_RESET_NONE\x10\x00\x12\x18\n" +
 	"\x14ACTIVITY_RESET_DAILY\x10\x01\x12\x19\n" +
 	"\x15ACTIVITY_RESET_WEEKLY\x10\x02\x12\x1a\n" +
-	"\x16ACTIVITY_RESET_MONTHLY\x10\x03\x12\x1c\n" +
-	"\x18ACTIVITY_RESET_SPEC_TIME\x10\x04*7\n" +
+	"\x16ACTIVITY_RESET_MONTHLY\x10\x03*7\n" +
 	"\x12BloodMagicTempType\x12\f\n" +
 	"\bBMT_NONE\x10\x00\x12\x13\n" +
 	"\x0fBMT_BLACK_MAGIC\x10\x01*U\n" +
@@ -73052,7 +72908,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x0eASP_SHARE_TEAM\x10\x05*?\n" +
 	"\x0fShareButtonArea\x12\x12\n" +
 	"\x0eSBA_SHARE_AREA\x10\x00\x12\x18\n" +
-	"\x14SBA_FUNCHITONAL_AREA\x10\x01*\x82\x04\n" +
+	"\x14SBA_FUNCHITONAL_AREA\x10\x01*\xec\x03\n" +
 	"\x0fShareButtonType\x12\v\n" +
 	"\aSBT_PET\x10\x01\x12\x13\n" +
 	"\x0fSBT_PET_PICTURE\x10e\x12\x11\n" +
@@ -73075,8 +72931,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x10SBT_NORMAL_SUITS\x10\r\x12\x18\n" +
 	"\x14SBT_ACTIVITY_PICGAME\x10\x0e\x12#\n" +
 	"\x1fSBT_PET_CERTIFICATE_RECOGNITION\x10\x0f\x12&\n" +
-	"\"SBT_PET_CERTIFICATE_RECOGNITION_JT\x10\x10\x12\x14\n" +
-	"\x10SBT_TARTPEACH_H5\x10\x14*\xa3\x01\n" +
+	"\"SBT_PET_CERTIFICATE_RECOGNITION_JT\x10\x10*\xa3\x01\n" +
 	"\fTipsShowType\x12\x16\n" +
 	"\x12TST_INITIAL_UNLOCK\x10\x00\x12\x13\n" +
 	"\x0fTST_ROLE_LV_ADD\x10\x01\x12\x14\n" +
@@ -73534,7 +73389,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\rBonusProbType\x12\f\n" +
 	"\bBPT_NONE\x10\x00\x12\x13\n" +
 	"\x0fBPT_NORMAL_PROB\x10\x01\x12\x17\n" +
-	"\x13BPT_ACCUMULATE_PROB\x10\x02*\xd4\x01\n" +
+	"\x13BPT_ACCUMULATE_PROB\x10\x02*\xc6\x01\n" +
 	"\x11BonusVariableType\x12\f\n" +
 	"\bBVT_NONE\x10\x00\x12\x13\n" +
 	"\x0fBVT_EVENT_COUNT\x10\x01\x12\x19\n" +
@@ -73543,8 +73398,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x14BVT_OUT_BATTLE_CATCH\x10\x04\x12\x15\n" +
 	"\x11BVT_PETBASE_PARAM\x10\x05\x12\x17\n" +
 	"\x13BVT_EVENT_TRIG_TIME\x10\x06\x12\x10\n" +
-	"\fBVT_ACCU_NUM\x10\a\x12\f\n" +
-	"\bBVT_BALL\x10\b*n\n" +
+	"\fBVT_ACCU_NUM\x10\a*n\n" +
 	"\x15BonusBelongFactorType\x12\r\n" +
 	"\tBBFT_NONE\x10\x00\x12\x10\n" +
 	"\fBBFT_FACTOR1\x10\x01\x12\x10\n" +
@@ -73694,7 +73548,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\fPCT_THISWEEK\x10\x01*\x1a\n" +
 	"\bRollBack\x12\x0e\n" +
 	"\n" +
-	"RB_CANROLL\x10\x01*\xbc\x01\n" +
+	"RB_CANROLL\x10\x01*\x9e\x01\n" +
 	"\x0fActivityMixSlot\x12\f\n" +
 	"\bAMSLOT_1\x10\x01\x12\f\n" +
 	"\bAMSLOT_2\x10\x02\x12\f\n" +
@@ -73706,9 +73560,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\bAMSLOT_8\x10\b\x12\f\n" +
 	"\bAMSLOT_9\x10\t\x12\r\n" +
 	"\tAMSLOT_10\x10\n" +
-	"\x12\r\n" +
-	"\tAMSLOT_11\x10\v\x12\r\n" +
-	"\tAMSLOT_12\x10\f*\\\n" +
+	"*\\\n" +
 	"\x17ActivitySLotFuctionType\x12\x19\n" +
 	"\x15ASFT_JUMP_INSTRUCTION\x10\x01\x12\x11\n" +
 	"\rASFT_WORLDMAP\x10\x02\x12\x13\n" +
@@ -74623,7 +74475,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\vAID_ALCHEMY\x10\x02\x12\x10\n" +
 	"\fAID_CEREMONY\x10\x03\x12\x0e\n" +
 	"\n" +
-	"AID_BATTLE\x10\x04*\xcf\x03\n" +
+	"AID_BATTLE\x10\x04*\x83\x03\n" +
 	"\x0fAcademyTaskType\x12\x0e\n" +
 	"\n" +
 	"ACATT_NONE\x10\x00\x12\x13\n" +
@@ -74641,10 +74493,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x0fACATT_STAR_REST\x10\v\x12\x16\n" +
 	"\x12ACATT_PIKA_FASHION\x10\f\x12\x1c\n" +
 	"\x18ACATT_INTERACTION_OTHERS\x10\r\x12\x15\n" +
-	"\x11ACATT_COLLECT_PET\x10\x0e\x12\x1c\n" +
-	"\x18ACATT_SHOW_PHOTO_BE_LIKE\x10\x0f\x12\x19\n" +
-	"\x15ACATT_WATER_FERTILIZE\x10\x10\x12\x11\n" +
-	"\rACATT_PVP_WIN\x10\x11*i\n" +
+	"\x11ACATT_COLLECT_PET\x10\x0e*i\n" +
 	"\x0fAcademyTaskLoop\x12\x0e\n" +
 	"\n" +
 	"ACATL_NONE\x10\x00\x12\x15\n" +
@@ -74810,11 +74659,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x13IPS_BIT_PET_BAN_USE\x10\v\x12)\n" +
 	"%IPS_BIT_LAST_NORMAL_IN_BIG_WORLD_TEAM\x10\f\x12\x19\n" +
 	"\x15IPS_BIT_BACKTRACKABLE\x10\r\x12\x19\n" +
-	"\x15IPS_BIT_IN_LOCKED_BOX\x10\x0e*h\n" +
-	"\x18ShinningWeekendPrivilege\x12\x15\n" +
-	"\x11SWP_PVP_Privilege\x10\x01\x12\x17\n" +
-	"\x13SWP_GRASS_Privilege\x10\x02\x12\x1c\n" +
-	"\x18SWP_SEASON_PET_Privilege\x10\x03"
+	"\x15IPS_BIT_IN_LOCKED_BOX\x10\x0e"
 
 var (
 	file_xls_enum_proto_rawDescOnce sync.Once
@@ -74828,7 +74673,7 @@ func file_xls_enum_proto_rawDescGZIP() []byte {
 	return file_xls_enum_proto_rawDescData
 }
 
-var file_xls_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 790)
+var file_xls_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 789)
 var file_xls_enum_proto_goTypes = []any{
 	(ECOLOGY_FEATURE)(0),                     // 0: dataconfig.ECOLOGY_FEATURE
 	(HABITAT_FLAG)(0),                        // 1: dataconfig.HABITAT_FLAG
@@ -75619,7 +75464,6 @@ var file_xls_enum_proto_goTypes = []any{
 	(AiSeatFillRule)(0),                      // 786: dataconfig.AiSeatFillRule
 	(AIChordLimitConditionType)(0),           // 787: dataconfig.AIChordLimitConditionType
 	(IdipPetStatusBit)(0),                    // 788: dataconfig.IdipPetStatusBit
-	(ShinningWeekendPrivilege)(0),            // 789: dataconfig.ShinningWeekendPrivilege
 }
 var file_xls_enum_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -75639,7 +75483,7 @@ func file_xls_enum_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_xls_enum_proto_rawDesc), len(file_xls_enum_proto_rawDesc)),
-			NumEnums:      790,
+			NumEnums:      789,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,
