@@ -320,6 +320,42 @@
 .map-meteor.stale { opacity: .45; filter: grayscale(.6); }
 .map-meteor.acted.stale { opacity: .28; }
 
+/* S5 龙棋士:29401/29402 特殊 NPC;big=true 是大模型(chess_drop_dice,必掉骰子)。
+   标记按大/小给不同尺寸,并在下方标「大/小」。 */
+.map-chess-btn { border: 1px solid transparent; border-radius: 8px; }
+.map-chess-btn.on { border-color: #c084fc; background: rgba(192, 132, 252, .10); }
+.map-chess-ico { flex: none; width: 18px; height: 22px; object-fit: contain; }
+.map-chess-ico.big { width: 22px; height: 26px; }
+.map-chess-ico.small { width: 16px; height: 19px; }
+.map-chess-btn:not(.on) .map-chess-ico { filter: grayscale(1); opacity: .45; }
+.map-chess-legend { font-size: 12px; line-height: 1.6; margin: 4px 2px 0; }
+.map-chess-wrap {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  will-change: transform; cursor: help;
+}
+.map-chess-wrap.big { width: calc(34px * var(--ms, 1)); height: calc(34px * var(--ms, 1)); }
+.map-chess-wrap.small { width: calc(25px * var(--ms, 1)); height: calc(25px * var(--ms, 1)); }
+.map-chess-wrap:hover { z-index: 10; }
+.map-chess-img {
+  width: 100%; height: 100%; object-fit: contain;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .65));
+  user-select: none; -webkit-user-drag: none;
+  animation: wild-in .25s ease-out;
+  transition: transform .2s;
+}
+.map-chess-wrap:hover .map-chess-img { transform: scale(1.12); }
+.map-chess-wrap.stale { opacity: .45; filter: grayscale(.6); }
+.map-chess-badge {
+  position: absolute; bottom: calc(-14px * var(--ms, 1)); left: 50%;
+  transform: translateX(-50%);
+  padding: calc(1px * var(--ms, 1)) calc(5px * var(--ms, 1));
+  border-radius: 999px; background: var(--bg-1); border: 1px solid var(--line);
+  font-size: calc(10px * var(--ms, 1)); line-height: 1.6; font-weight: 700;
+  white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+}
+.map-chess-wrap.big .map-chess-badge { color: #f5c542; border-color: #f5c542; }
+.map-chess-wrap.small .map-chess-badge { color: #8ab4f8; border-color: #8ab4f8; }
+
 /* 图层开关(左侧栏内):整行一个,图标 + 名称 + 点数;可收集图层的行右侧再挂一个收集模式小开关。
    图标同样只定高不定宽(见上)。 */
 .map-layer-row { display: flex; align-items: stretch; gap: 6px; }

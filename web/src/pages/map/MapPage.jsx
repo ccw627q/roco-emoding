@@ -10,6 +10,7 @@ import { useGathers, GATHER_LAYERS } from './useGathers'
 import { useWildPets } from './useWildPets'
 
 import { useMeteors, METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF, METEOR_DEFAULT_SEASON } from './useMeteors'
+import { useChess, CHESS_ICON } from './useChess'
 import { useHomeNests, nestTitle } from './useHomeNests'
 import { usePaint } from './usePaint'
 import { usePiP } from './usePiP'
@@ -65,7 +66,7 @@ export default function MapPage() {
   const [layerError, setLayerError] = useState(false)
   const [collapsed, setCollapsed] = useStoredFlag(localStorage, 'mapCollapsed', false)
   const [meteorSeason, setMeteorSeason] = useStoredState(
-    localStorage, 'map.meteor.season.v1',
+    localStorage, 'map.meteor.season.v2',
     (s) => (s === METEOR_OFF || METEOR_SEASONS.some((x) => x.id === s) ? s : METEOR_DEFAULT_SEASON),
     (v) => v,
   )
@@ -86,7 +87,8 @@ export default function MapPage() {
   const pois = usePois(account, pos && pos.sceneResId)
   const gathers = useGathers(account)
   const wilds = useWildPets(account)
-  const meteors = useMeteors(account, meteorSeason !== METEOR_OFF)
+  const meteors = useMeteors(account, meteorSeason === 'S4')
+  const chess = useChess(account, meteorSeason === 'S5')
   const home = useHomeNests(account)
   const paint = usePaint(account, pos && pos.sceneResId, pos && pos.layer && pos.layer.id, pos && pos.paintable)
 
@@ -289,6 +291,31 @@ export default function MapPage() {
     el.title = (layer ? layer.n : '陨星') + (m.acted ? '(已触碰)' : '') + (m.stale ? '(已离开视野)' : '')
   }, [])
   useOverlaySync(viewerRef, meteors.marks, meteorBuildEl, meteorUpdateEl, 'id', hasMap)
+
+  // S5 龙棋士 overlay:大道具图标 + 大/小角标。big 来自 chess_drop_dice,客户端同款缩放语义。
+  const chessBuildEl = useCallback(() => {
+    const el = document.createElement('div')
+    el.className = 'map-chess-wrap'
+    el.style.cursor = 'help'
+    const img = document.createElement('img')
+    img.className = 'map-chess-img'
+    img.draggable = false
+    img.alt = ''
+    el.appendChild(img)
+    const badge = document.createElement('span')
+    badge.className = 'map-chess-badge'
+    el.appendChild(badge)
+    el._img = img
+    el._badge = badge
+    return el
+  }, [])
+  const chessUpdateEl = useCallback((el, c) => {
+    el.className = 'map-chess-wrap ' + (c.big ? 'big' : 'small') + (c.stale ? ' stale' : '')
+    if (el._img.getAttribute('src') !== CHESS_ICON) el._img.setAttribute('src', CHESS_ICON)
+    el._badge.textContent = c.big ? '大' : '小'
+    el.title = (c.big ? '大龙棋士' : '小龙棋士') + (c.lv ? ` Lv.${c.lv}` : '') + (c.stale ? '(已离开视野)' : '')
+  }, [])
+  useOverlaySync(viewerRef, chess.marks, chessBuildEl, chessUpdateEl, 'id', hasMap)
 
   // POI overlay 同步
   const poiBuildEl = useCallback((p) => {
@@ -526,7 +553,7 @@ export default function MapPage() {
   return (
     <div className="map-page">
       <div className="map-layout">
-        <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} paint={paint} collapsed={collapsed}
+        <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} paint={paint} collapsed={collapsed}
           meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
           onClose={() => setCollapsed(true)} />
 

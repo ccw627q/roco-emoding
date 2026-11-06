@@ -254,6 +254,25 @@ func (s *Server) handleMeteors(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
+// SetLastChess 缓存某账号最近一次 S5 龙棋士标记(由消费管线在广播 chess 时调用),
+// 供实时地图页加载时经 GET /api/chess 即时回显。
+func (s *Server) SetLastChess(account string, payload any) {
+	if account == "" {
+		return
+	}
+	s.posMu.Lock()
+	s.lastChess[account] = payload
+	s.posMu.Unlock()
+}
+
+// handleChess 返回当前账号最近一次龙棋士标记(位置、等级、大/小模型);无记录返回 null。
+func (s *Server) handleChess(w http.ResponseWriter, r *http.Request) {
+	s.posMu.Lock()
+	v := s.lastChess[s.acct(r)]
+	s.posMu.Unlock()
+	writeJSON(w, v)
+}
+
 // SetLastGathers 缓存某账号最近一次矿物/植物采集物标记(由消费管线在广播 gathers 时调用),
 // 供实时地图页加载时经 GET /api/gathers 即时回显。
 func (s *Server) SetLastGathers(account string, payload any) {

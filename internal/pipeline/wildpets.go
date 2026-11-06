@@ -54,20 +54,21 @@ type wildPet struct {
 	mutation   int32
 	glassType  int32
 	glassValue int32
-	shiny      bool // 异色(NPC_REFRESH_CONTENT_CONF.is_bonus_shining)
-	pollution  bool // 污染(NPC_REFRESH_CONTENT_CONF.custom_mutation_type)
-	refreshID  int32 // npc_content_cfg_id(调试用,查 NPC_REFRESH_CONTENT_CONF)
+	shiny      bool            // 异色(NPC_REFRESH_CONTENT_CONF.is_bonus_shining)
+	pollution  bool            // 污染(NPC_REFRESH_CONTENT_CONF.custom_mutation_type)
+	refreshID  int32           // npc_content_cfg_id(调试用,查 NPC_REFRESH_CONTENT_CONF)
 	rawFields  map[int32]int64 // npc_base 所有 varint 字段(调试用)
 	pos        scene.Position
 	seenAt     time.Time // 最近一次确认它还在 AOI 里的时刻
-	tleft      bool     // 已离开 AOI
+	tleft      bool      // 已离开 AOI
 	left       bool      // 已离开 AOI:标记转为「最后所见」,置灰显示,wildStaleTTL 后丢弃
 }
 
 // wildTracker 是一个连接在当前场景会话内的野生宠物/花种观测态(换场景/传送即重置)。
 type wildTracker struct {
-	pets    map[uint64]*wildPet  // 可丢球捕捉的野生宠物(见 wildMatch)
+	pets    map[uint64]*wildPet   // 可丢球捕捉的野生宠物(见 wildMatch)
 	flowers map[uint64]*flowerEnt // 花种稀兽植物:带身高体重但不可丢球的,见 isFlower / pushFlowers
+	chess   map[uint64]*chessEnt  // S5 连续捕捉龙棋士(29401/29402),见 chess.go
 	res     int32
 }
 
@@ -75,6 +76,7 @@ func newWildTracker(res int32) *wildTracker {
 	return &wildTracker{
 		pets:    map[uint64]*wildPet{},
 		flowers: map[uint64]*flowerEnt{},
+		chess:   map[uint64]*chessEnt{},
 		res:     res,
 	}
 }
@@ -130,6 +132,7 @@ func wildKinds(a scene.NpcActor, shiny bool, pollution bool) []string {
 func (p *Pipeline) resetWilds(conn, acc string, res int32, now time.Time) {
 	p.conn(conn).wilds = newWildTracker(res)
 	p.pushWilds(conn, acc, now)
+	p.pushChess(conn, acc, now)
 }
 
 // observeWilds 收下一个实体快照/AOI 通知里的野生宠物:匹配的进入即跟踪,离开转为「最后所见」。
@@ -141,12 +144,18 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	}
 	ts := cs.wilds
 	changed := false
+	chessChanged := false
 
 	actors := scene.ParseActorEnter(body)
 	if snapshot {
 		actors = scene.ParseSceneActors(body)
 	}
 	for _, a := range actors {
+		// S5 龙棋士是 29401/29402 的特殊 NPC,不是可丢球野生宠;单独按 chess 图层跟踪。
+		if isLongqishi(a) {
+			trackChess(ts, a, now)
+			chessChanged = true
+		}
 		// 涂地跟的是**全部**野生宠实体(见 paintSeen):任何一只下发,都证明玩家到它之间
 		// 这条线上的东西已经到手了,与它稀不稀有无关。下面的 wildMatch 才是地图标记那一套。
 		// **首领除外**:它的下发距离是 150/200m 那两档(普通野生宠 80m,见 docs/data.md 3.7),
@@ -201,11 +210,11 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 			actorID: a.ActorID, cfgID: a.CfgID, lv: a.Lv,
 			height: a.Height, weight: a.Weight, voice: a.Voice,
 			mutation: a.Mutation, glassType: a.GlassType, glassValue: a.GlassValue,
-			shiny: p.db.IsBonusShining(a.RefreshID),
+			shiny:     p.db.IsBonusShining(a.RefreshID),
 			pollution: p.db.IsPollutionRefresh(a.RefreshID),
 			refreshID: a.RefreshID,
 			rawFields: a.RawFields,
-			pos: a.Pos, seenAt: now,
+			pos:       a.Pos, seenAt: now,
 		}
 		changed = true
 	}
@@ -217,6 +226,11 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 		if w, ok := ts.pets[id]; ok && !w.left {
 			w.left = true
 			changed = true
+		}
+		// 龙棋士清理/收走后要立刻从地图消失,不像野生宠保留「最后所见」。
+		if _, ok := ts.chess[id]; ok {
+			delete(ts.chess, id)
+			chessChanged = true
 		}
 		// 花种稀兽植物离开 AOI:从地图标记移除,但在目录里保留并标记「不可见」
 		// (目录是跨场景累积的发现清单,即使当前不在视野也该留着,供 /flower-seed 卡片展示)。
@@ -237,6 +251,20 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 			delete(ts.pets, id)
 			changed = true
 		}
+		if _, ok := ts.chess[id]; ok {
+			delete(ts.chess, id)
+			chessChanged = true
+		}
+	}
+
+	// 世界地图清理 NPC 不一定带 actor_leave;remove_npc_logic_id 同样要撤掉棋子标记。
+	for _, logicID := range scene.ParseRemovedNpcLogicIDs(body) {
+		for id, c := range ts.chess {
+			if c.logicID == logicID {
+				delete(ts.chess, id)
+				chessChanged = true
+			}
+		}
 	}
 
 	// 新看到的宠物 = 新的方向,当场涂一次(玩家可能站着不动,等不到下一个移动包)。
@@ -246,6 +274,9 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 		p.pushWilds(conn, acc, now)
 		p.pushFlowers(conn, acc, now)
 		p.pushFlowerSeeds(conn, acc, now)
+	}
+	if chessChanged {
+		p.pushChess(conn, acc, now)
 	}
 }
 
@@ -395,7 +426,7 @@ type flowerEnt struct {
 	shiny      bool   // 是否炫彩(0x0338 详情包的 battle_npc_shiny)
 	pos        scene.Position
 	seenAt     time.Time // 最近一次确认它还在 AOI 里的时刻
-	left      bool     // 已离开 AOI
+	left       bool      // 已离开 AOI
 }
 
 // isFlower 报告该实体是否是要标出的花种稀兽植物。四道闸:
@@ -419,18 +450,18 @@ func (p *Pipeline) isFlower(a scene.NpcActor) bool {
 // flowerMark 是推送给前端的一只花种稀兽植物标记(u/v 已按底图投影,与玩家位置同一套)。
 // 点击它即可查它是否炫彩——该状态来自实体自身的 glass_info。花种没有异色。
 type flowerMark struct {
-	ID       string  `json:"id"`                 // actor_id;uint64 超出 JS 安全整数,用字符串
-	Name     string  `json:"n,omitempty"`        // 显示名;gamedata 无花种形态名时为空,前端回退「花种稀兽」
-	CfgID    int32   `json:"cfgId,omitempty"`     // npc_cfg_id(后台识别/区分用)
-	U        float64 `json:"u"`
-	V        float64 `json:"v"`
-	X        int32   `json:"x"`
-	Y        int32   `json:"y"`
-	Z        int32   `json:"z"`
-	Lv       int32   `json:"lv,omitempty"`
-	Glass    string  `json:"glass,omitempty"`    // 炫彩外观描述(暗夜拾光 / 四角星·亮X暗 - 浅紫橙);空=非炫彩
-	EndTs    uint32  `json:"endTs,omitempty"`    // 结束时间戳(0x0338 详情;0=未知),前端换算剩余倒计时
-	Shiny    bool    `json:"shiny,omitempty"`    // 是否炫彩(0x0338 详情包 battle_npc_shiny)
+	ID    string  `json:"id"`              // actor_id;uint64 超出 JS 安全整数,用字符串
+	Name  string  `json:"n,omitempty"`     // 显示名;gamedata 无花种形态名时为空,前端回退「花种稀兽」
+	CfgID int32   `json:"cfgId,omitempty"` // npc_cfg_id(后台识别/区分用)
+	U     float64 `json:"u"`
+	V     float64 `json:"v"`
+	X     int32   `json:"x"`
+	Y     int32   `json:"y"`
+	Z     int32   `json:"z"`
+	Lv    int32   `json:"lv,omitempty"`
+	Glass string  `json:"glass,omitempty"` // 炫彩外观描述(暗夜拾光 / 四角星·亮X暗 - 浅紫橙);空=非炫彩
+	EndTs uint32  `json:"endTs,omitempty"` // 结束时间戳(0x0338 详情;0=未知),前端换算剩余倒计时
+	Shiny bool    `json:"shiny,omitempty"` // 是否炫彩(0x0338 详情包 battle_npc_shiny)
 }
 
 // pushFlowers 缓存并广播当前场景的花种稀兽植物标记。
@@ -448,18 +479,18 @@ func (p *Pipeline) pushFlowers(conn, acc string, now time.Time) {
 		if !ok { // 该场景无底图:投影无从谈起,标记也就无处可画
 			continue
 		}
-	m := flowerMark{
-		ID:       strconv.FormatUint(fl.actorID, 10),
-		CfgID:    fl.cfgID,
-		U:        u,
-		V:        v,
-		X:        fl.pos.X,
-		Y:        fl.pos.Y,
-		Z:        fl.pos.Z,
-		Lv:       fl.lv,
-		EndTs:    fl.endTs,
-		Shiny:    fl.shiny,
-	}
+		m := flowerMark{
+			ID:    strconv.FormatUint(fl.actorID, 10),
+			CfgID: fl.cfgID,
+			U:     u,
+			V:     v,
+			X:     fl.pos.X,
+			Y:     fl.pos.Y,
+			Z:     fl.pos.Z,
+			Lv:    fl.lv,
+			EndTs: fl.endTs,
+			Shiny: fl.shiny,
+		}
 		if fl.glassType != gamedata.GlassNull {
 			m.Glass = p.db.GlassDesc(fl.glassType, fl.glassValue)
 			if m.Glass == "" { // 配置里查不到(新赛季款/新色号)时至少标出是炫彩
@@ -487,29 +518,29 @@ func (p *Pipeline) pushFlowers(conn, acc string, now time.Time) {
 //     ——**不进 AOI 也能拿到全场景清单**(见 flowerbattle.go);
 //   - 交互详情(0x0338 ZoneSceneTeamBattleInfoQueryRsp):走近后的等级/炫彩/可丢球数。
 type flowerSeed struct {
-	actorID    uint64
-	cfgID      int32
-	name       string // 显示名(经 flowerInfo 取 petbase 名;取不到回退「花种稀兽」)
-	image      string // 头像相对路径(HeadIcon/...webp;空=无图,前端回退 🌸)
-	lv         int32
-	glassType  int32
-	glassValue int32
-	petBaseID  uint32 // battle_petbase_id:花种对应精灵形态(名字/头像优先按它取)
-	star       uint32 // 星级(0x0375)
-	blood      uint32 // 血量/挑战次数(0x0375)
-	endTs      uint32 // 结束时间戳 unix 秒(0x0375/0x0338;0=未知)
-	catchQty   uint32 // 可丢球数量(0x0338)
-	specSeed   uint32 // 特殊(活动)花种 id(0=普通花种)
-	shiny      bool   // 是否炫彩(0x0338 的 battle_npc_shiny;未走近过则未知)
-	queried    bool   // 是否已通过 0x0338 查询过(走近交互后才有炫彩/可丢球等详情)
-	logicID    uint64 // npc_logic_id(逻辑id)
-	selectOwnerID   uint32 // 协议下发的花种主人 id(0=未下发)
-	resolvedOwnerID uint32 // 已确定的世界主人 id(0=自己 / 首次推断后固化)
-	firstSceneResId int32  // 首次发现时的场景 res(只按这个场景推断主人)
-	sceneResId      int32  // 最近一次被看见时所在的场景 res(用于展示场景名)
-	firstSeen  time.Time // 首次发现时刻
-	lastSeen   time.Time // 最近一次确认还在 AOI 的时刻
-	visible    bool      // 当前是否仍在视野 AOI 内
+	actorID         uint64
+	cfgID           int32
+	name            string // 显示名(经 flowerInfo 取 petbase 名;取不到回退「花种稀兽」)
+	image           string // 头像相对路径(HeadIcon/...webp;空=无图,前端回退 🌸)
+	lv              int32
+	glassType       int32
+	glassValue      int32
+	petBaseID       uint32    // battle_petbase_id:花种对应精灵形态(名字/头像优先按它取)
+	star            uint32    // 星级(0x0375)
+	blood           uint32    // 血量/挑战次数(0x0375)
+	endTs           uint32    // 结束时间戳 unix 秒(0x0375/0x0338;0=未知)
+	catchQty        uint32    // 可丢球数量(0x0338)
+	specSeed        uint32    // 特殊(活动)花种 id(0=普通花种)
+	shiny           bool      // 是否炫彩(0x0338 的 battle_npc_shiny;未走近过则未知)
+	queried         bool      // 是否已通过 0x0338 查询过(走近交互后才有炫彩/可丢球等详情)
+	logicID         uint64    // npc_logic_id(逻辑id)
+	selectOwnerID   uint32    // 协议下发的花种主人 id(0=未下发)
+	resolvedOwnerID uint32    // 已确定的世界主人 id(0=自己 / 首次推断后固化)
+	firstSceneResId int32     // 首次发现时的场景 res(只按这个场景推断主人)
+	sceneResId      int32     // 最近一次被看见时所在的场景 res(用于展示场景名)
+	firstSeen       time.Time // 首次发现时刻
+	lastSeen        time.Time // 最近一次确认还在 AOI 的时刻
+	visible         bool      // 当前是否仍在视野 AOI 内
 }
 
 // flowerInfo 由花种 npc_cfg_id 取显示名与头像相对路径。
@@ -528,27 +559,27 @@ func (p *Pipeline) flowerInfo(cfgID int32) (name, image string) {
 
 // flowerSeedMark 是推送给 /flower-seed 页面的一张花种稀兽植物卡片。
 type flowerSeedMark struct {
-	ID         string `json:"id"`                   // actor_id;uint64 超出 JS 安全整数,用字符串
-	CfgID      int32  `json:"cfgId,omitempty"`       // npc_cfg_id;第一张图里卡片上的 #编号
-	Name       string `json:"n,omitempty"`           // 显示名;空时前端回退「花种稀兽」
-	Image      string `json:"img,omitempty"`         // 头像相对路径;空时前端回退 🌸
+	ID         string `json:"id"`              // actor_id;uint64 超出 JS 安全整数,用字符串
+	CfgID      int32  `json:"cfgId,omitempty"` // npc_cfg_id;第一张图里卡片上的 #编号
+	Name       string `json:"n,omitempty"`     // 显示名;空时前端回退「花种稀兽」
+	Image      string `json:"img,omitempty"`   // 头像相对路径;空时前端回退 🌸
 	Lv         int32  `json:"lv,omitempty"`
-	Glass      string `json:"glass,omitempty"`       // 炫彩外观描述;空=普通(非炫彩)。花种无异色
-	GlassType  int32  `json:"glassType,omitempty"`   // 炫彩类型:1=普通炫彩,2=隐藏炫彩
-	GlassValue int32  `json:"glassValue,omitempty"`  // 炫彩色值:普通炫彩=(粒子id<<20)|色卡id;隐藏炫彩=id
-	Star       uint32 `json:"star,omitempty"`        // 星级(0x0375 目录)
-	Blood      uint32 `json:"blood,omitempty"`       // 血量/挑战次数(0x0375 目录)
-	PetBaseID  uint32 `json:"petBaseId,omitempty"`   // 花种对应精灵 petbase id
-	EndTs      uint32 `json:"endTs,omitempty"`       // 结束时间戳 unix 秒;前端换算剩余倒计时
-	CatchQty   uint32 `json:"catchQty,omitempty"`    // 可丢球数量(走近查询后才有)
-	SpecSeedID uint32 `json:"specSeedId,omitempty"`  // 特殊(活动)花种 id;0=普通
-	Shiny      bool   `json:"shiny"`                 // 是否炫彩(走近查询到 battle_npc_shiny 才可靠)
-	Queried    bool   `json:"queried"`               // 是否已通过 0x0338 查询过(未查询则前端显示「待查询」)
-	Visible    bool   `json:"visible"`               // 当前是否在视野内
-	FirstSeen  int64  `json:"first"`                 // 首次发现 unix 秒
-	LastSeen   int64  `json:"last"`                  // 最近一次确认还在的 unix 秒
+	Glass      string `json:"glass,omitempty"`      // 炫彩外观描述;空=普通(非炫彩)。花种无异色
+	GlassType  int32  `json:"glassType,omitempty"`  // 炫彩类型:1=普通炫彩,2=隐藏炫彩
+	GlassValue int32  `json:"glassValue,omitempty"` // 炫彩色值:普通炫彩=(粒子id<<20)|色卡id;隐藏炫彩=id
+	Star       uint32 `json:"star,omitempty"`       // 星级(0x0375 目录)
+	Blood      uint32 `json:"blood,omitempty"`      // 血量/挑战次数(0x0375 目录)
+	PetBaseID  uint32 `json:"petBaseId,omitempty"`  // 花种对应精灵 petbase id
+	EndTs      uint32 `json:"endTs,omitempty"`      // 结束时间戳 unix 秒;前端换算剩余倒计时
+	CatchQty   uint32 `json:"catchQty,omitempty"`   // 可丢球数量(走近查询后才有)
+	SpecSeedID uint32 `json:"specSeedId,omitempty"` // 特殊(活动)花种 id;0=普通
+	Shiny      bool   `json:"shiny"`                // 是否炫彩(走近查询到 battle_npc_shiny 才可靠)
+	Queried    bool   `json:"queried"`              // 是否已通过 0x0338 查询过(未查询则前端显示「待查询」)
+	Visible    bool   `json:"visible"`              // 当前是否在视野内
+	FirstSeen  int64  `json:"first"`                // 首次发现 unix 秒
+	LastSeen   int64  `json:"last"`                 // 最近一次确认还在的 unix 秒
 	SceneResId int32  `json:"sceneResId,omitempty"`
-	SceneName  string `json:"scene,omitempty"`       // 场景名(gscene_cfg.res_name);空=未知
+	SceneName  string `json:"scene,omitempty"` // 场景名(gscene_cfg.res_name);空=未知
 }
 
 // pushFlowerSeeds 缓存并广播花种稀兽植物目录(跨场景累积的全部已发现花种)。
@@ -557,6 +588,7 @@ type flowerSeedMark struct {
 //   - selectOwnerID=0 且 resolvedOwnerID≠0 → 用已固化的主人(首次推断后不再改变)
 //   - selectOwnerID=0 且 resolvedOwnerID=0 → 按当前场景推断(取该场景非零主人中最多的),
 //     推断成功则固化到 resolvedOwnerID,推断失败(场景里全是0)则归自己
+//
 // 每个世界主人的花种分别缓存和推送,前端按账号分组显示。
 func (p *Pipeline) pushFlowerSeeds(conn, acc string, now time.Time) {
 	cs := p.conns[conn]

@@ -254,7 +254,12 @@ func (p *Pipeline) onNpcPosUpdate(m capture.Message, acc string) {
 	}
 	ts := cs.wilds
 	moved := make([]map[string]any, 0, len(updates))
+	chessMoved := false
 	for _, u := range updates {
+		if c := ts.chess[u.ActorID]; c != nil {
+			c.pos, c.seenAt = u.Pos, m.Time
+			chessMoved = true
+		}
 		wp := ts.pets[u.ActorID]
 		if wp == nil {
 			continue // 不是我们跟踪的野生宠物
@@ -272,6 +277,9 @@ func (p *Pipeline) onNpcPosUpdate(m capture.Message, acc string) {
 	}
 	if len(moved) > 0 {
 		p.srv.Hub().Broadcast("wildpets", acc, map[string]any{"moved": moved})
+	}
+	if chessMoved {
+		p.pushChess(m.Session, acc, m.Time)
 	}
 }
 

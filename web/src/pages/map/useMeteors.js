@@ -20,13 +20,14 @@ export const METEOR_LAYERS = [
   { k: 2, n: '紫月陨星', color: '#b98cff', icon: 'static/meteor_purple.webp' },
 ]
 
-// 陨星玩法按赛季下线/换代:侧栏用赛季下拉选择当前要显示的玩法。
-// 目前后端只下发 S4 陨星;以后新赛季需要在这里加一项,并在后端 payload 带 season 后再按赛季过滤。
+// 奇遇玩法按赛季切换:侧栏用赛季下拉选择当前要显示的玩法。
+// S4 是陨星;S5 是连续捕捉龙棋士(数据见 useChess.js,后端 chess 事件)。
 export const METEOR_SEASONS = [
+  { id: 'S5', n: 'S5 赛季' },
   { id: 'S4', n: 'S4 赛季' },
 ]
 export const METEOR_OFF = 'off'
-export const METEOR_DEFAULT_SEASON = METEOR_SEASONS[0].id
+export const METEOR_DEFAULT_SEASON = 'S5'
 
 const allKinds = () => METEOR_LAYERS.map((l) => l.k)
 

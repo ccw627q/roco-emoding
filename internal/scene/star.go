@@ -79,6 +79,7 @@ const (
 // NpcActor 是服务器下发的一个 NPC 实体(只取判定收集状态与野生宠物图层需要的字段)。
 type NpcActor struct {
 	ActorID   uint64 // base.actor_id;离开 AOI/被收走时服务器只给这个 id(见 ParseActorLeave)
+	LogicID   uint64 // base.logic_id;世界地图清理 NPC 时用 remove_npc_logic_id 指向它
 	CfgID     int32  // npc_cfg_id(NPC_CONF.id)
 	RefreshID int32  // npc_content_cfg_id(NPC_REFRESH_CONTENT_CONF.id),对应 POI.R
 	Pendant   int32  // 挂件状态(仅石像有:PendantUncollected/PendantCollected;其余为 0)
@@ -95,6 +96,10 @@ type NpcActor struct {
 	Mutation   int32 // npc_base.mutation_type,位标志,见下 Mutation* 常量(与 PetData 同一套)
 	GlassType  int32 // npc_base.glass_info.glass_type(0=GT_NULL 非炫彩 / 1=普通炫彩 / 2=隐藏炫彩)
 	GlassValue int32 // npc_base.glass_info.glass_value(是哪一种炫彩,见 gamedata.DB.GlassDesc)
+	// S5 连续捕捉棋子(npc_bonus_info):客户端按 chess_drop_dice 决定模型缩放,
+	// true 为大模型(必掉骰子),false 为小模型(见 SceneNpc:GetBonusInfoDiceSize)。
+	ChessEmotionID int32
+	ChessDropDice  bool
 	// 调试用:npc_base 里所有 varint 字段号 -> 值(排查草丛污染等新特性时用)
 	RawFields map[int32]int64
 	// 以下为**家园**实体独有(见 home.go 与 docs/data.md 3.6):
@@ -180,9 +185,10 @@ func ParseActorEnter(body []byte) []NpcActor {
 	return out
 }
 
-// parseActorInfo:npc(11) → {base(1).pt(8).pos(1), npc_base(3), pendant_info(11)}。
+// parseActorInfo:npc(11) → {base(1).pt(8).pos(1), npc_base(3), npc_bonus_info(27), pendant_info(11)}。
 // npc_base:npc_cfg_id(1)、npc_content_cfg_id(10),及野生宠物个体属性 height(11)/weight(12)/
-// mutation_type(14)/glass_info(30)/voice(31);base 另取 lv(11)。非 NPC 实体返回 ok=false。
+// mutation_type(14)/glass_info(30)/voice(31);npc_bonus_info 取 chess_emotion_id(2)/
+// chess_drop_dice(3);base 另取 lv(11)。非 NPC 实体返回 ok=false。
 // pendant_info(ActorInfo_NpcPendant):pendant_item_infos(3,重复 NpcPendantItemInfo)→ status(4),
 // 即石像上那颗星的状态(见 NpcActor.Pendant;石像只有一个挂件,取「有未收集则未收集」)。
 func parseActorInfo(b []byte) (NpcActor, bool) {
@@ -233,6 +239,19 @@ func parseActorInfo(b []byte) (NpcActor, bool) {
 			}
 		})
 	}
+	if bonus := subMsg(npc, 27); bonus != nil { // npc_bonus_info(ActorInfo_NpcBonus)
+		scanFields(bonus, func(num protowire.Number, typ protowire.Type, _ []byte, v uint64) {
+			if typ != protowire.VarintType {
+				return
+			}
+			switch num {
+			case 2:
+				a.ChessEmotionID = int32(v)
+			case 3:
+				a.ChessDropDice = v != 0
+			}
+		})
+	}
 	if pend := subMsg(npc, 11); pend != nil {
 		scanFields(pend, func(num protowire.Number, typ protowire.Type, item []byte, _ uint64) {
 			if num != 3 || typ != protowire.BytesType { // pendant_item_infos
@@ -268,6 +287,8 @@ func parseActorInfo(b []byte) (NpcActor, bool) {
 			switch num {
 			case 2:
 				a.ActorID = v
+			case 3:
+				a.LogicID = v
 			case 11:
 				a.Lv = int32(v)
 			}
@@ -361,6 +382,42 @@ func ParseActorLeave(body []byte) []uint64 {
 				}
 				if t3 == protowire.BytesType { // packed repeated
 					out = append(out, wire.PackedVarints(packed)...)
+				}
+			})
+		})
+	})
+	return out
+}
+
+// ParseRemovedNpcLogicIDs 从 0x0414 的 world_map_infos_change(221)取被清理的 NPC logic_id。
+// 路径:acts(1) → world_map_infos_change(221) → changed_entries(2) → entry_infos(1) →
+// npc_entry_info(8) → remove_npc_logic_id(6)。龙棋士被收走/清理时不一定有 actor_leave,
+// 这条消息能保证地图标记立即消失。
+func ParseRemovedNpcLogicIDs(body []byte) []uint64 {
+	var out []uint64
+	scanFields(body, func(num protowire.Number, typ protowire.Type, acts []byte, _ uint64) {
+		if num != 1 || typ != protowire.BytesType {
+			return
+		}
+		change := subMsg(acts, 221)
+		if change == nil {
+			return
+		}
+		entries := subMsg(change, 2)
+		if entries == nil {
+			return
+		}
+		scanFields(entries, func(n protowire.Number, t protowire.Type, entry []byte, _ uint64) {
+			if n != 1 || t != protowire.BytesType { // entry_infos
+				return
+			}
+			npcEntry := subMsg(entry, 8) // npc_entry_info
+			if npcEntry == nil {
+				return
+			}
+			scanFields(npcEntry, func(n2 protowire.Number, t2 protowire.Type, _ []byte, v uint64) {
+				if n2 == 6 && t2 == protowire.VarintType && v != 0 { // remove_npc_logic_id
+					out = append(out, v)
 				}
 			})
 		})

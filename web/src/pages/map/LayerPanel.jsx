@@ -3,6 +3,7 @@ import { imgURL } from '../../components/icons'
 import { WILD_LAYERS, MEDALS } from './useWildPets'
 import { GATHER_LAYERS } from './useGathers'
 import { METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF } from './useMeteors'
+import { CHESS_ICON } from './useChess'
 import { useStoredFlag } from '../../hooks/useStoredState'
 
 // LayerPanel 图层侧栏:POI 图层开关;可收集图层行右侧另有收集模式小开关
@@ -15,7 +16,7 @@ import { useStoredFlag } from '../../hooks/useStoredState'
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, gathers, wilds, meteors, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
+export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   const [speciesOpen, setSpeciesOpen] = useState(false)
   const [speciesQ, setSpeciesQ] = useState('')
@@ -201,8 +202,33 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, paint, colla
               <option value={METEOR_OFF}>不显示</option>
             </select>
           </div>
+          {/* S5 连续捕捉龙棋士:大模型必掉骰子(chess_drop_dice),小模型不掉;
+              两个独立开关便于只盯大棋士。 */}
+          {meteorOpen && meteorSeason === 'S5' && (
+            <>
+              <div className="map-layer-row">
+                <button className={'map-layer-btn map-chess-btn' + (chess.on.has('big') ? ' on' : '')}
+                  onClick={() => chess.toggle('big')}
+                  title={`当前视野 ${chess.big} 只大龙棋士`}>
+                  <img className="map-chess-ico big" src={CHESS_ICON} alt="" draggable={false} />
+                  <span className="map-layer-name">大龙棋士</span>
+                  <span className="muted">{chess.big}</span>
+                </button>
+              </div>
+              <div className="map-layer-row">
+                <button className={'map-layer-btn map-chess-btn' + (chess.on.has('small') ? ' on' : '')}
+                  onClick={() => chess.toggle('small')}
+                  title={`当前视野 ${chess.small} 只小龙棋士`}>
+                  <img className="map-chess-ico small" src={CHESS_ICON} alt="" draggable={false} />
+                  <span className="map-layer-name">小龙棋士</span>
+                  <span className="muted">{chess.small}</span>
+                </button>
+              </div>
+              {chess.stale > 0 && <div className="map-chess-legend muted">已离开视野 {chess.stale} 只</div>}
+            </>
+          )}
           {/* S4 陨星(白月/紫月)在捕捉精灵时随机出现;碰过之后地图上的图标置暗(见 useMeteors)。 */}
-          {meteorOpen && meteorSeason !== METEOR_OFF && METEOR_LAYERS.map(({ k, n, icon }) => {
+          {meteorOpen && meteorSeason === 'S4' && METEOR_LAYERS.map(({ k, n, icon }) => {
             const num = meteors.num[k] || 0
             const acted = meteors.numActed[k] || 0
             return (
@@ -218,7 +244,7 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, paint, colla
             )
           })}
           {meteorOpen && meteorSeason === METEOR_OFF && (
-            <div className="map-section-empty muted">奇遇图层已关闭；在右侧选择 S4 赛季可重新显示。</div>
+            <div className="map-section-empty muted">奇遇图层已关闭；在右侧选择赛季可重新显示。</div>
           )}
         </div>
         <div className="filter-group">

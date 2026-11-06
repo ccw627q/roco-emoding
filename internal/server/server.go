@@ -37,6 +37,7 @@ type Server struct {
 	lastFlowerSeeds map[string]any            // 账号 -> 最近一次花种稀兽植物目录(跨场景累积;供 /flower-seed)
 	lastMeteors     map[string]any            // 账号 -> 最近一次 S4 陨星标记(同上,免得进页面要等下一条 AOI 通知)
 	lastGathers     map[string]any            // 账号 -> 最近一次矿物/植物采集物标记(同上)
+	lastChess       map[string]any            // 账号 -> 最近一次 S5 龙棋士标记(大/小模型,同上)
 
 	paint paintState // 涂地覆盖位图(自带锁,见 paint.go)
 }
@@ -63,6 +64,7 @@ func New(st *store.Store, hub *Hub, db *gamedata.DB) *Server {
 	s.lastFlowerSeeds = map[string]any{}
 	s.lastMeteors = map[string]any{}
 	s.lastGathers = map[string]any{}
+	s.lastChess = map[string]any{}
 	s.medalIDs = map[string][]uint32{}
 	for _, m := range s.medals {
 		s.medalIDs[m.Name] = append(s.medalIDs[m.Name], m.ID)
@@ -129,6 +131,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/paint", s.handlePaintReset)
 	s.mux.HandleFunc("GET /api/home", s.handleHome)
 	s.mux.HandleFunc("GET /api/meteors", s.handleMeteors)
+	s.mux.HandleFunc("GET /api/chess", s.handleChess)
 	s.mux.HandleFunc("GET /api/gathers", s.handleGathers)
 	s.mux.HandleFunc("GET /api/eggs", s.handleEggs)
 	s.mux.HandleFunc("GET /api/stream", s.handleStream)
