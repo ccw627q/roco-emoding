@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { subscribe } from '../../api'
-import { StatIcon } from '../../components/icons'
+import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
 import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
 
 // S5 龙棋士 —— 进入龙棋士战斗后,实时识别内精灵、性格与其「疑似异色」概率。
 // 数据源:后端 SSE type:"meteor"(见 internal/pipeline/meteor.go)。
 //   data = { ts, box, state, in, star, enemy, base, mut, mutName, lv,
-//            height, weight, weightPct, voice, hp, max, prob }
+//            height, weight, weightPct, voice, hp, max, prob, img, bloodName, bloodIcon }
 // 体重/嗓音百分位到达两端 2% 时显示奖牌提示(大块头/小不点、粗嗓门/婉转声),
 // 与宠物列表、精灵蛋共用 utils/format 的口径。
 // 概率口径:异色陨星实测血量约 645,普通/污染约 430-460;血量越高越像异色
@@ -74,15 +74,42 @@ function MeteorCard({ data, compact }) {
   const vPct = vKnown ? voicePct(v) : null
   const natPos = data?.naturePos || 0
   const natNeg = data?.natureNeg || 0
+  const rawName = data?.enemy || data?.star || ''
+  const petName = rawName === '龙棋士' ? '' : rawName
 
   return (
     <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
       <div className="meteor-card-top">
         <span className="meteor-card-label">{meteor ? '当前龙棋士' : '当前战斗'}</span>
         {meteor
-          ? <span className="meteor-card-box">{data?.box ?? 0}</span>
+          ? (
+            <span className="meteor-card-pet">
+              {data?.img && <img className="meteor-card-avatar" src={imgURL(data.img)} alt={data?.enemy || ''} />}
+              {(petName || data?.lv > 0) && (
+                <span className="meteor-card-pet-name">
+                  {petName}{petName && data?.lv > 0 ? ' ' : ''}{data?.lv > 0 ? `Lv.${data.lv}` : ''}
+                </span>
+              )}
+            </span>
+          )
           : <span className="meteor-card-name">{data?.enemy || '野生精灵'}{data?.lv > 0 ? ` Lv.${data.lv}` : ''}</span>}
       </div>
+
+      {meteor && data?.candidates?.length > 0 && (
+        <div className="meteor-candidates">
+          <div className="meteor-candidates-title">疑似内精灵 <span>按体型筛选</span></div>
+          <div className="meteor-candidate-list">
+            {data.candidates.map((c) => (
+              <span className="meteor-candidate" key={c.id} title={c.name}>
+                {c.img
+                  ? <img src={imgURL(c.img)} alt={c.name} loading="lazy" />
+                  : <span className="meteor-candidate-fallback">?</span>}
+                <span>{c.name}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {meteor && (
         <div className="meteor-card-prob">
@@ -101,7 +128,14 @@ function MeteorCard({ data, compact }) {
               {natNeg > 0 && <NatStat id={natNeg} />}
             </b>
           </div>
-          <div className="meteor-feat"><span>类型</span><b style={{ color: mut.color }}>{mut.label}</b></div>
+          <div className="meteor-feat"><span>类型</span>
+            <b className="meteor-type" style={{ color: mut.color }} title={data?.bloodName ? `血脉 ${data.bloodName}` : undefined}>
+              <InlineIcon src={data?.bloodIcon} className="meteor-blood-ic" alt={data?.bloodName || ''} />
+              {mut.label}
+              {data?.bloodName && !mut.label.includes(data.bloodName) &&
+                <em className="meteor-blood-name">{data.bloodName}</em>}
+            </b>
+          </div>
           <div className="meteor-feat"><span>血量</span><b>{max ? `${hp ?? '?'} / ${max}` : '—'}</b></div>
           <div className="meteor-feat"><span>身高</span><b>{h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}</b></div>
           <div className="meteor-feat"><span>体重</span><b className={pctHot(wPct)}>
@@ -206,14 +240,18 @@ export default function Meteor() {
   }
 
   const active = !!live?.in
-  const box = live?.box ?? 0
 
   return (
     <div className="meteor-page">
       <div className="meteor-head">
         <h2>S5 龙棋士</h2>
         <div className="meteor-head-side">
-          {(!live || live.meteor !== false) && <span className="meteor-count">当前龙棋士 <b>{box}</b></span>}
+          {(!live || live.meteor !== false) && (
+            <span className="meteor-count" title={live?.enemy || '等待龙棋士'}>
+              当前龙棋士
+              {live?.img && <img className="meteor-count-avatar" src={imgURL(live.img)} alt={live?.enemy || ''} />}
+            </span>
+          )}
           <button className="btn btn-icon" onClick={refresh} title="清除当前展示(等待下一次击破)">↻</button>
           {supported && (
             <button className={'btn btn-icon' + (open ? ' btn-on' : '')} onClick={toggle}

@@ -137,6 +137,62 @@ func (db *DB) PetBase(petbaseID uint32) (PetBaseInfo, bool) {
 	return v, ok
 }
 
+// PetBaseCandidate 是由体型反查出的疑似内精灵形态。
+type PetBaseCandidate struct {
+	ID   uint32 `json:"id"`
+	Name string `json:"name"`
+	Img  string `json:"img,omitempty"`
+}
+
+// PetBaseCandidates 按身高/体重落在形态区间内筛候选,越窄的区间排越前。
+// 破壳前服务器只发外壳,外壳的身高/体重是内精灵个体值;这里只能给出疑似候选,
+// 不能保证唯一(区间重叠时会有多个形态)。
+func (db *DB) PetBaseCandidates(height, weight int32, limit int) []PetBaseCandidate {
+	if height <= 0 || weight <= 0 || limit <= 0 {
+		return nil
+	}
+	type scored struct {
+		id    uint32
+		info  PetBaseInfo
+		score float64
+	}
+	cands := make([]scored, 0, 16)
+	for id, info := range db.petbase {
+		if info.Name == "" || info.HeightLow == 0 || info.WeightLow == 0 {
+			continue
+		}
+		if strings.Contains(info.Name, "小游戏") || strings.Contains(info.Name, "测试") {
+			continue
+		}
+		if height < int32(info.HeightLow) || height > int32(info.HeightHigh) ||
+			weight < int32(info.WeightLow) || weight > int32(info.WeightHigh) {
+			continue
+		}
+		score := float64(info.HeightHigh-info.HeightLow)/float64(height) +
+			float64(info.WeightHigh-info.WeightLow)/float64(weight)
+		cands = append(cands, scored{id: id, info: info, score: score})
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].score != cands[j].score {
+			return cands[i].score < cands[j].score
+		}
+		return cands[i].id < cands[j].id
+	})
+	out := make([]PetBaseCandidate, 0, limit)
+	seen := make(map[string]bool, limit)
+	for _, c := range cands {
+		if seen[c.info.Name] {
+			continue
+		}
+		seen[c.info.Name] = true
+		out = append(out, PetBaseCandidate{ID: c.id, Name: c.info.Name, Img: db.PetImageByBase(c.id, false).Head})
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
 // NpcPetBase 返回野生宠物 NPC(NPC_CONF.id)对应的 petbase 形态 id;ok=false 表示该 NPC
 // 不在可捕捉野生宠清单里(表只用于取名称/头像,判定实体是不是野生宠见 scene.NpcActor.IsWildPet)。
 func (db *DB) NpcPetBase(npcCfgID uint32) (uint32, bool) {

@@ -17,8 +17,11 @@
 .meteor-head h2 { margin: 0; font-size: 20px; }
 .meteor-head-side { display: flex; align-items: center; gap: 10px; }
 
-.meteor-count { color: var(--fg-dim); font-size: 14px; }
-.meteor-count b { color: var(--fg); font-size: 18px; margin-left: 2px; }
+.meteor-count { display: inline-flex; align-items: center; gap: 7px; color: var(--fg-dim); font-size: 14px; }
+.meteor-count-avatar {
+  width: 26px; height: 26px; border-radius: 50%; object-fit: cover;
+  background: var(--bg-2); border: 1px solid var(--line);
+}
 
 /* 实时监听按钮(带小圆点) */
 .meteor-listen {
@@ -57,8 +60,32 @@
   margin-bottom: 6px;
 }
 .meteor-card-label { color: var(--fg-dim); font-size: 13px; }
-.meteor-card-box { color: var(--accent); font-size: 28px; font-weight: 700; }
+.meteor-card-pet { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.meteor-card-avatar {
+  flex: none; width: 38px; height: 38px; border-radius: 50%; object-fit: cover;
+  background: var(--bg-2); border: 1px solid var(--line);
+}
+.meteor-card-pet-name {
+  color: var(--fg); font-size: 16px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .meteor-card-name { color: var(--fg); font-size: 16px; font-weight: 700; text-align: right; }
+
+/* 破壳前的疑似内精灵:外壳身高/体重反查形态区间,不是确定身份。 */
+.meteor-candidates { margin: 8px 0 10px; }
+.meteor-candidates-title { color: var(--accent); font-size: 12px; margin-bottom: 6px; }
+.meteor-candidates-title span { color: var(--fg-dim); font-weight: 400; margin-left: 4px; }
+.meteor-candidate-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.meteor-candidate {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 3px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2);
+  color: var(--fg); font-size: 12px;
+}
+.meteor-candidate img, .meteor-candidate-fallback {
+  width: 24px; height: 24px; border-radius: 50%; object-fit: cover;
+  background: var(--bg-1); flex: none;
+}
+.meteor-candidate-fallback { display: inline-flex; align-items: center; justify-content: center; color: var(--fg-dim); }
 
 /* 异色概率(按血量判定,百分比) */
 .meteor-card-prob {
@@ -91,6 +118,9 @@
 .meteor-feat-tag { font-style: normal; font-size: 11px; font-weight: 700; }
 /* 性格增减维度:游戏内六维小图 + 绿↑/红↓角标 */
 .meteor-feat b.meteor-nature { align-items: center; gap: 7px; }
+.meteor-feat b.meteor-type { align-items: center; gap: 6px; }
+.meteor-blood-ic { width: 16px; height: 16px; object-fit: contain; }
+.meteor-blood-name { font-style: normal; font-size: 11px; font-weight: 500; opacity: .85; }
 .meteor-nat {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 22px; border-radius: 6px;
@@ -150,7 +180,9 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 
 /* —— PiP 小窗 —— */
 .meteor-card-pip { padding: 14px; border-radius: 10px; }
-.meteor-card-pip .meteor-card-box { font-size: 22px; }
+.meteor-card-pip .meteor-card-avatar { width: 30px; height: 30px; }
+.meteor-card-pip .meteor-candidate { font-size: 11px; }
+.meteor-card-pip .meteor-candidate img, .meteor-card-pip .meteor-candidate-fallback { width: 20px; height: 20px; }
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 3px; }
 .meteor-card-pip .meteor-feat { padding: 5px 8px; font-size: 12px; }

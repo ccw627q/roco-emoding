@@ -844,6 +844,25 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		payload["enemyNature"] = st.enemyNature
 		payload["enemyNatureName"] = p.db.Nature(uint32(st.enemyNature))
 	}
+	if st.enemyBase > 0 {
+		if img := p.db.PetImageByBase(uint32(st.enemyBase), st.enemyMut == 1).Head; img != "" {
+			payload["img"] = img
+		}
+	}
+	if st.enemyBlood > 0 {
+		if name := p.db.BloodName(uint32(st.enemyBlood)); name != "" {
+			payload["bloodName"] = name
+		}
+		if icon := p.db.BloodIcon(uint32(st.enemyBlood)); icon != "" {
+			payload["bloodIcon"] = icon
+		}
+	}
+	// 破壳前只有外壳(9006);外壳的身高/体重就是内精灵个体值,按形态区间给出疑似候选。
+	if st.isMeteor && st.enemyBase == 9006 && st.enemyH > 0 && st.enemyW > 0 {
+		if candidates := p.db.PetBaseCandidates(st.enemyH, st.enemyW, 6); len(candidates) > 0 {
+			payload["candidates"] = candidates
+		}
+	}
 	// 体重百分位(口径同宠物列表/野生宠):当前体重在该形态体重区间的位置。
 	if st.enemyW > 0 && st.enemyBase > 0 {
 		if info, ok := p.db.PetBase(uint32(st.enemyBase)); ok {
