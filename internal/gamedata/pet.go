@@ -38,6 +38,8 @@ type PetBaseInfo struct {
 	Form  string // 地区/季节形态名(春天的样子…),普通宠物为空
 	Stage uint32 // 进化阶段(1 起)
 	Evo   uint32 // 进化链分组 id(同链共享),用于重建进化链
+	// 当前图鉴条目的主形态,且为一阶;盒子里的内精灵只会是这种形态。
+	HandbookFirst bool
 	// 身高/体重取值范围(原始整数,与 PetData.height/weight 同单位:height÷100=米,weight÷1000=千克)。
 	HeightLow  uint32
 	HeightHigh uint32
@@ -161,7 +163,8 @@ func (db *DB) PetBaseCandidates(height, weight int32, limit int) []PetBaseCandid
 		if info.Name == "" || info.HeightLow == 0 || info.WeightLow == 0 {
 			continue
 		}
-		if strings.Contains(info.Name, "小游戏") || strings.Contains(info.Name, "测试") {
+		// 盒子里的内精灵只展示当前图鉴的一阶主形态;附加组里的剧情/首领形态不参与。
+		if info.Stage != 1 || !info.HandbookFirst {
 			continue
 		}
 		if height < int32(info.HeightLow) || height > int32(info.HeightHigh) ||

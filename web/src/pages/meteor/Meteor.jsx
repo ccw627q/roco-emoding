@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { subscribe } from '../../api'
+import { getMedals, subscribe } from '../../api'
 import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
 import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
 
@@ -55,7 +55,7 @@ function NatStat({ id, up }) {
 
 // MeteorCard 是「当前战斗」状态卡,全屏页与小窗(PiP)共用;compact 控制是否紧凑。
 // meteor=true 时展示龙棋士专属字段(异色概率/盒子号),普通野生战只展示身高体重声音等。
-function MeteorCard({ data, compact }) {
+function MeteorCard({ data, compact, medalIcons }) {
   const active = !!data?.in
   const meteor = data?.meteor !== false
   const mut = { label: data?.typeName || '未知', color: typeColor(data?.typeName) }
@@ -71,11 +71,16 @@ function MeteorCard({ data, compact }) {
   const wPct = data?.weightPct
   const wTag = sizeRange(wPct)
   const vTag = vKnown ? voiceRange(v) : null
+  const wTagIcon = wTag === '大块头' ? medalIcons?.[1001] : wTag === '小不点' ? medalIcons?.[1002] : ''
+  const vTagIcon = vTag === '婉转声' ? medalIcons?.[1026] : vTag === '粗嗓门' ? medalIcons?.[1025] : ''
   const vPct = vKnown ? voicePct(v) : null
   const natPos = data?.naturePos || 0
   const natNeg = data?.natureNeg || 0
   const rawName = data?.enemy || data?.star || ''
-  const petName = rawName === '龙棋士' ? '' : rawName
+  const candidates = data?.candidates || []
+  const sole = candidates.length === 1 ? candidates[0] : null
+  const petName = rawName === '龙棋士' ? (sole?.name || '') : (rawName || sole?.name || '')
+  const petImg = data?.img || sole?.img || ''
 
   return (
     <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
@@ -84,7 +89,7 @@ function MeteorCard({ data, compact }) {
         {meteor
           ? (
             <span className="meteor-card-pet">
-              {data?.img && <img className="meteor-card-avatar" src={imgURL(data.img)} alt={data?.enemy || ''} />}
+              {petImg && <img className="meteor-card-avatar" src={imgURL(petImg)} alt={petName} />}
               {(petName || data?.lv > 0) && (
                 <span className="meteor-card-pet-name">
                   {petName}{petName && data?.lv > 0 ? ' ' : ''}{data?.lv > 0 ? `Lv.${data.lv}` : ''}
@@ -95,11 +100,11 @@ function MeteorCard({ data, compact }) {
           : <span className="meteor-card-name">{data?.enemy || '野生精灵'}{data?.lv > 0 ? ` Lv.${data.lv}` : ''}</span>}
       </div>
 
-      {meteor && data?.candidates?.length > 0 && (
+      {meteor && candidates.length > 1 && (
         <div className="meteor-candidates">
           <div className="meteor-candidates-title">疑似内精灵 <span>按体型筛选</span></div>
           <div className="meteor-candidate-list">
-            {data.candidates.map((c) => (
+            {candidates.map((c) => (
               <span className="meteor-candidate" key={c.id} title={c.name}>
                 {c.img
                   ? <img src={imgURL(c.img)} alt={c.name} loading="lazy" />
@@ -140,12 +145,16 @@ function MeteorCard({ data, compact }) {
           <div className="meteor-feat"><span>身高</span><b>{h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}</b></div>
           <div className="meteor-feat"><span>体重</span><b className={pctHot(wPct)}>
             {w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'}
-            {wTag && <em className={'meteor-feat-tag ' + (pctHot(wPct) || '')}>{wTag}</em>}
+            {wTag && (wTagIcon
+              ? <InlineIcon src={wTagIcon} className="meteor-medal-ic" alt={wTag} />
+              : <em className={'meteor-feat-tag ' + (pctHot(wPct) || '')}>{wTag}</em>)}
             {wPct != null && <em className="meteor-feat-pct">{wPct.toFixed(1)}%</em>}
           </b></div>
           <div className="meteor-feat"><span>声音</span><b className={vKnown ? voiceHot(v) : undefined}>
             {vKnown ? `${v}` : '—'}
-            {vTag && <em className={'meteor-feat-tag ' + (vTag === '婉转声' ? 'val-hot-hi' : 'val-hot-lo')}>{vTag}</em>}
+            {vTag && (vTagIcon
+              ? <InlineIcon src={vTagIcon} className="meteor-medal-ic" alt={vTag} />
+              : <em className={'meteor-feat-tag ' + (vTag === '婉转声' ? 'val-hot-hi' : 'val-hot-lo')}>{vTag}</em>)}
             {vKnown && vPct != null && <em className="meteor-feat-pct">{vPct.toFixed(1)}%</em>}
           </b></div>
         </div>
@@ -208,7 +217,16 @@ export default function Meteor() {
   const [live, setLive] = useState(null)         // 最近一条 meteor 状态
   const [history, setHistory] = useState([])     // 结算(击破)日志,最新的在前
   const [listening, setListening] = useState(true)
+  const [medalIcons, setMedalIcons] = useState({})
   const { open, toggle, supported, target } = useMeteorPip()
+
+  useEffect(() => {
+    getMedals().then((list) => {
+      const m = {}
+      for (const medal of list || []) m[medal.id] = medal.icon
+      setMedalIcons(m)
+    }).catch(() => {})
+  }, [])
 
   useEffect(() => {
     // 实现在击破结算(done/in=false)后,把结果归档到历史
@@ -249,7 +267,10 @@ export default function Meteor() {
           {(!live || live.meteor !== false) && (
             <span className="meteor-count" title={live?.enemy || '等待龙棋士'}>
               当前龙棋士
-              {live?.img && <img className="meteor-count-avatar" src={imgURL(live.img)} alt={live?.enemy || ''} />}
+              {(live?.img || (live?.candidates?.length === 1 ? live.candidates[0].img : '')) && (
+                <img className="meteor-count-avatar"
+                  src={imgURL(live?.img || live.candidates[0].img)} alt={live?.enemy || ''} />
+              )}
             </span>
           )}
           <button className="btn btn-icon" onClick={refresh} title="清除当前展示(等待下一次击破)">↻</button>
@@ -265,7 +286,7 @@ export default function Meteor() {
       </div>
 
       {active || live ? (
-        <MeteorCard data={live} />
+        <MeteorCard data={live} medalIcons={medalIcons} />
       ) : (
         <div className="meteor-wait">
           <div className="meteor-spinner" />
@@ -295,7 +316,7 @@ export default function Meteor() {
         </div>
       )}
 
-      {target && createPortal(<MeteorCard data={live} compact />, target)}
+      {target && createPortal(<MeteorCard data={live} compact medalIcons={medalIcons} />, target)}
     </div>
   )
 }

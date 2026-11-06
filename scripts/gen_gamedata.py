@@ -125,6 +125,15 @@ species.update({k: v["name"] for k, v in rows("PET_CONF.json").items() if v.get(
 _petbase = rows("PETBASE_CONF.json")
 _model = rows("MODEL_CONF.json")
 
+# 图鉴条目(book)的主形态是 include_petbase_id 首组首项;其余组是异色/首领/剧情等附加形态。
+# 候选只认当前图鉴中主形态为一阶的条目,剧情王形态(如鸭吉吉国王 4012)因此被排除。
+_handbook_first = set()
+for _h in rows("PET_HANDBOOK.json").values():
+    _groups = _h.get("include_petbase_id") or []
+    _ids = (_groups[0].get("petbase_id") or []) if _groups else []
+    if _ids:
+        _handbook_first.add(int(_ids[0]))
+
 # images: petbase_id -> {h:小头像 b:大头像 p:全身图 ps:全身缩略}(全身图去掉 JL_ 前缀省字节)。
 #   异色变体 sh/sb/sps(头像形如 3010_1,全身图形如 JL_<拼音>_yise)仅在与普通版不同时收录;
 #   多数宠物异色复用普通美术(shiny_icon==icon、无 JL_shiny_res),不会产生 sh/sb/sps。
@@ -234,6 +243,8 @@ for pid, p in _petbase.items():
         e["f"] = p["form"]
     if p.get("stage"):
         e["s"] = p["stage"]
+    if p.get("stage") == 1 and int(pid) in _handbook_first:
+        e["hf"] = 1  # 当前图鉴主形态且为一阶(候选内精灵过滤用)
     if int(pid) in chain_group:
         e["e"] = chain_group[int(pid)]
     eg = p.get("egg_group")

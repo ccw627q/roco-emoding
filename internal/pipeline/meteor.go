@@ -206,18 +206,38 @@ func (p *Pipeline) meteorRound(st *meteorState, m capture.Message, acc string) {
 // 普通野生/PVE 战则把 gid=0、带身高体重的野怪直接当敌方。
 func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 	for _, u := range collectBattleUnits(pd) {
-		if u.Gid > 0 { // gid>0 是玩家自带上阵宠,不是野怪
+		if u.Gid > 0 || u.Base <= 0 { // gid>0 是玩家上阵宠;base=0 是空单位/非宠物
 			continue
 		}
-		if st.isMeteor && u.Star() { // 陨星占位/内精灵(如龙棋士)
+		if st.isMeteor && u.Star() { // 陨星/龙棋士外壳
 			st.starName = u.Name
 			if u.Nature > 0 {
 				st.starNature = u.Nature
 			}
+			// 龙棋士外壳(9006)的 height/weight/voice/blood 已经是内精灵个体值;
+			// 破壳前先把这些值带出来,身份用体型候选推断。
+			if u.Base == 9006 {
+				if u.Height > 0 {
+					st.enemyH = u.Height
+				}
+				if u.Weight > 0 {
+					st.enemyW = u.Weight
+				}
+				if u.Voice != 0 {
+					st.enemyVoice = u.Voice
+				}
+				if u.Blood > 0 {
+					st.enemyBlood = u.Blood
+				}
+				if u.Nature > 0 {
+					st.enemyNature = u.Nature
+				}
+			}
 			continue
 		}
-		// 内精灵/野怪:非占位、非我方宠单位。多只时优先带 mutation 的。
-		if u.Mut != 0 || u.Blood != 0 || st.enemyName == "" {
+		// 内精灵/野怪:内精灵 name 常为空,不能拿 name=="" 当“尚未找到”,
+		// 否则后续 base=0 的空单位会把已取到的 base 覆盖掉。优先带 mutation/blood 的单位。
+		if st.enemyBase == 0 || u.Mut != 0 || u.Blood != 0 {
 			st.enemyName = u.Name
 			st.enemyBase = u.Base
 			st.enemyMut = u.Mut
@@ -677,7 +697,7 @@ func leafFor(fd protoreflect.FieldDescriptor, v protoreflect.Value) leaf {
 // walkMessage 递归访问子树里所有名为 want 的 message 字段(含列表元素)。
 func walkMessage(m protoreflect.Message, depth int, dig bool,
 	cb func(protoreflect.Name, protoreflect.Message) bool, want string) {
-	if depth > 7 {
+	if depth > 16 {
 		return
 	}
 	fields := m.Descriptor().Fields()
@@ -807,6 +827,12 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 	if st.isMeteor { // 异色概率只对陨星占位有意义
 		prob = meteorProb(st.enemyMut, st.maxHP)
 	}
+	enemyName := st.enemyName
+	if enemyName == "" && st.enemyBase > 0 {
+		if info, ok := p.db.PetBase(uint32(st.enemyBase)); ok {
+			enemyName = info.Name
+		}
+	}
 	payload := map[string]any{
 		"ts":       t.Unix(),
 		"box":      st.box,
@@ -814,7 +840,7 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		"state":    state, // inbattle | battle | done
 		"in":       st.inBattle,
 		"star":     st.starName,
-		"enemy":    st.enemyName,
+		"enemy":    enemyName,
 		"base":     st.enemyBase,
 		"mut":      st.enemyMut,
 		"blood":    st.enemyBlood,
@@ -858,7 +884,7 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		}
 	}
 	// 破壳前只有外壳(9006);外壳的身高/体重就是内精灵个体值,按形态区间给出疑似候选。
-	if st.isMeteor && st.enemyBase == 9006 && st.enemyH > 0 && st.enemyW > 0 {
+	if st.isMeteor && st.enemyBase == 0 && st.enemyH > 0 && st.enemyW > 0 {
 		if candidates := p.db.PetBaseCandidates(st.enemyH, st.enemyW, 6); len(candidates) > 0 {
 			payload["candidates"] = candidates
 		}

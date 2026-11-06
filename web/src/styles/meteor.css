@@ -116,6 +116,8 @@
 .meteor-feat-pct { font-style: normal; color: var(--accent); font-size: 11px; font-weight: 500; }
 /* 体重/嗓音落入两端 2% 时的奖牌提示(大块头/小不点、粗嗓门/婉转声) */
 .meteor-feat-tag { font-style: normal; font-size: 11px; font-weight: 700; }
+.meteor-medal-ic { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
+.meteor-card-pip .meteor-medal-ic { width: 14px; height: 14px; }
 /* 性格增减维度:游戏内六维小图 + 绿↑/红↓角标 */
 .meteor-feat b.meteor-nature { align-items: center; gap: 7px; }
 .meteor-feat b.meteor-type { align-items: center; gap: 6px; }

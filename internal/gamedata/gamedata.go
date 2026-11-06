@@ -134,6 +134,7 @@ func Load() (*DB, error) {
 			F  string   `json:"f"`
 			S  uint32   `json:"s"`
 			E  uint32   `json:"e"`
+			HF uint32   `json:"hf"`
 			Eg []uint32 `json:"eg"`
 			HL uint32   `json:"hl"`
 			HH uint32   `json:"hh"`
@@ -200,7 +201,8 @@ func Load() (*DB, error) {
 		}
 		petbase[uint32(id)] = PetBaseInfo{
 			Name: v.N, Book: v.B, Form: v.F, Stage: v.S, Evo: v.E, EggGroups: v.Eg,
-			HeightLow: v.HL, HeightHigh: v.HH, WeightLow: v.WL, WeightHigh: v.WH,
+			HandbookFirst: v.HF != 0,
+			HeightLow:     v.HL, HeightHigh: v.HH, WeightLow: v.WL, WeightHigh: v.WH,
 		}
 		if v.E != 0 {
 			evoIndex[v.E] = append(evoIndex[v.E], uint32(id))
