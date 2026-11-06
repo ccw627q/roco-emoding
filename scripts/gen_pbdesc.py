@@ -60,8 +60,9 @@ def opcode_map(fds):
     """解析 ProtoCMD.lua,返回 {opcode 整数: 消息全名}。"""
     if not os.path.exists(PROTO_CMD):
         sys.exit(f"缺 {PROTO_CMD}(unpack.sh 反编译 ProtoCMD.luac 得到)")
-    with open(PROTO_CMD, encoding="utf-8") as f:
-        text = f.read()
+    # unluac 在 Windows 上会输出 UTF-16LE(带 FF FE BOM),不能假定 UTF-8
+    raw = open(PROTO_CMD, "rb").read()
+    text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     values = {}   # 枚举名 -> {值名: 整数}
     for name in CMD_ENUMS:
         values[name] = pbdesc.enum(fds, name)
