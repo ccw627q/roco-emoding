@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/google/gopacket/pcap"
+	"github.com/whoisnian/rocom-capture/internal/build"
 )
 
 var (
@@ -27,12 +28,12 @@ var (
 // 2. 显示网卡选择菜单
 // 返回 (网卡描述, 网卡名, error)
 func autoStart() (string, string, error) {
-	setConsoleTitle("恶魔叮")
+	setConsoleTitle("恶魔叮 v" + build.Version)
 
 	// 检查管理员权限
 	if !isAdmin() {
 		fmt.Println("========================================")
-		fmt.Println("  恶魔叮")
+		fmt.Println("  恶魔叮 v" + build.Version)
 		fmt.Println("========================================")
 		fmt.Println()
 		fmt.Println("请求管理员权限...")
@@ -95,7 +96,7 @@ func autoStart() (string, string, error) {
 	for {
 		// 显示菜单
 		fmt.Println("========================================")
-		fmt.Println("  恶魔叮")
+		fmt.Println("  恶魔叮 v" + build.Version)
 		fmt.Println("========================================")
 		fmt.Println()
 		fmt.Println("请选择网卡:")

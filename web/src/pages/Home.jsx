@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { ShellControls } from '../components/ShellControls'
+import { getVersion } from '../api'
 
 // 功能导航卡：只列已经实现的页面，避免首页出现 404。
 const CARDS = [
@@ -14,6 +15,12 @@ const CARDS = [
 
 export default function Home() {
   const { controls } = useOutletContext()
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    let alive = true
+    getVersion().then((d) => { if (alive && d?.version) setVersion(d.version) })
+    return () => { alive = false }
+  }, [])
 
   return (
     <div className="home-page">
@@ -22,7 +29,7 @@ export default function Home() {
           <div className="home-header-main">
             <div className="brand-mark" aria-hidden="true"><span className="brand-mark-core" /></div>
             <div>
-              <h1 className="home-title">恶魔叮</h1>
+              <h1 className="home-title">恶魔叮{version && <span className="home-version">v{version}</span>}</h1>
               <p className="home-subtitle">功能导航</p>
             </div>
           </div>

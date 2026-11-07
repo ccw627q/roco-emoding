@@ -76,6 +76,9 @@ export const getIcons = () => getJSON('/api/icons')
 // getAccounts 返回已知账号列表 [{account,name,petCount}](账号切换下拉用)。
 export const getAccounts = () => getJSON('/api/accounts')
 
+// getVersion 返回程序版本(如 "1.0.0"),供首页角标显示。
+export const getVersion = () => getJSON('/api/version', { version: '' })
+
 // getPois 返回某场景(scene_res_cfg_id)的大地图 POI 图层:
 //   {kinds:[{k,n,icon,on,num}], pois:[{k,u,v,n}]}——u,v 是底图归一化坐标(后端已投影,同玩家位置)。
 // 场景无底图时两者皆空。

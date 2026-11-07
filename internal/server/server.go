@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/whoisnian/rocom-capture/internal/build"
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/store"
 )
@@ -134,6 +135,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/chess", s.handleChess)
 	s.mux.HandleFunc("GET /api/gathers", s.handleGathers)
 	s.mux.HandleFunc("GET /api/eggs", s.handleEggs)
+	s.mux.HandleFunc("GET /api/version", s.handleVersion)
 	s.mux.HandleFunc("GET /api/stream", s.handleStream)
 	// 宠物图片(embed 的 webp,路径如 /img/HeadIcon/3001.webp);长缓存,内容随版本变更。
 	imgFS := http.FileServerFS(gamedata.ImageFS())
@@ -163,6 +165,11 @@ func (s *Server) acct(r *http.Request) string {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(v)
+}
+
+// handleVersion 返回程序版本(internal/build.Version),供首页角标显示。
+func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]string{"version": build.Version})
 }
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {

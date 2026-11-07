@@ -17,6 +17,7 @@ import (
 	"unsafe"
 
 	"github.com/google/gopacket/pcap"
+	"github.com/whoisnian/rocom-capture/internal/build"
 	"github.com/whoisnian/rocom-capture/internal/capture"
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/pipeline"
@@ -410,7 +411,7 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 	hwnd, _, _ := pCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(utf16("恶魔叮 - 洛克王国抓包工具"))),
+		uintptr(unsafe.Pointer(utf16("恶魔叮 - 洛克王国抓包工具 v"+build.Version))),
 		uintptr(WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX),
 		uintptr(0), uintptr(0), uintptr(ww), uintptr(wh),
 		0, 0, guiInst, 0,

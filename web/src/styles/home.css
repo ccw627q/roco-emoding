@@ -68,6 +68,15 @@ html[data-bg-light="1"] .home-page {
   font-size: 13px;
   font-weight: 600;
 }
+/* 版本角标:与 internal/build.Version 一致,由 GET /api/version 取回。 */
+.home-version {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  vertical-align: 6px;
+  letter-spacing: .3px;
+}
 
 .home-grid {
   display: grid;
