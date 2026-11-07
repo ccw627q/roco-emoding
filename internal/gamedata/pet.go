@@ -1,6 +1,7 @@
 package gamedata
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +41,8 @@ type PetBaseInfo struct {
 	Evo   uint32 // 进化链分组 id(同链共享),用于重建进化链
 	// 当前图鉴条目的主形态,且为一阶;盒子里的内精灵只会是这种形态。
 	HandbookFirst bool
+	HP            uint32  // 六维种族值里的 HP
+	UnitTypes     []int32 // 系别(SkillDamType 枚举值)
 	// 身高/体重取值范围(原始整数,与 PetData.height/weight 同单位:height÷100=米,weight÷1000=千克)。
 	HeightLow  uint32
 	HeightHigh uint32
@@ -141,15 +144,31 @@ func (db *DB) PetBase(petbaseID uint32) (PetBaseInfo, bool) {
 
 // PetBaseCandidate 是由体型反查出的疑似内精灵形态。
 type PetBaseCandidate struct {
-	ID   uint32 `json:"id"`
-	Name string `json:"name"`
-	Img  string `json:"img,omitempty"`
+	ID    uint32  `json:"id"`
+	Name  string  `json:"name"`
+	Img   string  `json:"img,omitempty"`
+	HP    uint32  `json:"hp,omitempty"`    // 种族 HP(正常外壳血量基准用)
+	Types []int32 `json:"types,omitempty"` // 系别(SkillDamType)
 }
 
 // PetBaseCandidates 按身高/体重落在形态区间内筛候选,越窄的区间排越前。
 // 破壳前服务器只发外壳,外壳的身高/体重是内精灵个体值;这里只能给出疑似候选,
 // 不能保证唯一(区间重叠时会有多个形态)。
 func (db *DB) PetBaseCandidates(height, weight int32, limit int) []PetBaseCandidate {
+	return db.petBaseCandidates(height, weight, nil, limit)
+}
+
+// PetShellCandidates 在体型候选上再按外壳 skill_dam_type 过滤系别;过滤后为空时
+// 退回纯体型候选,避免外壳只带普通/无属性占位时整张卡没有候选。
+func (db *DB) PetShellCandidates(height, weight int32, types []int32, limit int) []PetBaseCandidate {
+	out := db.petBaseCandidates(height, weight, types, limit)
+	if len(out) == 0 && len(types) > 0 {
+		out = db.petBaseCandidates(height, weight, nil, limit)
+	}
+	return out
+}
+
+func (db *DB) petBaseCandidates(height, weight int32, types []int32, limit int) []PetBaseCandidate {
 	if height <= 0 || weight <= 0 || limit <= 0 {
 		return nil
 	}
@@ -165,6 +184,9 @@ func (db *DB) PetBaseCandidates(height, weight int32, limit int) []PetBaseCandid
 		}
 		// 盒子里的内精灵只展示当前图鉴的一阶主形态;附加组里的剧情/首领形态不参与。
 		if info.Stage != 1 || !info.HandbookFirst {
+			continue
+		}
+		if len(types) > 0 && !typesOverlap(info.UnitTypes, types) {
 			continue
 		}
 		if height < int32(info.HeightLow) || height > int32(info.HeightHigh) ||
@@ -188,12 +210,64 @@ func (db *DB) PetBaseCandidates(height, weight int32, limit int) []PetBaseCandid
 			continue
 		}
 		seen[c.info.Name] = true
-		out = append(out, PetBaseCandidate{ID: c.id, Name: c.info.Name, Img: db.PetImageByBase(c.id, false).Head})
+		out = append(out, PetBaseCandidate{
+			ID: c.id, Name: c.info.Name, Img: db.PetImageByBase(c.id, false).Head,
+			HP: c.info.HP, Types: c.info.UnitTypes,
+		})
 		if len(out) >= limit {
 			break
 		}
 	}
 	return out
+}
+
+func typesOverlap(a, b []int32) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type shellHPBand struct {
+	Normal uint32
+	Shiny  uint32
+}
+
+// DragonKnightHP 返回某 petbase 在对应等级档的外壳血量基准。
+// 表值来自用户整理表,按 +生命性格计算;实际性格由调用方归一化。
+// 等级超出 31~45 或表里没有该形态时 ok=false,调用方回退 NormalShellHP。
+func (db *DB) DragonKnightHP(petbaseID uint32, level int32) (normal, shiny uint32, ok bool) {
+	bands, ok := db.dragonKnightHP[petbaseID]
+	if !ok {
+		return 0, 0, false
+	}
+	var idx int
+	switch {
+	case level >= 41 && level <= 45:
+		idx = 2
+	case level >= 36 && level <= 40:
+		idx = 1
+	case level >= 31 && level <= 35:
+		idx = 0
+	default:
+		return 0, 0, false
+	}
+	b := bands[idx]
+	return b.Normal, b.Shiny, b.Normal > 0
+}
+
+// NormalShellHP 估算龙棋士外壳在正常(非异色)个体上的最大血量。
+// 基于 2026-11 S5 龙棋士日志的正常样本拟合: HP ≈ 1.86206*(raceHP*level)^0.65038,
+// 34 个同种/同等级样本误差多在 ±10% 内。仅用于破壳前的异色倍率推断。
+func NormalShellHP(raceHP, level uint32) float64 {
+	if raceHP == 0 || level == 0 {
+		return 0
+	}
+	return 1.8620649263 * math.Pow(float64(raceHP)*float64(level), 0.6503752315)
 }
 
 // NpcPetBase 返回野生宠物 NPC(NPC_CONF.id)对应的 petbase 形态 id;ok=false 表示该 NPC

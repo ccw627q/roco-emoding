@@ -23,6 +23,11 @@ var glassStylesJSON []byte
 //go:embed data/skills.json
 var skillsJSON []byte
 
+// 龙骑士外壳血量基准(用户整理表,按 +生命性格计算),petbase_id -> 31/36/41 档普通/异色。
+//
+//go:embed data/dragonknight_hp.json
+var dragonKnightHPJSON []byte
+
 // 宠物图片(webp,由 scripts/gen_images.py 从 FModel PNG 转出);未生成时仅含占位 .gitkeep。
 //
 //go:embed all:data/img
@@ -49,14 +54,15 @@ type DB struct {
 	medal            map[string]Medal
 	opcodes          map[uint16]string
 	natureEffect     map[string]NatureEffect
-	images           map[string]imageEntry  // petbase_id -> 文件名
-	imageBase        map[string]string      // conf_id -> petbase_id(base==自身者不入表)
-	petbase          map[uint32]PetBaseInfo // petbase_id -> 形态元数据
-	eggGroup         map[uint32]EggGroup    // 蛋组id(1-15) -> 社区名/描述
-	npcPets          map[uint32]uint32      // 野生宠 NPC_CONF id -> petbase_id(取名称/头像,见 3.5)
-	npcBosses        map[uint32]bool        // 野外首领的 NPC_CONF id(throwing_interact_type=4,见 3.8)
-	shinyRefresh     map[int32]bool         // 异色刷新点(NPC_REFRESH_CONTENT_CONF.is_bonus_shining)
-	pollutionRefresh map[int32]bool         // 污染刷新点(NPC_REFRESH_CONTENT_CONF.custom_mutation_type)
+	images           map[string]imageEntry     // petbase_id -> 文件名
+	imageBase        map[string]string         // conf_id -> petbase_id(base==自身者不入表)
+	petbase          map[uint32]PetBaseInfo    // petbase_id -> 形态元数据
+	dragonKnightHP   map[uint32][3]shellHPBand // petbase_id -> 31/36/41 档外壳血量(+HP性格)
+	eggGroup         map[uint32]EggGroup       // 蛋组id(1-15) -> 社区名/描述
+	npcPets          map[uint32]uint32         // 野生宠 NPC_CONF id -> petbase_id(取名称/头像,见 3.5)
+	npcBosses        map[uint32]bool           // 野外首领的 NPC_CONF id(throwing_interact_type=4,见 3.8)
+	shinyRefresh     map[int32]bool            // 异色刷新点(NPC_REFRESH_CONTENT_CONF.is_bonus_shining)
+	pollutionRefresh map[int32]bool            // 污染刷新点(NPC_REFRESH_CONTENT_CONF.custom_mutation_type)
 	// 炫彩外观(见 GlassDesc):隐藏炫彩名 / 普通炫彩的粒子名与配色名。
 	glassNames     map[string]string
 	glassColors    map[string]string
@@ -135,6 +141,8 @@ func Load() (*DB, error) {
 			S  uint32   `json:"s"`
 			E  uint32   `json:"e"`
 			HF uint32   `json:"hf"`
+			HP uint32   `json:"hp"`
+			UT []int32  `json:"ut"`
 			Eg []uint32 `json:"eg"`
 			HL uint32   `json:"hl"`
 			HH uint32   `json:"hh"`
@@ -201,8 +209,8 @@ func Load() (*DB, error) {
 		}
 		petbase[uint32(id)] = PetBaseInfo{
 			Name: v.N, Book: v.B, Form: v.F, Stage: v.S, Evo: v.E, EggGroups: v.Eg,
-			HandbookFirst: v.HF != 0,
-			HeightLow:     v.HL, HeightHigh: v.HH, WeightLow: v.WL, WeightHigh: v.WH,
+			HandbookFirst: v.HF != 0, HP: v.HP, UnitTypes: v.UT,
+			HeightLow: v.HL, HeightHigh: v.HH, WeightLow: v.WL, WeightHigh: v.WH,
 		}
 		if v.E != 0 {
 			evoIndex[v.E] = append(evoIndex[v.E], uint32(id))
@@ -307,6 +315,32 @@ func Load() (*DB, error) {
 	if err := json.Unmarshal(skillsJSON, &skills); err != nil {
 		return nil, err
 	}
+	var rawShellHP map[string]map[string]struct {
+		N uint32 `json:"n"`
+		S uint32 `json:"s"`
+	}
+	if err := json.Unmarshal(dragonKnightHPJSON, &rawShellHP); err != nil {
+		return nil, err
+	}
+	dragonKnightHP := make(map[uint32][3]shellHPBand, len(rawShellHP))
+	for k, bands := range rawShellHP {
+		id, err := strconv.ParseUint(k, 10, 32)
+		if err != nil {
+			continue
+		}
+		var arr [3]shellHPBand
+		for band, v := range bands {
+			switch band {
+			case "31":
+				arr[0] = shellHPBand{Normal: v.N, Shiny: v.S}
+			case "36":
+				arr[1] = shellHPBand{Normal: v.N, Shiny: v.S}
+			case "41":
+				arr[2] = shellHPBand{Normal: v.N, Shiny: v.S}
+			}
+		}
+		dragonKnightHP[uint32(id)] = arr
+	}
 	db := &DB{
 		scenes:           raw.Scenes,
 		sceneDefRes:      raw.SceneDefaultRes,
@@ -336,6 +370,7 @@ func Load() (*DB, error) {
 		images:           raw.Images,
 		imageBase:        imageBase,
 		petbase:          petbase,
+		dragonKnightHP:   dragonKnightHP,
 		eggGroup:         eggGroup,
 		npcPets:          npcPets,
 		npcBosses:        npcBosses,

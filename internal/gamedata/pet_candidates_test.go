@@ -1,6 +1,9 @@
 package gamedata
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestPetBaseCandidates(t *testing.T) {
 	db, err := Load()
@@ -50,5 +53,68 @@ func TestPetBaseCandidates(t *testing.T) {
 		if c.ID == 4012 {
 			t.Fatalf("story form 4012 leaked into candidates: %+v", c)
 		}
+	}
+}
+
+func TestPetShellCandidatesAndNormalHP(t *testing.T) {
+	db, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 提塔一阶体型 + 机械系,应唯一命中 3406。
+	got := db.PetShellCandidates(70, 41700, []int32{19}, 6)
+	if len(got) == 0 || got[0].ID != 3406 {
+		t.Fatalf("tita shell candidates = %+v", got)
+	}
+	if got[0].HP != 73 {
+		t.Fatalf("tita candidate HP = %d, want 73", got[0].HP)
+	}
+	// 花怨鳗一阶体型 + 石/草系,应命中 3506(喵喵同系但体型契合度更低)。
+	eel := db.PetShellCandidates(65, 3625, []int32{8, 3}, 6)
+	if len(eel) == 0 || eel[0].ID != 3506 {
+		t.Fatalf("eel shell candidates = %+v", eel)
+	}
+
+	// 拟合基准:花怨鳗 lv41 正常约 720,异色 1137 约 1.58x;
+	// 提塔 lv43 正常约 350,异色 477 约 1.36x。
+	eelBase := NormalShellHP(232, 41)
+	if math.Abs(eelBase-720.1) > 5 {
+		t.Fatalf("花怨鳗 normal shell HP = %.1f, want ~720", eelBase)
+	}
+	if ratio := 1137 / eelBase; ratio < 1.45 || ratio > 1.75 {
+		t.Fatalf("花怨鳗 shiny ratio = %.2f, want ~1.58", ratio)
+	}
+	titaBase := NormalShellHP(73, 43)
+	if math.Abs(titaBase-350.1) > 5 {
+		t.Fatalf("提塔 normal shell HP = %.1f, want ~350", titaBase)
+	}
+	if ratio := 477 / titaBase; ratio < 1.25 || ratio > 1.5 {
+		t.Fatalf("提塔 shiny ratio = %.2f, want ~1.36", ratio)
+	}
+}
+
+func TestDragonKnightHPTable(t *testing.T) {
+	db, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		base          uint32
+		level         int32
+		normal, shiny uint32
+	}{
+		{3810, 42, 463, 694},  // 蟹蟹椰 41~45
+		{3406, 43, 363, 544},  // 缇塔 41~45
+		{3506, 41, 817, 1225}, // 花怨鳗 41~45
+	}
+	for _, c := range cases {
+		n, s, ok := db.DragonKnightHP(c.base, c.level)
+		if !ok || n != c.normal || s != c.shiny {
+			t.Fatalf("DragonKnightHP(%d,%d) = (%d,%d,%v), want (%d,%d,true)",
+				c.base, c.level, n, s, ok, c.normal, c.shiny)
+		}
+	}
+	if _, _, ok := db.DragonKnightHP(3506, 50); ok {
+		t.Fatal("out-of-band level should not return table HP")
 	}
 }

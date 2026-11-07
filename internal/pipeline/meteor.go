@@ -13,12 +13,14 @@ package pipeline
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/capture"
+	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/pbdesc"
 	"github.com/whoisnian/rocom-capture/internal/pet"
 	"google.golang.org/protobuf/proto"
@@ -101,6 +103,11 @@ type meteorState struct {
 	enemyW      int32
 	enemyVoice  int32
 	enemyNature int32
+	enemyTypes  []int32 // 外壳 skill_dam_type,破壳前用于收窄内精灵候选
+	// 外壳单位的 battle_attr 直读:内精灵生命上限与外壳护盾上限。
+	// 护盾/生命 = 2 普通、= 3 异色,和物种/性格/等级无关,是破壳前的实锤依据。
+	shellInner  int32
+	shellShield int32
 }
 
 // isStarHp 判断 pet_sync_info 是否属于陨星/内精灵。0x1324 同包会同步双方血量,
@@ -145,6 +152,8 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.enemyBlood = 0
 	st.enemyLv, st.enemyH, st.enemyW, st.enemyVoice = 0, 0, 0, 0
 	st.enemyNature = 0
+	st.enemyTypes = st.enemyTypes[:0]
+	st.shellInner, st.shellShield = 0, 0
 	st.starName = ""
 	st.starNature = 0
 	st.starPetID = 0
@@ -205,6 +214,9 @@ func (p *Pipeline) meteorRound(st *meteorState, m capture.Message, acc string) {
 // fillBattleUnits 把战场上的敌方单位填进状态:陨星战区分占位星与内精灵,
 // 普通野生/PVE 战则把 gid=0、带身高体重的野怪直接当敌方。
 func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
+	if inner, shield, ok := collectShellAttrPair(pd); ok {
+		st.shellInner, st.shellShield = inner, shield
+	}
 	for _, u := range collectBattleUnits(pd) {
 		if u.Gid > 0 || u.Base <= 0 { // gid>0 是玩家上阵宠;base=0 是空单位/非宠物
 			continue
@@ -231,6 +243,12 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 				}
 				if u.Nature > 0 {
 					st.enemyNature = u.Nature
+				}
+				if u.Lv > 0 {
+					st.enemyLv = u.Lv
+				}
+				if len(u.Types) > 0 {
+					st.enemyTypes = append(st.enemyTypes[:0], u.Types...)
 				}
 			}
 			continue
@@ -476,6 +494,60 @@ type meteorUnit struct {
 	Weight int32
 	Voice  int32
 	Nature int32
+	Types  []int32 // skill_dam_type(SkillDamType 枚举值)
+}
+
+// battle_attr 里我们关心的两个属性 id(下标即 AttributeType 枚举值)。
+const (
+	attrInnerMaxHP  = 1  // AT_HPMAX 内精灵生命上限
+	attrShellShield = 96 // AI_BOX_SHIELD_MAX 外壳护盾上限
+)
+
+// shellAttrPair 取外壳单位的内精灵生命上限与护盾上限;字段缺失或为 0 时 ok=false。
+func shellAttrPair(attrs []int32) (inner, shield int32, ok bool) {
+	if len(attrs) <= attrShellShield {
+		return 0, 0, false
+	}
+	inner, shield = attrs[attrInnerMaxHP], attrs[attrShellShield]
+	return inner, shield, inner > 0 && shield > 0
+}
+
+// collectShellAttrPair 从 battle_inside_pet_info 侧取龙棋士外壳的两个上限。
+// battle_attr 只挂在 inside(BattleInsidePetInfo)上,PetData 里没有这个字段,
+// 而 inside 也带 base_conf_id,据此认准 9000 系的占位单位。
+func collectShellAttrPair(m protoreflect.Message) (inner, shield int32, ok bool) {
+	walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+		if ok {
+			return false
+		}
+		if base := firstInt(msg, "base_conf_id"); base < 9000 || base > 9099 {
+			return true
+		}
+		attrs := make([]int32, 0, attrShellShield+1)
+		for _, l := range collectLeaves(msg, 0) {
+			if l.name == "battle_attr" {
+				attrs = append(attrs, l.ival)
+			}
+		}
+		inner, shield, ok = shellAttrPair(attrs)
+		return true
+	}, "battle_inside_pet_info")
+	return inner, shield, ok
+}
+
+// shellShinyState 把护盾/生命倍率映射为实锤结论。
+// 2026-11-07 实测:普通 314/157=2.000、异色 471/157=3.000,且同一只盒子用道具
+// 把内精灵改成异色后,下一次进战护盾立刻按 3 倍下发。只认这两档,
+// 落在中间(第二层已破壳、字段缺失等)返回 ok=false,交给生命表倍率兜底。
+func shellShinyState(ratio float64) (state string, ok bool) {
+	switch {
+	case ratio >= 2.85:
+		return "shiny", true
+	case ratio >= 1.85 && ratio <= 2.15:
+		return "normal", true
+	default:
+		return "", false
+	}
 }
 
 func (u meteorUnit) Star() bool {
@@ -568,6 +640,8 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 				u.Voice = l.ival
 			case "nature":
 				u.Nature = l.ival
+			case "skill_dam_type":
+				u.Types = append(u.Types, l.ival)
 			}
 		}
 		out = append(out, u)
@@ -763,16 +837,31 @@ func detectEnemyBattleIn(msg protoreflect.Message) bool {
 
 // battleAttrHP 从战斗进场/回合消息里取敌方最大血。
 // battle_attr 是各单位属性数组按序拼成一个扁平列表,敌方(陨星占位)单位恒在最后,
-// 其最大血即该序列末尾最近一个在 (0,1000) 的值(异色 645/648、普通/污染 430-456)。
-// 该值在 0x1316 ENTER / 0x131a ROUND 进场即下发,无须等承伤。
+// 其末尾两个值是该单位的当前/最大血。S5 龙棋士外壳可超过 1000(异色花怨鳗 1137),
+// 不能再按旧的 <1000 上限过滤。该值在 0x1316 ENTER / 0x131a ROUND 进场即下发。
 func battleAttrHP(m protoreflect.Message) int32 {
-	hp := int32(0)
+	vals := make([]int32, 0, 128)
 	for _, l := range collectLeaves(m, 0) {
-		if l.name == "battle_attr" && l.ival > 0 && l.ival < 1000 {
-			hp = l.ival // 覆盖到最后一次时,即敌方段末尾的血量
+		if l.name == "battle_attr" {
+			vals = append(vals, l.ival)
 		}
 	}
-	return hp
+	return lastBattleAttrHP(vals)
+}
+
+func lastBattleAttrHP(vals []int32) int32 {
+	if n := len(vals); n >= 2 {
+		v := vals[n-1]
+		if v > 0 && v == vals[n-2] && v < 1_000_000 {
+			return v
+		}
+	}
+	for i := len(vals) - 1; i >= 0; i-- {
+		if vals[i] > 0 && vals[i] < 1000 {
+			return vals[i]
+		}
+	}
+	return 0
 }
 
 // protoUnmarshalDynamic 把字节灌进动态消息。AppBody 尾部带校验尾(tsf4g 锚点,约 9~24B),
@@ -833,6 +922,56 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			enemyName = info.Name
 		}
 	}
+	// 破壳前只有外壳(9006)。首选直读外壳单位的 battle_attr:[1] 是内精灵生命上限、
+	// [96] 是外壳护盾上限,倍率 3=异色、2=普通(实测,且道具改异色后下一次进战立刻生效),
+	// 与物种/性格/等级无关。读不到时才退回「体型候选 + 生命表倍率」的估算。
+	var candidates []gamedata.PetBaseCandidate
+	var shinyRatio float64
+	var shinyNormal int32
+	var shinyState string
+	var shinySpecies string
+	var shinyExact bool
+	if st.isMeteor && st.enemyBase == 0 && st.enemyH > 0 && st.enemyW > 0 {
+		candidates = p.db.PetShellCandidates(st.enemyH, st.enemyW, st.enemyTypes, 6)
+	}
+	if st.isMeteor && st.enemyBase == 0 && st.shellInner > 0 && st.shellShield > 0 {
+		r := float64(st.shellShield) / float64(st.shellInner)
+		if state, ok := shellShinyState(r); ok {
+			shinyRatio, shinyNormal, shinyState, shinyExact = r, st.shellInner, state, true
+			if st.enemyMut != 1 {
+				prob = 0.0
+				if state == "shiny" {
+					prob = 1.0
+				}
+			}
+		}
+	}
+	if st.isMeteor && st.enemyBase == 0 && st.enemyLv > 0 && st.maxHP > 1 && len(candidates) > 0 {
+		nature := st.enemyNature
+		if nature <= 0 {
+			nature = st.starNature
+		}
+		// 先让生命表对得上的候选坐庄,再按各自血量基准剔除不可能/不匹配的形态
+		// (小灵面冒充异色、菇菇丁基准偏高、喵喵倍率异常),候选只用于展示疑似名字。
+		candidates = rankShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
+		candidates = filterShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
+		if !shinyExact {
+			c := candidates[0]
+			if info := candidateShellInfo(p.db, c, st.enemyLv, st.maxHP, uint32(nature)); info.OK {
+				shinyRatio = info.Ratio
+				shinyNormal = info.Normal
+				shinySpecies = c.Name
+				shinyState = info.State
+				if st.enemyMut != 1 {
+					if info.Valid {
+						prob = info.Prob
+					} else {
+						prob = nil
+					}
+				}
+			}
+		}
+	}
 	payload := map[string]any{
 		"ts":       t.Unix(),
 		"box":      st.box,
@@ -844,7 +983,7 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		"base":     st.enemyBase,
 		"mut":      st.enemyMut,
 		"blood":    st.enemyBlood,
-		"typeName": meteorType(st.enemyMut, st.enemyBlood),
+		"typeName": displayedMeteorType(st, shinyState),
 		"lv":       st.enemyLv,
 		"height":   st.enemyH,
 		"weight":   st.enemyW,
@@ -852,6 +991,20 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		"hp":       st.hp,
 		"max":      st.maxHP,
 		"prob":     prob,
+	}
+	if len(candidates) > 0 {
+		payload["candidates"] = candidates
+	}
+	if shinyExact {
+		payload["shinyExact"] = true
+		payload["shellInner"] = st.shellInner
+		payload["shellShield"] = st.shellShield
+	}
+	if shinyRatio > 0 {
+		payload["shinyRatio"] = math.Round(shinyRatio*100) / 100
+		payload["shinyNormal"] = shinyNormal
+		payload["shinyState"] = shinyState
+		payload["shinySpecies"] = shinySpecies
 	}
 	nature := st.starNature
 	if !st.isMeteor {
@@ -883,12 +1036,6 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			payload["bloodIcon"] = icon
 		}
 	}
-	// 破壳前只有外壳(9006);外壳的身高/体重就是内精灵个体值,按形态区间给出疑似候选。
-	if st.isMeteor && st.enemyBase == 0 && st.enemyH > 0 && st.enemyW > 0 {
-		if candidates := p.db.PetBaseCandidates(st.enemyH, st.enemyW, 6); len(candidates) > 0 {
-			payload["candidates"] = candidates
-		}
-	}
 	// 体重百分位(口径同宠物列表/野生宠):当前体重在该形态体重区间的位置。
 	if st.enemyW > 0 && st.enemyBase > 0 {
 		if info, ok := p.db.PetBase(uint32(st.enemyBase)); ok {
@@ -901,8 +1048,195 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 	p.srv.Hub().Broadcast("meteor", acc, payload)
 }
 
-// meteorProb 由敌方最大血推断「疑似异色」概率(本次小样本经验:异色≈645、污染/普通≈430-460)。
-// 血量越高越像异色;≤470 按 0、≥610 按 1,中间线性插值。mutation_type 实锤=1 时直接 100%。
+// natureHPFactor 把 +生命性格表值换算到实际性格:HP+ 1.0、中性 1/1.1、HP- 0.9/1.1。
+func natureHPFactor(ne gamedata.NatureEffect) float64 {
+	switch {
+	case ne.Pos == 1:
+		return 1
+	case ne.Neg == 1:
+		return 0.9 / 1.1
+	default:
+		return 1 / 1.1
+	}
+}
+
+type shellCandidateInfo struct {
+	Ratio  float64
+	Normal int32
+	Prob   float64
+	Valid  bool
+	State  string
+	OK     bool
+	Exact  bool    // 用户生命表里有该形态的普通/异色基准
+	Err    float64 // 外壳HP 与「普通」或「异色」基准的最小相对误差
+}
+
+// shellMatchTol 表内基准可容忍的相对误差:实测个体在 ±4% 内,留些余量。
+const shellMatchTol = 0.10
+
+// candidateShellInfo 用候选种正常血量和外壳实际性格,算出该候选对应的异色倍率档。
+func candidateShellInfo(db *gamedata.DB, c gamedata.PetBaseCandidate, level, shellHP int32, nature uint32) shellCandidateInfo {
+	if c.HP == 0 || level <= 0 || shellHP <= 1 {
+		return shellCandidateInfo{}
+	}
+	normal := gamedata.NormalShellHP(c.HP, uint32(level))
+	tableNormal, tableShiny, inTable := db.DragonKnightHP(c.ID, level)
+	if inTable && nature > 0 {
+		normal = float64(tableNormal) * natureHPFactor(db.NatureEffect(nature))
+	}
+	if normal <= 0 {
+		return shellCandidateInfo{}
+	}
+	ratio := float64(shellHP) / normal
+	prob, valid, state := shellShinyInference(ratio)
+	info := shellCandidateInfo{
+		Ratio: ratio, Normal: int32(math.Round(normal)), Prob: prob,
+		Valid: valid, State: state, OK: true,
+	}
+	if inTable {
+		info.Exact = true
+		info.Err = shellTableErr(db, shellHP, tableNormal, tableShiny, nature)
+	}
+	return info
+}
+
+// shellTableErr 外壳HP 与表内「普通 / 异色」两档基准的最小相对误差。
+// 性格未知时三种系数都试,免得性格缺失把正确形态挡在表匹配之外。
+func shellTableErr(db *gamedata.DB, shellHP int32, normal, shiny uint32, nature uint32) float64 {
+	factors := []float64{1, 1 / 1.1, 0.9 / 1.1}
+	if nature > 0 {
+		factors = []float64{natureHPFactor(db.NatureEffect(nature))}
+	}
+	best := math.Inf(1)
+	for _, f := range factors {
+		for _, base := range []float64{float64(normal) * f, float64(shiny) * f} {
+			if base <= 0 {
+				continue
+			}
+			if e := math.Abs(float64(shellHP)-base) / base; e < best {
+				best = e
+			}
+		}
+	}
+	return best
+}
+
+// rankShellCandidates 把「生命表基准能解释外壳HP」的候选提到最前再参与推断。
+// 体型区间重叠时窄区间形态排前(小剪影 vs 小灵面),但它的估算基准偏低,会把
+// 普通个体算成约 1.5 倍的假异色;表值是实测血量,优先采信对得上的那一档。
+func rankShellCandidates(cands []gamedata.PetBaseCandidate, db *gamedata.DB, level, shellHP int32, nature uint32) []gamedata.PetBaseCandidate {
+	if len(cands) <= 1 {
+		return cands
+	}
+	idx := -1
+	for i, c := range cands {
+		if info := candidateShellInfo(db, c, level, shellHP, nature); info.Exact && info.Err <= shellMatchTol {
+			idx = i
+			break
+		}
+	}
+	if idx <= 0 {
+		return cands
+	}
+	out := make([]gamedata.PetBaseCandidate, 0, len(cands))
+	out = append(out, cands[idx])
+	out = append(out, cands[:idx]...)
+	out = append(out, cands[idx+1:]...)
+	return out
+}
+
+// filterShellCandidates 保留与外壳 HP 倍率一致的候选:
+// 第一遍剔除「基准高于实际血量」的不可能形态,第二遍按坐庄候选的档位保留同类候选:
+// 异色只留异色/存疑,普通只留普通/存疑;坐庄本身异常时不再删,避免错误候选把真实形态过滤掉。
+func filterShellCandidates(cands []gamedata.PetBaseCandidate, db *gamedata.DB, level, shellHP int32, nature uint32) []gamedata.PetBaseCandidate {
+	if len(cands) <= 1 {
+		return cands
+	}
+	infos := make([]shellCandidateInfo, len(cands))
+	for i, c := range cands {
+		infos[i] = candidateShellInfo(db, c, level, shellHP, nature)
+	}
+	keep := make([]bool, len(cands))
+	anchor := -1
+	kept := 0
+	for i, info := range infos {
+		keep[i] = !info.OK || info.State != "impossible"
+		if keep[i] {
+			kept++
+			if anchor < 0 && info.OK {
+				anchor = i
+			}
+		}
+	}
+	if kept == 0 {
+		return cands
+	}
+	if anchor >= 0 {
+		switch infos[anchor].State {
+		case "shiny":
+			for i, info := range infos {
+				if info.OK {
+					keep[i] = info.State == "shiny" || info.State == "suspect"
+				}
+			}
+		case "normal":
+			for i, info := range infos {
+				if info.OK {
+					keep[i] = info.State == "normal" || info.State == "suspect"
+				}
+			}
+		case "suspect":
+			for i, info := range infos {
+				if info.OK {
+					keep[i] = info.State != "abnormal" && info.State != "impossible"
+				}
+			}
+		}
+	}
+	out := make([]gamedata.PetBaseCandidate, 0, len(cands))
+	for i, c := range cands {
+		if keep[i] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// displayedMeteorType 是卡片「类型」栏文案:破壳前 HP 倍率已判为异色时直接显示异色,
+// 不再用外壳血脉显示成“混乱·X”;破壳后 mutation_type=1 本来就返回异色。
+func displayedMeteorType(st *meteorState, shinyState string) string {
+	if st.isMeteor && st.enemyBase == 0 && shinyState == "shiny" {
+		return "异色"
+	}
+	return meteorType(st.enemyMut, st.enemyBlood)
+}
+
+// shellShinyInference 把「外壳HP / 同种正常外壳HP」倍率映射成档。
+// 2026-11 S5 日志:普通/污染/奇异约 0.91~1.07,异色约 1.36~1.63。
+// <0.80 不可能(该形态基准高于实际血量);0.80~1.10 普通;1.10~1.30 存疑;
+// 1.30~1.75 疑似异色;>1.75 异常待复核。
+// 不可能/异常两档 valid=false,前端显示“—”,避免把候选/基准错误也当成概率。
+func shellShinyInference(ratio float64) (prob float64, valid bool, state string) {
+	switch {
+	case ratio < 0.80:
+		// 真身最低只到 HP- 性格的 0.82 倍(公式基准还系统性偏低 2~9%),再低就是认错形态。
+		return 0, false, "impossible"
+	case ratio < 1.10:
+		return 0, true, "normal"
+	case ratio < 1.30:
+		return (ratio - 1.10) / 0.20 * 0.5, true, "suspect"
+	case ratio < 1.35:
+		return 0.5 + (ratio-1.30)/0.05*0.5, true, "shiny"
+	case ratio <= 1.75:
+		return 1, true, "shiny"
+	default:
+		return 0, false, "abnormal"
+	}
+}
+
+// meteorProb 是拿不到外观/等级/候选时的旧兜底:由敌方最大血推断异色概率。
+// 固定阈值只适用于旧 S4 血量档(异色≈645、普通/污染 430-460);S5 龙棋士
+// 优先使用 shellShinyInference 的同种倍率,避免花怨鳗 1137 这类被旧 <1000 上限漏掉。
 func meteorProb(mut, maxHP int32) any {
 	if mut == 1 { // 服务端已下发异色标记,直接实锤
 		return 1.0

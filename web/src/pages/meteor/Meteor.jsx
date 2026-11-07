@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getMedals, subscribe } from '../../api'
 import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
+import { IconsContext } from '../../context'
 import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
 
 // S5 龙棋士 —— 进入龙棋士战斗后,实时识别内精灵、性格与其「疑似异色」概率。
@@ -56,11 +57,29 @@ function NatStat({ id, up }) {
 // MeteorCard 是「当前战斗」状态卡,全屏页与小窗(PiP)共用;compact 控制是否紧凑。
 // meteor=true 时展示龙棋士专属字段(异色概率/盒子号),普通野生战只展示身高体重声音等。
 function MeteorCard({ data, compact, medalIcons }) {
+  const icons = useContext(IconsContext)
   const active = !!data?.in
   const meteor = data?.meteor !== false
   const mut = { label: data?.typeName || '未知', color: typeColor(data?.typeName) }
+  const typeIcon = mut.label === '异色' ? (icons.shiny || data?.bloodIcon) : data?.bloodIcon
   const prob = data?.prob
   const probStr = fmtProb(prob)
+  const shinyRatio = data?.shinyRatio || 0
+  const shinyState = data?.shinyState || ''
+  // shinyExact:进战包直接带了 battle_attr[96] 护盾上限 / [1] 内精灵生命上限,
+  // 倍率 3=异色、2=普通,是实锤而非估算;否则才是按生命表倍率的疑似推断。
+  const shinyExact = !!data?.shinyExact
+  const shinyNote = shinyExact
+    ? (shinyState === 'shiny' ? '护盾 3 倍 · 异色实锤' : '护盾 2 倍 · 非异色')
+    : shinyState === 'shiny'
+      ? '疑似异色'
+      : shinyState === 'suspect'
+        ? '存疑'
+        : shinyState === 'abnormal'
+          ? '异常待复核'
+          : shinyState === 'impossible'
+            ? '基准偏高·待复核'
+            : '正常范围'
   const hp = data?.hp
   const max = data?.max
   // 内精灵实身体型/嗓音(出现即有):height 厘米、weight 克、voice 原值(-100~100)。
@@ -119,7 +138,21 @@ function MeteorCard({ data, compact, medalIcons }) {
       {meteor && (
         <div className="meteor-card-prob">
           <span className="meteor-prob-label">异色概率</span>
-          <span className="meteor-prob">{probStr}</span>
+          <span className="meteor-prob-wrap">
+            <span className="meteor-prob">{probStr}</span>
+            {shinyRatio > 0 && (
+              <span
+                className="meteor-prob-sub"
+                title={shinyExact
+                  ? `外壳护盾 ${data?.shellShield || 0} / 内精灵生命上限 ${data?.shellInner || 0} = ${shinyRatio.toFixed(2)}×`
+                  : `外壳血量 ${data?.max || 0} / 正常基准 ${data?.shinyNormal || 0} = ${shinyRatio.toFixed(2)}×${data?.shinySpecies ? ` · ${data.shinySpecies}` : ''}`}
+              >
+                {shinyExact
+                  ? `外壳 ${shinyRatio.toFixed(2)}× 内精灵生命 · ${shinyNote}`
+                  : `外壳 ${shinyRatio.toFixed(2)}× 正常血量 · ${shinyNote}`}
+              </span>
+            )}
+          </span>
         </div>
       )}
 
@@ -134,8 +167,8 @@ function MeteorCard({ data, compact, medalIcons }) {
             </b>
           </div>
           <div className="meteor-feat"><span>类型</span>
-            <b className="meteor-type" style={{ color: mut.color }} title={data?.bloodName ? `血脉 ${data.bloodName}` : undefined}>
-              <InlineIcon src={data?.bloodIcon} className="meteor-blood-ic" alt={data?.bloodName || ''} />
+            <b className="meteor-type" style={{ color: mut.color }} title={mut.label === '异色' ? '异色' : data?.bloodName ? `血脉 ${data.bloodName}` : undefined}>
+              <InlineIcon src={typeIcon} className="meteor-blood-ic" alt={mut.label === '异色' ? '异色' : data?.bloodName || ''} />
               {mut.label}
               {data?.bloodName && !mut.label.includes(data.bloodName) &&
                 <em className="meteor-blood-name">{data.bloodName}</em>}

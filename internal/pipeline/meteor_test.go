@@ -1,8 +1,10 @@
 package pipeline
 
 import (
+	"math"
 	"testing"
 
+	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/pbdesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -58,6 +60,282 @@ func TestMeteorIsStarHp(t *testing.T) {
 	}
 }
 
+func TestBattleAttrHP(t *testing.T) {
+	cases := []struct {
+		name string
+		vals []int32
+		want int32
+	}{
+		{"normal eel", []int32{403, 312, 2500, 2000, 379, 379, 8, 3, 1, 758, 758}, 758},
+		{"shiny eel >1000", []int32{403, 312, 2500, 2000, 379, 379, 8, 3, 1, 1137, 1137}, 1137},
+		{"fallback", []int32{390, 0}, 390},
+	}
+	for _, c := range cases {
+		if got := lastBattleAttrHP(c.vals); got != c.want {
+			t.Errorf("%s: lastBattleAttrHP = %d, want %d", c.name, got, c.want)
+		}
+	}
+	cases2 := []struct {
+		ratio     float64
+		wantProb  float64
+		wantValid bool
+		wantState string
+	}{
+		{0.72, 0, false, "impossible"},
+		{0.85, 0, true, "normal"},
+		{1.05, 0, true, "normal"},
+		{1.20, 0.25, true, "suspect"},
+		{1.32, 0.7, true, "shiny"},
+		{1.58, 1, true, "shiny"},
+		{1.90, 0, false, "abnormal"},
+	}
+	for _, c := range cases2 {
+		gotProb, gotValid, gotState := shellShinyInference(c.ratio)
+		if math.Abs(gotProb-c.wantProb) > 0.001 || gotValid != c.wantValid || gotState != c.wantState {
+			t.Errorf("shellShinyInference(%v) = (%v,%v,%q), want (%v,%v,%q)",
+				c.ratio, gotProb, gotValid, gotState, c.wantProb, c.wantValid, c.wantState)
+		}
+	}
+}
+
+func TestDisplayedMeteorType(t *testing.T) {
+	st := &meteorState{isMeteor: true, enemyBlood: 6} // 混乱·地
+	if got := displayedMeteorType(st, "shiny"); got != "异色" {
+		t.Errorf("inferred shiny type = %q, want 异色", got)
+	}
+	if got := displayedMeteorType(st, "suspect"); got != "混乱·地" {
+		t.Errorf("suspect type = %q, want 混乱·地", got)
+	}
+	st.enemyMut = 1
+	if got := displayedMeteorType(st, "shiny"); got != "异色" {
+		t.Errorf("exact shiny type = %q, want 异色", got)
+	}
+	st.enemyMut, st.enemyBase = 0, 3810
+	if got := displayedMeteorType(st, "shiny"); got != "混乱·地" {
+		t.Errorf("post-break normal type = %q, want 混乱·地", got)
+	}
+}
+
+func TestFilterShellCandidatesByHP(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 图中异色花怨鳗:68cm/3974g/草系,Lv43,外壳 1173,温顺(HP中性)。
+	cands := db.PetShellCandidates(68, 3974, []int32{8, 3}, 6)
+	if len(cands) == 0 || cands[0].ID != 3506 {
+		t.Fatalf("shell candidates = %+v, want 花怨鳗 first", cands)
+	}
+	info := candidateShellInfo(db, cands[0], 43, 1173, 17)
+	if !info.OK || info.State != "shiny" || math.Abs(info.Ratio-1.579) > 0.01 {
+		t.Fatalf("eel info = %+v, want shiny ratio 1.58", info)
+	}
+	got := filterShellCandidates(cands, db, 43, 1173, 17)
+	hasEel, hasMeow := false, false
+	for _, c := range got {
+		if c.ID == 3506 {
+			hasEel = true
+		}
+		if c.ID == 3001 {
+			hasMeow = true
+		}
+	}
+	if !hasEel || hasMeow {
+		t.Fatalf("filtered candidates = %+v, want 花怨鳗 kept and 喵喵 removed", got)
+	}
+}
+
+// TestRankShellCandidatesTableFirst 覆盖小剪影/小灵面体型重叠时的假异色:
+// 小灵面区间更窄排在前,但它的估算基准偏低,会把普通小剪影算成 1.5 倍。
+func TestRankShellCandidatesTableFirst(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands := db.PetShellCandidates(50, 400, []int32{17}, 6)
+	if len(cands) < 2 || cands[0].ID != 3060 {
+		t.Fatalf("size candidates = %+v, want 小灵面 first before ranking", cands)
+	}
+	// 普通小剪影 Lv43 外壳 434:排序后应换成小剪影,且判为普通。
+	ranked := rankShellCandidates(cands, db, 43, 434, 0)
+	if ranked[0].ID != 3818 {
+		t.Fatalf("ranked first = %+v, want 小剪影 3818", ranked[0])
+	}
+	if info := candidateShellInfo(db, ranked[0], 43, 434, 0); info.State != "normal" {
+		t.Fatalf("normal 小剪影 info = %+v, want state normal", info)
+	}
+	if got := filterShellCandidates(ranked, db, 43, 434, 0); len(got) != 1 || got[0].ID != 3818 {
+		t.Fatalf("filtered = %+v, want only 小剪影", got)
+	}
+	// 异色小剪影 Lv43 外壳 651:同样换成小剪影,且判为异色。
+	if ranked := rankShellCandidates(cands, db, 43, 651, 0); ranked[0].ID != 3818 {
+		t.Fatalf("ranked first = %+v, want 小剪影 3818", ranked[0])
+	}
+	// 真实小灵面 Lv43 外壳 245:表里没有对得上的形态,保持按体型排序。
+	if ranked := rankShellCandidates(cands, db, 43, 245, 0); ranked[0].ID != 3060 {
+		t.Fatalf("ranked first = %+v, want 小灵面 3060 kept", ranked[0])
+	}
+	// 异色花怨鳗不受影响:表内异色基准仍然坐庄。
+	eels := db.PetShellCandidates(68, 3974, []int32{8, 3}, 6)
+	if ranked := rankShellCandidates(eels, db, 43, 1137, 17); ranked[0].ID != 3506 {
+		t.Fatalf("eel ranked first = %+v, want 花怨鳗 3506", ranked[0])
+	}
+}
+
+// TestFilterShellCandidatesDropsTooLow 覆盖 26cm/2552g/Lv43/逞强/外壳 288 这只盒子:
+// 菇菇丁体型略窄排前,但 288 只有它基准的 0.72 倍,连 HP- 下限都不到,应被剔除。
+func TestFilterShellCandidatesDropsTooLow(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands := db.PetShellCandidates(26, 2552, []int32{8}, 6)
+	if len(cands) != 2 || cands[0].ID != 3378 || cands[1].ID != 3799 {
+		t.Fatalf("size candidates = %+v, want 菇菇丁 first then 地银链", cands)
+	}
+	// 逞强 = 生命-(×0.818):地银链表值 326 → 基准 267,288 落在正常档。
+	low := candidateShellInfo(db, cands[0], 43, 288, 5)
+	if low.State != "impossible" || low.Valid {
+		t.Fatalf("菇菇丁 info = %+v, want impossible/invalid", low)
+	}
+	ok := candidateShellInfo(db, cands[1], 43, 288, 5)
+	if ok.State != "normal" || math.Abs(ok.Ratio-1.080) > 0.01 {
+		t.Fatalf("地银链 info = %+v, want normal ratio 1.08", ok)
+	}
+	got := filterShellCandidates(cands, db, 43, 288, 5)
+	if len(got) != 1 || got[0].ID != 3799 {
+		t.Fatalf("filtered = %+v, want only 地银链", got)
+	}
+	// 全部候选都对不上时不删,免得外壳血量估低把真身也剔掉。
+	if got := filterShellCandidates(cands, db, 43, 120, 5); len(got) != len(cands) {
+		t.Fatalf("all-impossible filtered = %+v, want candidates kept", got)
+	}
+}
+
+// TestShellAttrPair 覆盖 battle_attr 的按下标读取(下标即 AttributeType 属性 id)与倍率分档。
+func TestShellAttrPair(t *testing.T) {
+	attrs := make([]int32, 97)
+	attrs[attrInnerMaxHP] = 157
+	attrs[attrShellShield] = 314
+	inner, shield, ok := shellAttrPair(attrs)
+	if !ok || inner != 157 || shield != 314 {
+		t.Fatalf("shellAttrPair = (%d,%d,%v), want (157,314,true)", inner, shield, ok)
+	}
+	if _, _, ok := shellAttrPair(attrs[:96]); ok {
+		t.Fatal("short battle_attr accepted")
+	}
+	cases := []struct {
+		inner, shield int32
+		state         string
+		ok            bool
+	}{
+		{157, 314, "normal", true}, // 实测普通地银链
+		{157, 471, "shiny", true},  // 道具改异色后的同一只
+		{163, 326, "normal", true}, // 表内 41~45 基础/普通
+		{163, 489, "shiny", true},  // 表内 41~45 异色
+		{157, 393, "", false},      // 2.5 倍不认,交给生命表兜底
+	}
+	for _, c := range cases {
+		state, ok := shellShinyState(float64(c.shield) / float64(c.inner))
+		if state != c.state || ok != c.ok {
+			t.Errorf("%d/%d -> (%q,%v), want (%q,%v)", c.shield, c.inner, state, ok, c.state, c.ok)
+		}
+	}
+}
+
+// TestFillBattleUnitsShellAttrs 用实测进战包的地银链外壳单位验证字段能取到:
+// battle_attr 在 battle_inside_pet_info 侧,个体值在 battle_common_pet_info 侧。
+func TestFillBattleUnitsShellAttrs(t *testing.T) {
+	pbd, err := pbdesc.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	md, err := pbd.Find(".Next.BattlePetInfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	insideFd, commonFd := md.Fields().ByName("battle_inside_pet_info"), md.Fields().ByName("battle_common_pet_info")
+	if insideFd == nil || commonFd == nil {
+		t.Fatal("battle_inside_pet_info/battle_common_pet_info field missing")
+	}
+	// 实测这只盒子 Lv43 内精灵生命上限 157;护盾 314=普通、471=异色。
+	build := func(base int64, shield int32) protoreflect.Message {
+		attrs := make([]int32, 97)
+		attrs[attrInnerMaxHP], attrs[25] = 157, 157
+		attrs[attrShellShield], attrs[95] = shield, shield
+		m := dynamicpb.NewMessage(md)
+		inside := m.Mutable(insideFd).Message()
+		setScalar(inside, "base_conf_id", base)
+		setInt32List(inside, "battle_attr", attrs)
+		common := m.Mutable(commonFd).Message()
+		setScalar(common, "base_conf_id", 9006)
+		setScalar(common, "level", 43)
+		setScalar(common, "height", 32)
+		setScalar(common, "weight", 3136)
+		return m
+	}
+	cases := []struct {
+		name   string
+		base   int64
+		shield int32
+		state  string
+	}{
+		{"异色外壳", 9006, 471, "shiny"},
+		{"普通外壳", 9006, 314, "normal"},
+	}
+	for _, c := range cases {
+		st := &meteorState{isMeteor: true}
+		fillBattleUnits(st, build(c.base, c.shield))
+		if st.shellInner != 157 || st.shellShield != c.shield {
+			t.Fatalf("%s: shell attrs = (%d,%d), want (157,%d)", c.name, st.shellInner, st.shellShield, c.shield)
+		}
+		state, ok := shellShinyState(float64(st.shellShield) / float64(st.shellInner))
+		if !ok || state != c.state {
+			t.Fatalf("%s: ratio state = (%q,%v), want %s", c.name, state, ok, c.state)
+		}
+	}
+	// PVP/野怪战没有 9000 系占位,不能误读我方宠物的 battle_attr。
+	if _, _, ok := collectShellAttrPair(build(3799, 471)); ok {
+		t.Fatal("non-star unit produced a shell attr pair")
+	}
+}
+
+func TestDragonKnightShinyRatios(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 表值按 +HP 性格;实际性格为中性/HP- 时先归一化,再和实测外壳 HP 比。
+	cases := []struct {
+		name   string
+		base   uint32
+		level  int32
+		hp     float64
+		nature uint32
+		want   float64
+		state  string
+	}{
+		{"蟹蟹椰 shiny", 3810, 42, 657, 24, 1.561, "shiny"},
+		{"缇塔 shiny", 3406, 43, 477, 25, 1.606, "shiny"},
+		{"花怨鳗 shiny", 3506, 41, 1137, 8, 1.531, "shiny"},
+		{"花怨鳗 normal", 3506, 41, 758, 8, 1.021, "normal"},
+	}
+	for _, c := range cases {
+		normal, _, ok := db.DragonKnightHP(c.base, c.level)
+		if !ok {
+			t.Fatalf("%s: missing table", c.name)
+		}
+		factor := natureHPFactor(db.NatureEffect(c.nature))
+		ratio := c.hp / (float64(normal) * factor)
+		if math.Abs(ratio-c.want) > 0.01 {
+			t.Errorf("%s ratio = %.3f, want %.3f", c.name, ratio, c.want)
+		}
+		if _, _, state := shellShinyInference(ratio); state != c.state {
+			t.Errorf("%s state = %s, want %s", c.name, state, c.state)
+		}
+	}
+}
+
 func setScalar(m protoreflect.Message, name string, n int64) {
 	fd := m.Descriptor().Fields().ByName(protoreflect.Name(name))
 	if fd == nil {
@@ -72,5 +350,24 @@ func setScalar(m protoreflect.Message, name string, n int64) {
 		m.Set(fd, protoreflect.ValueOfInt64(n))
 	default:
 		m.Set(fd, protoreflect.ValueOfInt32(int32(n)))
+	}
+}
+
+// setInt32List 按字段实际类型灌一个 int32 列表(battle_attr 是无符号枚举数组)。
+func setInt32List(m protoreflect.Message, name string, vals []int32) {
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd == nil || !fd.IsList() {
+		return
+	}
+	l := m.Mutable(fd).List()
+	for _, v := range vals {
+		switch fd.Kind() {
+		case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+			l.Append(protoreflect.ValueOfUint32(uint32(v)))
+		case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+			l.Append(protoreflect.ValueOfUint64(uint64(v)))
+		default:
+			l.Append(protoreflect.ValueOfInt32(v))
+		}
 	}
 }
