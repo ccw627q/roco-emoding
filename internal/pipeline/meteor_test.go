@@ -300,6 +300,44 @@ func TestFillBattleUnitsShellAttrs(t *testing.T) {
 	}
 }
 
+// TestRankShellCandidatesByInner 用今天四只真实盒子验证内部生命上限口径:
+// 真身偏差都在 5% 内,体型重叠的假候选差 10% 以上,据此可以判死。
+func TestRankShellCandidatesByInner(t *testing.T) {
+	db, err := gamedata.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name          string
+		h, w, lv      int32
+		types         []int32
+		nature, inner int32
+		want          []uint32
+	}{
+		// 菇菇丁预测 175.5 vs 实测 152(偏 13.4%),地银链 148.2(偏 2.6%)→ 只留地银链。
+		{"地银链 Lv41", 26, 2644, 41, []int32{8}, 19, 152, []uint32{3799}},
+		{"地银链 Lv41 普通", 15, 1560, 41, []int32{8}, 3, 152, []uint32{3799}},
+		// 异色同一只:内部生命不变,所以候选同样只剩地银链。
+		{"异色地银链 Lv43", 32, 3136, 43, []int32{8}, 14, 157, []uint32{3799}},
+		// 可爱猿 200.0(偏 4.0%)vs 爆焰仔 185.9(偏 11.9%)→ 只留可爱猿。
+		{"可爱猿 Lv42", 70, 21609, 42, []int32{4}, 7, 208, []uint32{3083}},
+		// 没有 5% 内的强匹配时只重排不删,避免公式误差误杀真身。
+		{"无强匹配", 26, 2644, 41, []int32{8}, 19, 130, []uint32{3799, 3378}},
+	}
+	for _, c := range cases {
+		in := db.PetShellCandidates(c.h, c.w, c.types, 6)
+		got := rankShellCandidatesByInner(in, db, c.lv, c.nature, c.inner)
+		if len(got) != len(c.want) {
+			t.Fatalf("%s: got %+v, want ids %v", c.name, got, c.want)
+		}
+		for i, id := range c.want {
+			if got[i].ID != id {
+				t.Fatalf("%s: order = %+v, want %v", c.name, got, c.want)
+			}
+		}
+	}
+}
+
 func TestDragonKnightShinyRatios(t *testing.T) {
 	db, err := gamedata.Load()
 	if err != nil {

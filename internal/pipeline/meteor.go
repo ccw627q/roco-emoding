@@ -16,6 +16,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -946,16 +947,21 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			}
 		}
 	}
-	if st.isMeteor && st.enemyBase == 0 && st.enemyLv > 0 && st.maxHP > 1 && len(candidates) > 0 {
+	if st.isMeteor && st.enemyBase == 0 && st.enemyLv > 0 && len(candidates) > 0 && (st.shellInner > 0 || st.maxHP > 1) {
 		nature := st.enemyNature
 		if nature <= 0 {
 			nature = st.starNature
 		}
-		// 先让生命表对得上的候选坐庄,再按各自血量基准剔除不可能/不匹配的形态
-		// (小灵面冒充异色、菇菇丁基准偏高、喵喵倍率异常),候选只用于展示疑似名字。
-		candidates = rankShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
-		candidates = filterShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
-		if !shinyExact {
+		if st.shellInner > 0 {
+			// 有内部生命上限就按它收窄候选:与异色无关,也不会被护盾的 2/3 倍结构带偏
+			// (菇菇丁/小灵面这类体型重叠形态靠这一步排除)。
+			candidates = rankShellCandidatesByInner(candidates, p.db, st.enemyLv, nature, st.shellInner)
+		} else {
+			// 退回旧口径:先让生命表对得上的候选坐庄,再按外壳 HP 倍率剔除不可能的形态。
+			candidates = rankShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
+			candidates = filterShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
+		}
+		if !shinyExact && st.maxHP > 1 {
 			c := candidates[0]
 			if info := candidateShellInfo(p.db, c, st.enemyLv, st.maxHP, uint32(nature)); info.OK {
 				shinyRatio = info.Ratio
@@ -1198,6 +1204,97 @@ func filterShellCandidates(cands []gamedata.PetBaseCandidate, db *gamedata.DB, l
 		if keep[i] {
 			out = append(out, c)
 		}
+	}
+	return out
+}
+
+// 内部生命上限(battle_attr[1])口径的两条线:有候选对上 5% 以内就认为找到了真身,
+// 此时才剔除偏差超过 10% 的候选;对不上时只重排不删,免得公式误差误杀真身。
+const (
+	shellInnerConfident = 0.05
+	shellInnerTol       = 0.10
+)
+
+// candidateInnerDev 算候选形态在该等级/性格下的预测内部生命上限与实测值的相对误差。
+// 生命表「普通」列是 +HP 性格的外壳护盾,而护盾=2×内部生命,所以内部生命=表值/2 再按
+// 性格归一化;表里没有该形态时退回拟合公式(实测误差 2~9%)。性格未知时三种系数都试。
+func candidateInnerDev(db *gamedata.DB, c gamedata.PetBaseCandidate, level, nature, inner int32) (float64, bool) {
+	if c.HP == 0 || level <= 0 || inner <= 0 {
+		return 0, false
+	}
+	shield := gamedata.NormalShellHP(c.HP, uint32(level))
+	if n, _, ok := db.DragonKnightHP(c.ID, level); ok && n > 0 {
+		shield = float64(n)
+	}
+	if shield <= 0 {
+		return 0, false
+	}
+	factors := []float64{1, 1 / 1.1, 0.9 / 1.1}
+	if nature > 0 {
+		factors = []float64{natureHPFactor(db.NatureEffect(uint32(nature)))}
+	}
+	best := math.Inf(1)
+	for _, f := range factors {
+		if pred := shield / 2 * f; pred > 0 {
+			if e := math.Abs(float64(inner)-pred) / pred; e < best {
+				best = e
+			}
+		}
+	}
+	if math.IsInf(best, 1) {
+		return 0, false
+	}
+	return best, true
+}
+
+// rankShellCandidatesByInner 用实测内部生命上限重排并收窄体型候选。
+// 内部生命与异色无关(普通和异色的 [1] 相同),不像护盾带 2/3 倍结构,
+// 所以异色盒子不必再区分表内普通列/异色列,也不会被护盾倍率带偏。
+func rankShellCandidatesByInner(cands []gamedata.PetBaseCandidate, db *gamedata.DB, level, nature, inner int32) []gamedata.PetBaseCandidate {
+	if len(cands) <= 1 || inner <= 0 {
+		return cands
+	}
+	type scored struct {
+		cand gamedata.PetBaseCandidate
+		dev  float64
+		ok   bool
+	}
+	list := make([]scored, 0, len(cands))
+	best := math.Inf(1)
+	for _, c := range cands {
+		dev, ok := candidateInnerDev(db, c, level, nature, inner)
+		if ok && dev < best {
+			best = dev
+		}
+		list = append(list, scored{cand: c, dev: dev, ok: ok})
+	}
+	if math.IsInf(best, 1) {
+		return cands
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		di, dj := list[i].dev, list[j].dev
+		if !list[i].ok {
+			di = math.Inf(1)
+		}
+		if !list[j].ok {
+			dj = math.Inf(1)
+		}
+		return di < dj
+	})
+	out := make([]gamedata.PetBaseCandidate, 0, len(list))
+	if best <= shellInnerConfident {
+		for _, s := range list {
+			if !s.ok || s.dev <= shellInnerTol {
+				out = append(out, s.cand)
+			}
+		}
+	} else {
+		for _, s := range list {
+			out = append(out, s.cand)
+		}
+	}
+	if len(out) == 0 {
+		return cands
 	}
 	return out
 }
