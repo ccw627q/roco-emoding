@@ -219,6 +219,13 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 		changed = true
 	}
 
+	// 进场景快照(field 7)是「此刻视野里全部实体」的完整列表。进别人世界时 res 不变
+	// (都是同一张大陆),所以不会走 resetWilds;而那些宠物退出后也再不会收到
+	// actor_leave,标记就会永久残留。这里按快照对账:快照前收下、本次没再出现的,当场作废。
+	if snapshot && reconcilePets(ts, actors, now) {
+		changed = true
+	}
+
 	// 离开 AOI:不立刻抹掉,置灰保留一段时间,免得刚瞥见一只稀有的、一转身标记就没了;
 	// 超过 wildStaleTTL 由 pushWilds 清理。**自己捉走的另算**(见下),那种要当场撤。
 	for _, id := range scene.ParseActorLeave(body) {
@@ -330,6 +337,23 @@ type wildMark struct {
 	GlassType  int32            `json:"glassType,omitempty"`  // 原始 glass_type(0=无,1=普通炫彩,2=隐藏炫彩)
 	GlassValue int32            `json:"glassValue,omitempty"` // 原始 glass_value
 	RawFields  map[string]int64 `json:"rawFields,omitempty"`  // 调试:npc_base 所有 varint 字段(字段号转字符串,避免 JS 数字问题)
+}
+
+// reconcilePets 按进场景快照对账野生宠物:早于本次快照收下、且没出现在快照里的实体一律作废。
+// seenAt 等于本次时刻的是刚在这条快照里确认过的,保留;这样换世界/换实例不会留下旧视野的点。
+func reconcilePets(ts *wildTracker, actors []scene.NpcActor, now time.Time) bool {
+	inSnap := make(map[uint64]bool, len(actors))
+	for _, a := range actors {
+		inSnap[a.ActorID] = true
+	}
+	removed := false
+	for id, w := range ts.pets {
+		if w.seenAt.Before(now) && !inSnap[id] {
+			delete(ts.pets, id)
+			removed = true
+		}
+	}
+	return removed
 }
 
 // pushWilds 缓存并广播当前场景的野生宠物标记(顺带清理过期的「最后所见」)。
