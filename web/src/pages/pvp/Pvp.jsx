@@ -571,6 +571,11 @@ function PetCard({ pet, onTip, onTipHide, weather }) {
     <div className="pvp-pet">
       <div className="pvp-pet-top">
         <b className="pvp-pet-name">{pet?.name || '未知'}</b>
+        {pet?.natureName && (
+          <span className="pvp-pet-nature" title={`性格 ${pet.natureName}(面板四维已含性格 ±10% 加成)`}>
+            {pet.natureName}
+          </span>
+        )}
         <span className="pvp-pet-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-pet-lv">Lv.{pet?.lv || '?'}</span>
         {pet?.posStale && (
@@ -651,6 +656,11 @@ function PetBrief({ pet, onTip, onTipHide, weather }) {
     <div className="pvp-bench-row">
       <div className="pvp-bench-line">
         <b className="pvp-bench-name">{pet?.name || '未知'}</b>
+        {pet?.natureName && (
+          <span className="pvp-pet-nature" title={`性格 ${pet.natureName}(面板四维已含性格 ±10% 加成)`}>
+            {pet.natureName}
+          </span>
+        )}
         <BuffBadges buffs={pet?.buffs} />
         <span className="pvp-bench-type" style={{ color: typeColor(pet?.typeName) }}>{pet?.typeName || '—'}</span>
         <span className="pvp-bench-lv">Lv.{pet?.lv || '?'}</span>

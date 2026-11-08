@@ -44,6 +44,7 @@ type pvpPet struct {
 	Mut           int32
 	Blood         int32
 	Lv            int32
+	Nature        int32           // battle_common_pet_info.nature 性格 id(对手上场即下发,板凳位为占位 0)
 	Pos           int32           // 出战站位:>=0 出战位,-1 替补席
 	HasPos        bool            // 是否已收到 pos 字段
 	Hp            int32           // battle_attr[1] 生命上限
@@ -1983,6 +1984,10 @@ func pvpPetFromLeaves(ls []leaf) pvpPet {
 			if u.Lv == 0 {
 				u.Lv = l.ival
 			}
+		case "nature":
+			if u.Nature == 0 {
+				u.Nature = l.ival
+			}
 		case "speed_min":
 			if u.SpdMin == 0 {
 				u.SpdMin = l.ival
@@ -2303,6 +2308,9 @@ func mergePvpTeam(dst *pvpTeam, src pvpTeam) {
 				}
 				if d.Lv == 0 {
 					d.Lv = u.Lv
+				}
+				if d.Nature == 0 {
+					d.Nature = u.Nature
 				}
 				if u.HasPos {
 					d.Pos, d.HasPos = u.Pos, true
@@ -4523,6 +4531,14 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 		typeName = "普通"
 	}
 	curHp, hpKnown := hp[u.PetID]
+	// name_src=PNS_MONSTER_CONF 的单位服务器不发 name(客户端自己按 monster conf 显示),
+	// 这里按 base 回退查名,否则卡片只能显示「未知」。
+	petName := u.Name
+	if petName == "" && u.Base > 0 {
+		if info, ok := p.db.PetBase(uint32(u.Base)); ok {
+			petName = info.Name
+		}
+	}
 	pdef, mdef := u.Pdef, u.Mdef
 	if pdef == 0 {
 		pdef = u.PdefAttr
@@ -4533,7 +4549,7 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 	out := map[string]any{
 		"petId":     u.PetID,
 		"gid":       u.Gid,
-		"name":      u.Name,
+		"name":      petName,
 		"base":      u.Base,
 		"lv":        u.Lv,
 		"typeName":  typeName,
@@ -4548,6 +4564,11 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 		"mdef":      mdef,
 		"energy":    u.Energy,
 		"hasEnergy": u.HasEnergy,
+	}
+	if u.Nature > 0 {
+		// 性格只作展示:面板四维是性格加成后的 battle_attr,伤害公式不需要再乘性格系数。
+		out["nature"] = u.Nature
+		out["natureName"] = p.db.Nature(uint32(u.Nature))
 	}
 	pc, hasPC := p.db.PetCombatOf(u.Base)
 	if hasPC && pc.MaxEnergy > 0 {
