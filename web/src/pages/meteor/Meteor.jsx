@@ -135,7 +135,10 @@ function MeteorCard({ data, compact, medalIcons }) {
         </div>
       )}
 
-      {meteor && (
+      {/* 结论确定时不显示概率:破壳前是 battle_attr 两个上限的倍率,
+          破壳后服务器直接下发 mutation_type(base 已非 0,身份实锤)。
+          prob 为空是还没收到数据(小窗首次打开),同样不显示,免得留一行「—」。 */}
+      {meteor && !shinyExact && !data?.base && prob != null && (
         <div className="meteor-card-prob">
           <span className="meteor-prob-label">异色概率</span>
           <span className="meteor-prob-wrap">
@@ -167,7 +170,13 @@ function MeteorCard({ data, compact, medalIcons }) {
             </b>
           </div>
           <div className="meteor-feat"><span>类型</span>
-            <b className="meteor-type" style={{ color: mut.color }} title={mut.label === '异色' ? '异色' : data?.bloodName ? `血脉 ${data.bloodName}` : undefined}>
+            <b
+              className="meteor-type"
+              style={{ color: mut.color }}
+              title={shinyExact
+                ? `护盾 ${data?.shellShield || 0} / 内精灵生命上限 ${data?.shellInner || 0} = ${shinyRatio.toFixed(2)}× · ${shinyNote}`
+                : mut.label === '异色' ? '异色' : data?.bloodName ? `血脉 ${data.bloodName}` : undefined}
+            >
               <InlineIcon src={typeIcon} className="meteor-blood-ic" alt={mut.label === '异色' ? '异色' : data?.bloodName || ''} />
               {mut.label}
               {data?.bloodName && !mut.label.includes(data.bloodName) &&

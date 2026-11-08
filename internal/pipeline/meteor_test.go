@@ -98,6 +98,25 @@ func TestBattleAttrHP(t *testing.T) {
 	}
 }
 
+// TestMeteorProb 覆盖删掉绝对血量阈值后的最终依据。
+func TestMeteorProb(t *testing.T) {
+	cases := []struct {
+		name string
+		mut  int32
+		base int32
+		want any
+	}{
+		{"破壳后异色", 1, 3506, 1.0},
+		{"破壳后普通花怨鳗(外壳 758,旧阈值会误判 100%)", 0, 3506, 0.0},
+		{"未破壳,外观未下发", 0, 0, nil},
+	}
+	for _, c := range cases {
+		if got := meteorProb(c.mut, c.base); got != c.want {
+			t.Errorf("%s: meteorProb(%d,%d) = %v, want %v", c.name, c.mut, c.base, got, c.want)
+		}
+	}
+}
+
 func TestDisplayedMeteorType(t *testing.T) {
 	st := &meteorState{isMeteor: true, enemyBlood: 6} // 混乱·地
 	if got := displayedMeteorType(st, "shiny"); got != "异色" {

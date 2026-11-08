@@ -9,7 +9,9 @@ package pipeline
 //   - 0x1324 PERFORM: 敌方血量通过 pet_sync_info 里的 attr_type=95(attr_change/attr_result)同步。
 //   - 0x132c FINISH:  战斗结束,据此结算一次「盒子」计数并广播结果。
 //
-// 客户端拿血量做预筛(异色陨星实测约 645,污染/普通约 430-460),mutation_type 做最终实锤。
+// 异色结论只认两个实锤:破壳后的 mutation_type,与破壳前 battle_attr[96]/[1] 的
+// 护盾/生命倍率(2=普通、3=异色)。旧的「按绝对血量猜」已删除——S5 花怨鳗普通外壳
+// 就有 758,超过 S4 的 610 阈值会被一律判成 100%。
 
 import (
 	"fmt"
@@ -340,7 +342,7 @@ func (p *Pipeline) meteorFinish(st *meteorState, m capture.Message, acc string) 
 			st.starName, st.starNature, p.db.Nature(uint32(st.starNature)),
 			st.enemyName, st.enemyNature, p.db.Nature(uint32(st.enemyNature)),
 			st.enemyBase, st.enemyMut, st.enemyBlood, st.enemyLv, st.maxHP,
-			meteorProb(st.enemyMut, st.maxHP), meteorType(st.enemyMut, st.enemyBlood))
+			probLog(meteorProb(st.enemyMut, st.enemyBase)), meteorType(st.enemyMut, st.enemyBlood))
 	}
 	st.inBattle = false // 结算即离开战斗(占位被击破/野怪倒下)
 	p.pushMeteor(st, m.Time, acc, "done")
@@ -914,8 +916,8 @@ func indexOfBytes(b, sub []byte) int {
 // pushMeteor 广播一条战斗实时状态(meteor=true 为陨星战,false 为普通野生/PVE 战)。
 func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state string) {
 	var prob any
-	if st.isMeteor { // 异色概率只对陨星占位有意义
-		prob = meteorProb(st.enemyMut, st.maxHP)
+	if st.isMeteor { // 破壳后按 mutation_type 实锤;破壳前等 battle_attr 倍率
+		prob = meteorProb(st.enemyMut, st.enemyBase)
 	}
 	enemyName := st.enemyName
 	if enemyName == "" && st.enemyBase > 0 {
@@ -1331,22 +1333,26 @@ func shellShinyInference(ratio float64) (prob float64, valid bool, state string)
 	}
 }
 
-// meteorProb 是拿不到外观/等级/候选时的旧兜底:由敌方最大血推断异色概率。
-// 固定阈值只适用于旧 S4 血量档(异色≈645、普通/污染 430-460);S5 龙棋士
-// 优先使用 shellShinyInference 的同种倍率,避免花怨鳗 1137 这类被旧 <1000 上限漏掉。
-func meteorProb(mut, maxHP int32) any {
+// meteorProb 是异色概率的最终依据,只有两个来源:
+//   - 已破壳(enemyBase!=0):mutation_type 就是答案,1=异色、0=非异色;
+//   - 未破壳:外观还没下发,返回 nil,由 battle_attr 倍率(或生命表兜底)给值。
+//
+// 旧的绝对血量阈值(S4 档 470/610)已删除:S5 花怨鳗普通外壳就有 758、异色 1225,
+// 按绝对值会一律判成 100%(实测 2026-11-08 14:20 那只 mut=0 的普通花怨鳗)。
+func meteorProb(mut, base int32) any {
 	if mut == 1 { // 服务端已下发异色标记,直接实锤
 		return 1.0
 	}
-	if maxHP <= 0 {
-		return nil
+	if base == 0 {
+		return nil // 未破壳:外观未知
 	}
-	low, high := int32(470), int32(610)
-	if maxHP <= low {
-		return 0.0
+	return 0.0
+}
+
+// probLog 把概率写进日志:nil 记成 "-",避免日志里出现 <nil>。
+func probLog(v any) string {
+	if v == nil {
+		return "-"
 	}
-	if maxHP >= high {
-		return 1.0
-	}
-	return float64(maxHP-low) / float64(high-low)
+	return fmt.Sprintf("%v", v)
 }
