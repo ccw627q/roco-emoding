@@ -72,21 +72,23 @@ func autoStart() (string, string, error) {
 		return "", "", fmt.Errorf("未找到任何网卡，请确认已安装 Npcap 并勾选 WinPcap 兼容模式")
 	}
 
-	// 自动选择第一个非虚拟、非回环的网卡（作为默认）
-	defaultIdx := -1
-	for i, d := range devs {
-		desc := strings.ToLower(d.Description)
-		if strings.Contains(desc, "loopback") || strings.Contains(desc, "adapter for loopback") {
-			continue
-		}
-		if strings.Contains(desc, "virtual") || strings.Contains(desc, "hyper-v") ||
-			strings.Contains(desc, "vmware") || strings.Contains(desc, "virtualbox") ||
-			strings.Contains(desc, "miniport") || strings.Contains(desc, "wi-fi direct") {
-			continue
-		}
-		if len(d.Addresses) > 0 {
-			defaultIdx = i
-			break
+	// 默认选中系统当前正在出网的网卡(出口探测);探测不到再退回“第一个非虚拟物理网卡”。
+	defaultIdx := activeInterfaceIdx(devs)
+	if defaultIdx < 0 {
+		for i, d := range devs {
+			desc := strings.ToLower(d.Description)
+			if strings.Contains(desc, "loopback") || strings.Contains(desc, "adapter for loopback") {
+				continue
+			}
+			if strings.Contains(desc, "virtual") || strings.Contains(desc, "hyper-v") ||
+				strings.Contains(desc, "vmware") || strings.Contains(desc, "virtualbox") ||
+				strings.Contains(desc, "miniport") || strings.Contains(desc, "wi-fi direct") {
+				continue
+			}
+			if len(d.Addresses) > 0 {
+				defaultIdx = i
+				break
+			}
 		}
 	}
 	if defaultIdx < 0 && len(devs) > 0 {

@@ -554,7 +554,13 @@ func populateNetCards() {
 	}
 	gs.devs = devs
 
-	defaultIdx := -1
+	// 默认选中系统当前正在出网的网卡(UDP 出口探测 + 设备地址匹配);
+	// 探测不到(离线/无路由)再退回“第一个非虚拟物理网卡”的老启发式。
+	defaultIdx := activeInterfaceIdx(devs)
+	auto := defaultIdx >= 0
+	if !auto {
+		defaultIdx = -1
+	}
 	for i, d := range devs {
 		desc := d.Description
 		if desc == "" {
@@ -570,8 +576,8 @@ func populateNetCards() {
 		text := desc + ip
 		sendMsg(gs.ifaceCombo, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(utf16(text))))
 
-		// Auto-select first physical adapter
-		if defaultIdx < 0 {
+		// 兜底:探测失败时选第一个物理网卡
+		if !auto && defaultIdx < 0 {
 			lower := strings.ToLower(desc)
 			if strings.Contains(lower, "loopback") ||
 				strings.Contains(lower, "virtual") ||
