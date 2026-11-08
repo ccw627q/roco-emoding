@@ -658,6 +658,21 @@ type 79–84 交叉验证);`npc_base.world_nature`(15)等于 `PETBASE_CONF.world
 | 32 | `MDT_CHAOS_THREE` | 噩梦(按 id 掩码) | `SetNightmareByIDMask` |
 | 64 | `MDT_VACANT` | 空缺态 | `SetVacantMutation`(客户端 `UIUtils` 不给它出变异标,本项目同样忽略) |
 | 128 | `MDT_CHAOS_PRIMORDIAL` | 太初噩梦 | `SetNightmarePrimordial` |
+| 256 | `MDT_NPC_SHINING` | **外壳被道具染过色**的棋子 | 只有特殊 NPC 用,见下 |
+
+**`MDT_NPC_SHINING(256)` 不等于「里面那只异色」,所以棋子的异色战前看不出来**(2026-11-08 实测,
+`tools/tmp/chess_item_20261108.pcap` + `chess_shiny_20261108_2236.pcap`):
+
+| 棋子 actor_id | 实体 `mutation_type` | 进战 `[1]` | `[96]` | 倍率 |
+| --- | --- | --- | --- | --- |
+| …9289(道具染过外壳) | 256 | 210 | 630 | 3.000 |
+| …9683(外壳看不出) | 不下发(=0) | 188 | 564 | 3.000 |
+| 21:51 那颗 …630 | 256 | 191 | 573 | 3.000 |
+
+即 **256 ⇒ 异色**(三例全中,没反例),但 **异色 ⇏ 256**:自然 roll 出的异色棋子实体上根本不带这个
+字段,外壳与普通的没区别。所以本项目**不在地图上标棋子异色**——只会漏掉真正想知道的那一半,
+反而误导;判异色仍然只有进战看 `battle_attr[96]/[1]`(见 `pipeline.shellShinyState`)。
+野生宠走的仍是 `MDT_SHINING(1)`,与棋子的 256 是两套编号,互不相干。
 
 **炫彩 = `MDT_GLASS` = `glass_info` 非空,三者是一回事**(全部 pcap 的 363 只变异宠物零反例)。
 `glass_info{glass_type, glass_value}` 只是进一步说明**是哪一种**炫彩:

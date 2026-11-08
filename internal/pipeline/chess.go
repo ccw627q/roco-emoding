@@ -14,6 +14,9 @@ import (
 // 客户端的 SceneNpc:GetBonusInfoDiceSize() 用 npc_bonus_info.chess_drop_dice 决定模型缩放:
 // true 走 SEASON_GLOBAL_CONFIG 45(当前 110%),false 走 46(80%)。所以这个布尔值就是
 // 「大模型/必掉骰子」的权威标志,不需要等进战。
+// 异色**没有**战前标志:npc_base.mutation_type 的 MDT_NPC_SHINING(256) 只代表外壳被道具染过色
+// (那颗里面确实异色,2026-11-08 实测 [96]/[1]=630/210=3.000),而自然 roll 出的异色棋子根本不带
+// 这个字段(同一口战斗 564/188=3.000)。只能进战按倍率判,见 meteor.go 的 shellShinyState。
 const (
 	chessNpcCfgID     = 29401 // 棋子-单人
 	chessVisitorCfgID = 29402 // 棋子-访客
