@@ -62,3 +62,20 @@ mdldbg
 # .NET 构建产物(任意层级)
 bin/
 obj/
+
+# Android(APK 与 AAR 都是构建产物,不入库)
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/app/libs/*.aar
+/android/app/libs/*-sources.jar
+
+# iOS(GitHub Actions 云端编译产物;工程文件与 Info.plist 由 xcodegen 生成)
+/ios/Frameworks/
+/ios/build/
+/ios/out/
+/ios/Payload/
+/ios/Emoding.xcodeproj/
+/ios/Emoding/Info.plist
+*.ipa
