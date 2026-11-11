@@ -1,0 +1,65 @@
+name: iOS
+
+# 云端 macOS 编译出「未签名 ipa」。本机没有 Mac 时用这条链路:
+# Actions 跑完下载 artifact → 电脑上用 Sideloadly / AltStore 用自己的 Apple ID 签名装进 iPhone。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobileios/**"
+      - "internal/**"
+      - "ios/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 安装 gomobile
+        run: |
+          set -euo pipefail
+          # 版本与 go.mod 里的 golang.org/x/mobile 对齐,避免 gobind 与运行时不匹配
+          V=$(grep 'golang.org/x/mobile ' go.mod | awk '{print $2}')
+          go install "golang.org/x/mobile/cmd/gomobile@$V"
+          go install "golang.org/x/mobile/cmd/gobind@$V"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: 编译 Go 核心(iOS framework)
+        run: |
+          set -euo pipefail
+          mkdir -p ios/Frameworks
+          gomobile bind -target=ios -o ios/Frameworks/Mobileios.xcframework ./mobileios
+
+      - name: 生成 Xcode 工程
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: 打包未签名 ipa
+        run: |
+          set -euo pipefail
+          cd ios
+          xcodebuild -project Emoding.xcodeproj -target Emoding -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO EXPANDED_CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/out" build
+          mkdir -p Payload
+          cp -R out/Emoding.app Payload/
+          zip -qry Emoding-unsigned.ipa Payload
+          ls -lh Emoding-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Emoding-unsigned-ipa
+          path: ios/Emoding-unsigned.ipa
+          if-no-files-found: error

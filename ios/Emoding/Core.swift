@@ -1,0 +1,76 @@
+import AVFoundation
+import Combine
+import Foundation
+import Mobileios
+
+// 解析核心的 Swift 外壳:起 Go 的 Web + SOCKS5,并负责进后台后不被系统挂起。
+final class Core: ObservableObject {
+    @Published var ready = false
+    @Published var message = "正在启动解析核心…"
+
+    let url = URL(string: "http://127.0.0.1:4939")!
+
+    private var started = false
+    private let audio = BackgroundAudio()
+
+    func start() {
+        guard !started else { return }
+        started = true
+
+        // 游戏在前台、本 App 在后台。没有这一步,iOS 会在几十秒内把进程挂起,
+        // SOCKS5 就收不到连接了。接管 audio 后台模式 + 循环播放极低幅度音频可长期保活。
+        audio.start()
+
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dbPath = docs.appendingPathComponent("emoding.db").path
+        let logPath = docs.appendingPathComponent("emoding.log").path
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try MobileiosStart("127.0.0.1:4939", "127.0.0.1:1080", dbPath, logPath)
+                DispatchQueue.main.async { self.ready = true }
+            } catch {
+                DispatchQueue.main.async {
+                    self.message = "解析核心启动失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+}
+
+// BackgroundAudio 用一个听不见的正弦波占住音频通道,借 audio 后台模式换取常驻。
+// 自签安装不需要过 App Store 审核,所以可以用这种办法;正式上架会被拒。
+final class BackgroundAudio {
+    private let engine = AVAudioEngine()
+    private let node = AVAudioPlayerNode()
+    private var running = false
+
+    func start() {
+        guard !running else { return }
+        running = true
+
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
+
+        guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1),
+              let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 44100) else { return }
+        buf.frameLength = 44100
+        if let ch = buf.floatChannelData?[0] {
+            for i in 0..<Int(buf.frameLength) {
+                ch[i] = sinf(Float(i) * 0.1) * 1e-5
+            }
+        }
+
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: fmt)
+        engine.mainMixerNode.outputVolume = 0.0001
+        do {
+            try engine.start()
+        } catch {
+            return
+        }
+        node.scheduleBuffer(buf, at: nil, options: .loops)
+        node.play()
+    }
+}

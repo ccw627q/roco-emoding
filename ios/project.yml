@@ -1,0 +1,44 @@
+# XcodeGen 工程描述:GItHub Actions 上 `xcodegen generate` 生成本地工程。
+# 本地(Win)不需要它,只有打 ipa 时才用。
+name: Emoding
+
+options:
+  bundleIdPrefix: com.emoding
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  Emoding:
+    type: application
+    platform: iOS
+    sources:
+      - path: Emoding
+    # gomobile bind 产出的静态 framework(CI 先生成到 Frameworks/)。
+    dependencies:
+      - framework: Frameworks/Mobileios.xcframework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.emoding.app
+        PRODUCT_NAME: Emoding
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "NO"
+    info:
+      path: Emoding/Info.plist
+      properties:
+        CFBundleDisplayName: 恶魔叮
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        # 进后台后靠音频常驻(见 Core.swift),否则 SOCKS5 会被系统挂起。
+        UIBackgroundModes:
+          - audio
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
