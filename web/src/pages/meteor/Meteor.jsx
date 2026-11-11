@@ -267,8 +267,10 @@ function useMeteorPip() {
   // 注意:这里必须全程同步。iOS 只在用户手势里允许进画中画,任何 await 都会让手势失效——
   // 表现就是「页面里能看到小视频,切到别的 App 就没了」。截图库改为进画中画之后再加载。
   const startCanvasPip = () => {
-    // 有战斗卡就截卡片,没有就截「等待战斗」占位块——这样开打前就能先把小窗挂起来。
-    const pickSource = () => document.querySelector('.meteor-card') || document.querySelector('.meteor-wait')
+    // 优先截离屏的紧凑卡(.meteor-pip-src),没有再退到页面上的大卡/等待块。
+    const pickSource = () => document.querySelector('.meteor-pip-src .meteor-card')
+      || document.querySelector('.meteor-pip-src .meteor-wait')
+      || document.querySelector('.meteor-card') || document.querySelector('.meteor-wait')
     if (!pickSource()) { alert('页面还没准备好，稍后再试'); return }
 
     // 画布宽高按卡片自身比例来:固定竖版画布塞一张矮卡片,画中画上下就会留大片黑边。
@@ -423,7 +425,9 @@ function useMeteorPip() {
   const supported = !!native
     || (typeof window !== 'undefined' && 'documentPictureInPicture' in window)
     || canvasPipOk
-  return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip }
+  // canvas PiP 场景(iOS 等):页面渲染一张离屏紧凑卡作为小窗画面源。
+  const canvasPip = canvasPipOk && !native && !('documentPictureInPicture' in window)
+  return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip, canvasPip }
 }
 
 export default function Meteor() {
@@ -431,7 +435,7 @@ export default function Meteor() {
   const [history, setHistory] = useState([])     // 结算(击破)日志,最新的在前
   const [listening, setListening] = useState(true)
   const [medalIcons, setMedalIcons] = useState({})
-  const { open, toggle, supported, target, nativePip } = useMeteorPip()
+  const { open, toggle, supported, target, nativePip, canvasPip } = useMeteorPip()
 
   useEffect(() => {
     getMedals().then((list) => {
@@ -551,6 +555,20 @@ export default function Meteor() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* iOS 画中画:离屏渲染一张紧凑卡,小窗截的是它而不是页面上的大卡,画面更紧凑。 */}
+      {canvasPip && (
+        <div className="meteor-pip-src" aria-hidden="true">
+          {live ? (
+            <MeteorCard data={live} compact medalIcons={medalIcons} />
+          ) : (
+            <div className="meteor-wait">
+              <div className="meteor-spinner" />
+              <div className="meteor-wait-text">等待战斗</div>
+            </div>
+          )}
         </div>
       )}
 

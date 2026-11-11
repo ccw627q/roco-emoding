@@ -190,13 +190,26 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-history-time { font-size: 12px; min-width: 54px; text-align: right; }
 
 /* —— PiP 小窗 —— */
-.meteor-card-pip { padding: 14px; border-radius: 10px; }
+/* iOS canvas PiP:离屏捕获源,小窗截这张紧凑卡而非页面大卡。 */
+.meteor-pip-src {
+  position: fixed; top: 0; left: -400px; width: 340px;
+  pointer-events: none;
+}
+.meteor-card-pip { padding: 10px 12px; border-radius: 10px; }
 .meteor-card-pip .meteor-card-avatar { width: 30px; height: 30px; }
 .meteor-card-pip .meteor-candidate { font-size: 11px; }
 .meteor-card-pip .meteor-candidate img, .meteor-card-pip .meteor-candidate-fallback { width: 20px; height: 20px; }
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 3px; }
-.meteor-card-pip .meteor-feat { padding: 5px 8px; font-size: 12px; }
+.meteor-card-pip .meteor-feat { padding: 4px 8px; font-size: 12px; }
+/* 紧凑化:标签和值靠左挨着,不再被 space-between 推到两端拉开距离。 */
+.meteor-card-pip .meteor-card-top { margin-bottom: 4px; }
+.meteor-card-pip .meteor-card-prob { margin-bottom: 8px; }
+.meteor-card-pip .meteor-feat-title { margin-bottom: 4px; }
+.meteor-card-pip .meteor-card-status { margin-top: 8px; font-size: 12px; }
+.meteor-card-pip .meteor-feat { justify-content: flex-start; }
+.meteor-card-pip .meteor-feat > span { flex: none; width: 2em; }
+.meteor-card-pip .meteor-feat b { justify-content: flex-start; }
 
 /* Android 原生画中画:整页只剩卡片,高度铺满小窗 */
 .meteor-pip-only { padding: 6px; height: 100vh; box-sizing: border-box; overflow-y: auto; }
