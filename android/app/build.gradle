@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.emoding.app'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'com.emoding.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.1'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    // 跨进程传 TUN fd 用 AIDL（Intent/Bundle 在 Android 15 上禁止携带文件描述符）。
+    buildFeatures {
+        aidl true
+    }
+
+    // 压缩打入 APK 的原生库(libgojni.so 内含 47MB 游戏数据),安装时解压到应用私有目录。
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation files('libs/emoding.aar')
+}
