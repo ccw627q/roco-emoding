@@ -6,8 +6,6 @@ import { getVersion } from '../api'
 // 功能导航卡：只列已经实现的页面，避免首页出现 404。
 const CARDS = [
   { to: '/pets', title: '宠物筛选', desc: '属性、性格、技能与培养数据', icon: '/home-icons/pets-star.webp', accent: '#35d9ff', scale: 1.55 },
-  { to: '/events', title: '捕获事件', desc: '捕捉记录、球耗与实时统计', icon: '/home-icons/events-star.webp', accent: '#8CD9E2', scale: 1.15 },
-  { to: '/eggs', title: '精灵蛋', desc: '蛋组匹配、孵化与数量统计', icon: '/home-icons/egg.webp', accent: '#f5c542', scale: 1.3 },
   { to: '/map', title: '实时地图', desc: '大陆地图、宠物与角色实时位置', icon: '/home-icons/map.webp', accent: '#6ee7b7', scale: 1.3 },
   { to: '/meteor', title: '龙棋士', desc: 'S5 龙棋士与奇遇点位', icon: '/home-icons/longqishi.webp', accent: '#c084fc', scale: 0.95 },
   { to: '/pvp', title: 'PVP 对战', desc: '实时血量、技能与伤害预估', icon: '/home-icons/pvp.webp', accent: '#f97373', scale: 1.45 },

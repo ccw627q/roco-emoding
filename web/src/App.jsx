@@ -1,6 +1,6 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons } from './api'
+import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons, getLink } from './api'
 import { AccountContext, IconsContext } from './context'
 import { ShellControls } from './components/ShellControls'
 import { dropBoxFilter } from './pages/pet-list/filters'
@@ -74,19 +74,90 @@ function themePalette(bg) {
 
 const NAV = [
   { to: '/pets', label: '宠物列表', img: '/home-icons/pets-star.webp' },
-  { to: '/events', label: '捕获事件', img: '/home-icons/events-star.webp' },
-  { to: '/eggs', label: '精灵蛋', img: '/home-icons/egg.webp' },
   { to: '/map', label: '实时地图', img: '/home-icons/map.webp' },
   { to: '/meteor', label: '龙棋士', img: '/home-icons/longqishi.webp' },
   { to: '/pvp', label: 'PVP', img: '/home-icons/pvp.webp' },
-  { to: '/debug', label: '调试', icon: '🐞' },
+  // 调试页只在电脑端顶栏出现；手机底部 tab 位置紧,不占一格。
+  { to: '/debug', label: '调试', icon: '🐞', desktopOnly: true },
 ]
+
+// Android 壳(WebView)会注入 window.EmoNative；PC 上没有这个对象，开关就不渲染。
+function useNativeVpn() {
+  const native = typeof window !== 'undefined' ? window.EmoNative : null
+  const [on, setOn] = useState(false)
+  const lastTap = useRef(0)
+  useEffect(() => {
+    if (!native) return
+    const tick = () => { try { setOn(!!native.vpnOn()) } catch { /* 原生未就绪 */ } }
+    tick()
+    const id = setInterval(tick, 2000)
+    return () => clearInterval(id)
+  }, [native])
+  // 一次触摸可能触发两次 click，而状态要等服务处理完才变；800ms 内只认第一次。
+  const toggleVpn = () => {
+    const now = Date.now()
+    if (now - lastTap.current < 800) return
+    lastTap.current = now
+    try {
+      native.setVpn(!native.vpnOn())
+    } catch (e) {
+      console.log('[vpn] toggle failed: ' + e)
+    }
+  }
+  return { available: !!native, on, toggleVpn }
+}
+
+// Web 界面是否允许局域网访问:开启后热点里的 iPhone 可以用浏览器打开同一页面。
+function useNativeLan() {
+  const native = typeof window !== 'undefined' ? window.EmoNative : null
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!native) return
+    const tick = () => { try { setOn(!!native.httpLanOn()) } catch { /* 原生未就绪 */ } }
+    tick()
+    const id = setInterval(tick, 2000)
+    return () => clearInterval(id)
+  }, [native])
+  const toggleLan = () => {
+    const next = !on
+    try {
+      native.setHttpLan(next)
+      setOn(next)
+      if (next) {
+        const url = native.pageAddr ? native.pageAddr() : ''
+        alert(url ? '局域网访问已开启，iPhone 用浏览器打开：\n' + url
+          : '局域网访问已开启，但没检测到热点地址（先打开热点）')
+      }
+    } catch (e) {
+      console.log('[lan] toggle failed: ' + e)
+    }
+  }
+  return { available: !!native, on, toggleLan }
+}
+
+// 游戏连接指示灯:定时问后端有没有活跃的游戏端口连接,2 秒一次足够。
+function useGameOnline() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const tick = () => {
+      getLink().then((d) => { if (alive) setOn(!!d?.online) }).catch(() => {})
+    }
+    tick()
+    const id = setInterval(tick, 2000)
+    return () => { alive = false; clearInterval(id) }
+  }, [])
+  return on
+}
 
 // App 全局壳:顶栏导航 + 账号切换 + 底部 tab(移动),并分发账号/图标两个全局 Context。
 // 首页(功能导航)是独立外壳:隐藏顶栏/底部 tab,账号与主题控件由首页 header 复用。
 export default function App() {
   const [accounts, setAccounts] = useState([])
   const [account, setAccount] = useState(getCurrentAccount())
+  const vpn = useNativeVpn()
+  const lan = useNativeLan()
+  const online = useGameOnline()
   const [icons, setIcons] = useState({ stat: {} })
   const [bgPref, setBgPref] = useStoredJSON(localStorage, 'ui.bgPref', { mode: 'night', color: '' }, (v, fallback) => ({
     mode: v && (v.mode === 'day' || v.mode === 'custom') ? v.mode : 'night',
@@ -97,6 +168,23 @@ export default function App() {
     : (bgPref.mode === 'day' ? BG_DAY : BG_NIGHT)
   const location = useLocation()
   const isHome = location.pathname === '/' || location.pathname === '/home'
+  // 悬浮窗里加载的是 ?overlay=1#/meteor:整页透明,只留紧凑卡片。
+  const overlayMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('overlay')
+  useEffect(() => {
+    document.documentElement.classList.toggle('overlay-mode', overlayMode)
+  }, [overlayMode])
+  // 龙棋士悬浮窗:页面只剩紧凑卡片,外壳（顶栏/底栏）要藏掉。
+  const [pip, setPip] = useState(overlayMode)
+  useEffect(() => {
+    const onIn = () => setPip(true)
+    const onOut = () => setPip(false)
+    window.addEventListener('emoding:pip', onIn)
+    window.addEventListener('emoding:pip-exit', onOut)
+    return () => {
+      window.removeEventListener('emoding:pip', onIn)
+      window.removeEventListener('emoding:pip-exit', onOut)
+    }
+  }, [])
   // 双击当前激活的导航项:平滑滚动回页面顶部(非激活项照常跳转,不滚动)
   const onNavDoubleClick = (to) => () => {
     if (location.pathname === to) window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -138,8 +226,11 @@ export default function App() {
   const toggleBg = () => setBgPref({ mode: bgPref.mode === 'day' ? 'night' : 'day', color: '' })
   const bgIcon = bgPref.mode === 'day' ? '☀️' : bgPref.mode === 'custom' ? '🎨' : '🌙'
   const bgTitle = bgPref.mode === 'day' ? '当前：白天背景，点击切到黑夜' : bgPref.mode === 'custom' ? '当前：自定义背景，点击切到白天' : '当前：黑夜背景，点击切到白天'
+  const bgLabel = bgPref.mode === 'day' ? '白天' : bgPref.mode === 'custom' ? '自定义' : '黑夜'
 
-  const navLinks = (base) => NAV.map((n) => (
+  // 调试页只在电脑端顶栏出现；手机(含横屏顶栏)和底部 tab 都不占位置。
+  const native = typeof window !== 'undefined' && !!window.EmoNative
+  const navLinks = (base) => NAV.filter((n) => !n.desktopOnly || (base !== 'tab' && !native)).map((n) => (
     <NavLink key={n.to} to={n.to} onDoubleClick={onNavDoubleClick(n.to)}
       className={({ isActive }) => base + (isActive ? ' active' : '')}>
       <span className={base === 'tab' ? 'tab-icon' : 'nav-icon'}>
@@ -149,12 +240,12 @@ export default function App() {
     </NavLink>
   ))
 
-  const controls = { accounts, account, switchAccount, bgIcon, bgTitle, toggleBg, bgColor, setBgPref }
+  const controls = { accounts, account, switchAccount, bgIcon, bgTitle, bgLabel, toggleBg, bgColor, setBgPref, vpn, lan, online }
 
   return (
     <AccountContext.Provider value={account}>
       <IconsContext.Provider value={icons}>
-      <div className="app">
+      <div className={'app' + (pip ? ' pip-mode' : '')}>
         {!isHome && (
           <header className="topbar">
             <Link className="brand" to="/" title="返回功能导航">恶魔叮</Link>

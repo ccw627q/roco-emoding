@@ -17,6 +17,9 @@
 .meteor-head h2 { margin: 0; font-size: 20px; }
 .meteor-head-side { display: flex; align-items: center; gap: 10px; }
 
+/* B 设备(局域网转发)接入提示 */
+.meteor-socks { margin: -8px 0 12px; font-size: 12px; word-break: break-all; }
+
 .meteor-count { display: inline-flex; align-items: center; gap: 7px; color: var(--fg-dim); font-size: 14px; }
 .meteor-count-avatar {
   width: 26px; height: 26px; border-radius: 50%; object-fit: cover;
@@ -194,3 +197,38 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 3px; }
 .meteor-card-pip .meteor-feat { padding: 5px 8px; font-size: 12px; }
+
+/* Android 原生画中画:整页只剩卡片,高度铺满小窗 */
+.meteor-pip-only { padding: 6px; height: 100vh; box-sizing: border-box; overflow-y: auto; }
+
+/* 竖屏小窗只有 ~126dp 宽,标题别被挤成竖排文字 */
+.meteor-card-pip .meteor-card-label { flex: none; white-space: nowrap; }
+
+/* 横屏小窗(16:9):左右两栏,左栏龙棋士/概率/状态,右栏特征两列,一屏显示全部 */
+@media (min-aspect-ratio: 1/1) {
+  .meteor-pip-only { overflow: hidden; }
+  .meteor-card-pip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-areas:
+      'top feats'
+      'cands feats'
+      'prob feats'
+      'status feats';
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 12px;
+    align-content: start;
+    padding: 10px;
+  }
+  .meteor-card-pip .meteor-card-top { grid-area: top; margin-bottom: 0; }
+  .meteor-card-pip .meteor-candidates { grid-area: cands; margin: 4px 0 0; }
+  .meteor-card-pip .meteor-card-prob { grid-area: prob; margin: 6px 0 0; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .meteor-card-pip .meteor-prob-wrap { align-items: flex-start; }
+  .meteor-card-pip .meteor-prob { font-size: 22px; line-height: 1.1; }
+  .meteor-card-pip .meteor-card-feat { grid-area: feats; }
+  .meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 4px 6px; }
+  .meteor-card-pip .meteor-feat { padding: 4px 7px; font-size: 11px; }
+  .meteor-card-pip .meteor-card-status { grid-area: status; margin-top: 6px; }
+  .meteor-card-pip .meteor-candidate-list { gap: 4px; }
+  .meteor-card-pip .meteor-candidate { font-size: 10px; padding: 2px 6px 2px 2px; }
+}

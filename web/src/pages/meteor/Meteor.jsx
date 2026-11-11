@@ -209,18 +209,183 @@ function MeteorCard({ data, compact, medalIcons }) {
   )
 }
 
-// useMeteorPip —— Chrome Document Picture-in-Picture 小窗(Chrome 116+)。
-// 返回 { open, toggle, supported, target }:target 为小窗 document.body,
-// 页面用 createPortal 把紧凑卡片渲染进去。
+// useMeteorPip —— 小窗(置顶显示)。
+// Android 壳里用系统悬浮窗(EmoNative.toggleOverlay),可盖在游戏上并调透明度;
+// 悬浮窗页面由 Activity 在加载完成后派发 emoding:pip,这里只渲染紧凑卡片。
+// 浏览器(Chrome 116+)仍走 Document Picture-in-Picture,把卡片 portal 进小窗。
 function useMeteorPip() {
+  // 悬浮窗页面(?overlay=1)一进来就只渲染紧凑卡片,不等原生的 pip 事件。
+  const overlayMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('overlay')
   const [open, setOpen] = useState(false)
   const [target, setTarget] = useState(null)
+  const [nativePip, setNativePip] = useState(overlayMode)
+  const [nativeOverlay, setNativeOverlay] = useState(false)
   const winRef = useRef(null)
+  const [cPipOn, setCPipOn] = useState(false)   // 手机浏览器:canvas 画中画是否在跑
+  const cPipRef = useRef(null)
+  const native = typeof window !== 'undefined' ? window.EmoNative : null
+
+  useEffect(() => {
+    const onIn = () => { setNativePip(true); setOpen(true) }
+    const onOut = () => { setNativePip(false); setOpen(false) }
+    window.addEventListener('emoding:pip', onIn)
+    window.addEventListener('emoding:pip-exit', onOut)
+    return () => {
+      window.removeEventListener('emoding:pip', onIn)
+      window.removeEventListener('emoding:pip-exit', onOut)
+    }
+  }, [])
+
+  // 原生悬浮窗开在 Activity 里,页面这边轮询一下状态,好让按钮显示开关态。
+  useEffect(() => {
+    if (!native) return
+    const tick = () => { try { setNativeOverlay(!!native.overlayOn()) } catch { /* 原生未就绪 */ } }
+    tick()
+    const id = setInterval(tick, 1500)
+    return () => clearInterval(id)
+  }, [native])
+
+  // 手机浏览器(iOS Safari 等)没有 Document PiP,退而求其次:
+  // 每秒把卡片截成画面画进 canvas,再用 canvas.captureStream() 喂给静音 <video> 进系统画中画。
+  // 小窗里是视频画面,只能看不能点;切到游戏后仍浮在最上层。
+  const canvasPipOk = (() => {
+    if (typeof document === 'undefined') return false
+    const c = document.createElement('canvas')
+    if (!c.captureStream) return false
+    const v = document.createElement('video')
+    return typeof v.webkitSetPresentationMode === 'function' || !!document.pictureInPictureEnabled
+  })()
+
+  const stopCanvasPip = () => {
+    const o = cPipRef.current
+    if (!o) return
+    cPipRef.current = null
+    setCPipOn(false)
+    o.stop()
+  }
+
+  // 注意:这里必须全程同步。iOS 只在用户手势里允许进画中画,任何 await 都会让手势失效——
+  // 表现就是「页面里能看到小视频,切到别的 App 就没了」。截图库改为进画中画之后再加载。
+  const startCanvasPip = () => {
+    // 有战斗卡就截卡片,没有就截「等待战斗」占位块——这样开打前就能先把小窗挂起来。
+    const pickSource = () => document.querySelector('.meteor-card') || document.querySelector('.meteor-wait')
+    if (!pickSource()) { alert('页面还没准备好，稍后再试'); return }
+
+    // 画布宽高按卡片自身比例来:固定竖版画布塞一张矮卡片,画中画上下就会留大片黑边。
+    const r0 = pickSource().getBoundingClientRect()
+    const canvas = document.createElement('canvas')
+    canvas.width = 720
+    canvas.height = Math.max(120, Math.round(720 * (r0.height || 1) / (r0.width || 1)))
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#12161c'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+    const video = document.createElement('video')
+    video.muted = true
+    video.autoplay = true
+    video.playsInline = true
+    video.setAttribute('playsinline', '')
+    video.setAttribute('webkit-playsinline', '')
+    video.disablePictureInPicture = false
+    video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+    document.body.appendChild(video)
+
+    // 掺一条静音音轨:iOS 对「只有画面」的媒体常常不给画中画,带音轨更稳;
+    // 同时 Safari 会认为页面在播放媒体,切后台也更容易保住不被挂起。
+    let ac = null
+    let stream = canvas.captureStream(1)
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext
+      ac = new AC()
+      const osc = ac.createOscillator()
+      const gain = ac.createGain()
+      gain.gain.value = 0
+      const dest = ac.createMediaStreamDestination()
+      osc.connect(gain)
+      gain.connect(dest)
+      osc.start()
+      stream = new MediaStream([...stream.getVideoTracks(), ...dest.stream.getAudioTracks()])
+      ac.resume?.()
+    } catch { ac = null }
+
+    video.srcObject = stream
+    const playing = video.play()
+    try {
+      if (video.webkitSetPresentationMode) video.webkitSetPresentationMode('picture-in-picture')
+      else if (video.requestPictureInPicture) video.requestPictureInPicture()
+    } catch { /* 交给下面的兜底提示 */ }
+
+    let stopped = false
+    let timer = 0
+    cPipRef.current = {
+      stop: () => {
+        stopped = true
+        clearInterval(timer)
+        try { video.pause() } catch { /* 忽略 */ }
+        try { video.srcObject = null } catch { /* 忽略 */ }
+        video.remove()
+        try { ac?.close() } catch { /* 忽略 */ }
+      },
+    }
+    setCPipOn(true)
+    playing.catch(() => {})
+
+    // 开始播放后再补一次:有些 iOS 版本要等媒体真正 playing 才肯切画中画。
+    video.addEventListener('playing', () => {
+      if (!cPipRef.current) return
+      try {
+        if (video.webkitPresentationMode === 'inline') video.webkitSetPresentationMode?.('picture-in-picture')
+      } catch { /* 忽略 */ }
+    }, { once: true })
+
+    // 截图库异步加载放最后,不影响上面的手势链。
+    import('html-to-image').then(({ toCanvas }) => {
+      const paint = async () => {
+        if (stopped) return
+        const el = pickSource()
+        if (!el) return
+        try {
+          // 卡片高度会变(等待 → 战斗),比例差得多时跟着改画布,避免重新出现黑边
+          const rect = el.getBoundingClientRect()
+          if (rect.width > 0) {
+            const want = Math.max(120, Math.min(1600, Math.round(720 * rect.height / rect.width)))
+            if (Math.abs(want - canvas.height) > canvas.height * 0.12) canvas.height = want
+          }
+          const snap = await toCanvas(el, { pixelRatio: 2, backgroundColor: '#12161c' })
+          ctx.fillStyle = '#12161c'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(snap, 0, 0, canvas.width, canvas.height)
+        } catch { /* 单帧失败忽略,下一帧再试 */ }
+      }
+      paint()
+      timer = setInterval(paint, 1000)
+    }).catch(() => {})
+
+    // 1.5 秒后确认是否真的进了画中画;没进就把视频露出来,让用户手动点画中画按钮
+    setTimeout(() => {
+      if (!cPipRef.current) return
+      const mode = video.webkitPresentationMode
+      const inPip = mode ? mode === 'picture-in-picture' : document.pictureInPictureElement === video
+      if (!inPip) {
+        video.controls = true
+        video.style.cssText =
+          'position:fixed;right:8px;bottom:72px;width:132px;opacity:1;pointer-events:auto;z-index:9999'
+        alert('没能自动进入画中画：点右下角小视频上的画中画按钮')
+      }
+    }, 1500)
+
+    video.addEventListener('webkitpresentationmodechanged', () => {
+      if (video.webkitPresentationMode === 'inline') stopCanvasPip()
+    })
+  }
 
   const toggle = async () => {
+    if (native) { try { native.toggleOverlay() } catch { /* 忽略 */ } return }
+    if (cPipRef.current) { stopCanvasPip(); return }
     if (winRef.current) { winRef.current.close(); return }
     if (!('documentPictureInPicture' in window)) {
-      alert('需要 Chrome 116+ 才能使用龙棋士小窗')
+      if (!canvasPipOk) { alert('这个浏览器不支持画中画'); return }
+      try { startCanvasPip() } catch (e) { alert('画中画启动失败: ' + (e?.message || e)) }
       return
     }
     const pip = await documentPictureInPicture.requestWindow({ width: 380, height: 460 })
@@ -250,9 +415,15 @@ function useMeteorPip() {
     })
   }
 
-  useEffect(() => () => { winRef.current?.close() }, [])
-  const supported = typeof window !== 'undefined' && 'documentPictureInPicture' in window
-  return { open, toggle, supported, target }
+  useEffect(() => () => {
+    winRef.current?.close()
+    cPipRef.current?.stop()
+    cPipRef.current = null
+  }, [])
+  const supported = !!native
+    || (typeof window !== 'undefined' && 'documentPictureInPicture' in window)
+    || canvasPipOk
+  return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip }
 }
 
 export default function Meteor() {
@@ -260,7 +431,7 @@ export default function Meteor() {
   const [history, setHistory] = useState([])     // 结算(击破)日志,最新的在前
   const [listening, setListening] = useState(true)
   const [medalIcons, setMedalIcons] = useState({})
-  const { open, toggle, supported, target } = useMeteorPip()
+  const { open, toggle, supported, target, nativePip } = useMeteorPip()
 
   useEffect(() => {
     getMedals().then((list) => {
@@ -301,6 +472,25 @@ export default function Meteor() {
 
   const active = !!live?.in
 
+  // Android 壳会把 B 设备(局域网转发)要填的 SOCKS5 地址带出来。
+  const socksAddr = (() => {
+    try {
+      const n = typeof window !== 'undefined' ? window.EmoNative : null
+      return n && n.socksAddr ? String(n.socksAddr() || '') : ''
+    } catch {
+      return ''
+    }
+  })()
+
+  // Android 画中画:小窗里只留紧凑卡片,铺满窗口,避免整页缩放看不清。
+  if (nativePip) {
+    return (
+      <div className="meteor-page meteor-pip-only">
+        <MeteorCard data={live} compact medalIcons={medalIcons} />
+      </div>
+    )
+  }
+
   return (
     <div className="meteor-page">
       <div className="meteor-head">
@@ -318,7 +508,7 @@ export default function Meteor() {
           <button className="btn btn-icon" onClick={refresh} title="清除当前展示(等待下一次击破)">↻</button>
           {supported && (
             <button className={'btn btn-icon' + (open ? ' btn-on' : '')} onClick={toggle}
-              title="画中画小窗(置顶显示)">🪟</button>
+              title="画中画:置顶显示,可盖在游戏上(手机浏览器里只能看不能点)">🪟</button>
           )}
           <span className={'meteor-listen' + (listening ? ' on' : '')}
             onClick={() => setListening((v) => !v)} title="实时监听开关">
@@ -326,6 +516,12 @@ export default function Meteor() {
           </span>
         </div>
       </div>
+
+      {socksAddr && (
+        <div className="meteor-socks muted" title="B 设备(如 iPhone 的 Quantumult X)填这个 SOCKS5 服务器,把游戏流量转过来解析">
+          B 端接入(socks5):{socksAddr}
+        </div>
+      )}
 
       {active || live ? (
         <MeteorCard data={live} medalIcons={medalIcons} />

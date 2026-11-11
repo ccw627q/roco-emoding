@@ -30,6 +30,9 @@ type Server struct {
 	medalIDs    map[string][]uint32 // 奖牌名 -> id 列表(同名多枚时全含),用于把筛选名解析为 id
 	icons       iconMeta
 
+	// statusFn 报告是否连着游戏(有活跃的游戏端口连接),由入口注入,供连接指示灯用。
+	statusFn func() bool
+
 	posMu           sync.Mutex                // 保护 lastPos / lastWild / lastFlowers
 	lastPos         map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
 	lastWild        map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
@@ -94,6 +97,9 @@ func New(st *store.Store, hub *Hub, db *gamedata.DB) *Server {
 // Hub 返回广播中心。
 func (s *Server) Hub() *Hub { return s.hub }
 
+// SetStatusFn 注入「是否连着游戏」的判断,供 GET /api/link 使用。
+func (s *Server) SetStatusFn(fn func() bool) { s.statusFn = fn }
+
 // OpcodeName 返回 opcode 的可读名称。
 func (s *Server) OpcodeName(op uint16) string {
 	if n, ok := s.opcodeNames[op]; ok {
@@ -136,6 +142,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/gathers", s.handleGathers)
 	s.mux.HandleFunc("GET /api/eggs", s.handleEggs)
 	s.mux.HandleFunc("GET /api/version", s.handleVersion)
+	s.mux.HandleFunc("GET /api/link", s.handleLink)
 	s.mux.HandleFunc("GET /api/stream", s.handleStream)
 	// 宠物图片(embed 的 webp,路径如 /img/HeadIcon/3001.webp);长缓存,内容随版本变更。
 	imgFS := http.FileServerFS(gamedata.ImageFS())
@@ -170,6 +177,12 @@ func writeJSON(w http.ResponseWriter, v any) {
 // handleVersion 返回程序版本(internal/build.Version),供首页角标显示。
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]string{"version": build.Version})
+}
+
+// handleLink 返回是否连着游戏:有活跃的游戏端口连接就算在线,页面据此点亮账号旁的小灯。
+func (s *Server) handleLink(w http.ResponseWriter, _ *http.Request) {
+	online := s.statusFn != nil && s.statusFn()
+	writeJSON(w, map[string]bool{"online": online})
 }
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {

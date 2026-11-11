@@ -79,6 +79,9 @@ export const getAccounts = () => getJSON('/api/accounts')
 // getVersion 返回程序版本(如 "1.0.0"),供首页角标显示。
 export const getVersion = () => getJSON('/api/version', { version: '' })
 
+// getLink 返回是否连着游戏(有活跃的游戏端口连接),供账号旁的连接指示灯使用。
+export const getLink = () => getJSON('/api/link', { online: false })
+
 // getPois 返回某场景(scene_res_cfg_id)的大地图 POI 图层:
 //   {kinds:[{k,n,icon,on,num}], pois:[{k,u,v,n}]}——u,v 是底图归一化坐标(后端已投影,同玩家位置)。
 // 场景无底图时两者皆空。

@@ -58,6 +58,7 @@ func main() {
 	}
 	srv := server.New(st, server.NewHub(), db)
 	eng := capture.NewEngine(*port)
+	srv.SetStatusFn(func() bool { return eng.ActiveConns() > 0 }) // 页面上的连接指示灯
 	eng.Keys = st // 会话密钥持久化:抓包服务重启后继续解密仍存活的连接
 	for s := range strings.SplitSeq(*ignoreIPs, ",") {
 		if s = strings.TrimSpace(s); s == "" {

@@ -84,6 +84,10 @@ type Engine struct {
 	noKey    int
 	badKey   int
 
+	// conns 是流式抓包源(Consume)创建的长连接解析状态,按 connID 复用缓冲。
+	connMu sync.Mutex
+	conns  map[string]*conn
+
 	// stopFn 由各平台的 RunLive 设置,Stop 调用以关闭底层抓包句柄,使 RunLive 返回。
 	stopMu sync.Mutex
 	stopFn func()
@@ -103,6 +107,7 @@ func NewEngine(port int) *Engine {
 		Port:     port,
 		Out:      make(chan Message, 4096),
 		sessions: make(map[string]*session),
+		conns:    make(map[string]*conn),
 		skipIPs:  make(map[netip.Addr]bool),
 	}
 }
@@ -279,6 +284,127 @@ type assyContext struct{ ci gopacket.CaptureInfo }
 
 func (c *assyContext) GetCaptureInfo() gopacket.CaptureInfo { return c.ci }
 
+// conn 是单条 GCP 连接的解析状态:双向待分帧缓冲 + 会话密钥。
+// 报文路径(stream)与流式路径(Consume)共用这一层。
+type conn struct {
+	e      *Engine
+	sess   *session
+	connID string
+
+	mu     sync.Mutex
+	bufC2S []byte
+	bufS2C []byte
+}
+
+func (e *Engine) newConn(connID string) *conn {
+	return &conn{e: e, sess: e.getSession(connID), connID: connID}
+}
+
+// feed 追加一段按序到达的原始字节,分帧并解密出应用层消息。
+func (c *conn) feed(dir gcp.Direction, data []byte, ts time.Time) {
+	if len(data) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	buf := &c.bufS2C
+	if dir == gcp.C2S {
+		buf = &c.bufC2S
+	}
+	*buf = append(*buf, data...)
+	pkts, rest := gcp.Deframe(*buf)
+	*buf = rest
+	for _, p := range pkts {
+		switch p.Command {
+		case gcp.CmdACK:
+			if k, ok := gcp.ExtractKey(p.HeaderExtra); ok {
+				if c.sess.getKey() == nil {
+					log.Printf("会话密钥就绪 [%s]", c.connID)
+					if c.e.OnKeyParsed != nil {
+						c.e.OnKeyParsed()
+					}
+				}
+				c.sess.setKey(k)
+				if c.e.Keys != nil {
+					c.e.Keys.SaveKey(c.connID, k)
+				}
+			}
+		case gcp.CmdData:
+			key := c.sess.getKey()
+			if key == nil {
+				c.e.incNoKey()
+				continue
+			}
+			plain, err := gcp.DecryptData(key, p.Body)
+			if err != nil {
+				continue
+			}
+			// 校验明文结构:密钥错误时解出乱码。s2c 明文标记 0x55aa 恒定,正确密钥必过校验,
+			// 故任一 s2c 校验失败即判定密钥错误(常见于缓存密钥失效:连接在停机期间已重连)。
+			if !gcp.ValidPlain(dir, plain) {
+				c.e.incBadKey()
+				if fc, _ := c.sess.cacheState(); fc {
+					log.Printf("缓存密钥校验失败,已清除(连接可能在服务停机期间重连;需在游戏内重新登录以捕获新密钥) [%s]", c.connID)
+					c.sess.clearKey()
+				}
+				continue
+			}
+			// 缓存密钥经首个 s2c 校验通过即确认有效,给出明确日志(与"疑似失效"区分)。
+			if fc, cf := c.sess.cacheState(); fc && !cf && dir == gcp.S2C {
+				c.sess.markConfirmed()
+				log.Printf("缓存密钥已确认有效,继续解析 [%s]", c.connID)
+			}
+			op, ok := gcp.AppOpcode(dir, plain)
+			if !ok {
+				continue
+			}
+			c.e.emit(Message{
+				Time:      ts,
+				Direction: dir,
+				Opcode:    op,
+				Session:   c.connID,
+				Plain:     plain,
+				AppBody:   gcp.AppBody(dir, plain),
+			})
+		}
+	}
+}
+
+// Consume 把一条连接上按序到达的原始字节喂进解析引擎。
+//
+// 供拿不到 IP 包的抓包源使用:Android 的 VpnService 走用户态转发后只能拿到 TCP 字节流,
+// 由调用方负责按序拼接。connID 形如 "server:port|client:port"(client 为游戏设备),
+// dir 表示这段数据的方向,ts 为到达时间。可安全并发调用。
+func (e *Engine) Consume(connID string, dir gcp.Direction, data []byte, ts time.Time) {
+	e.connMu.Lock()
+	c := e.conns[connID]
+	if c == nil {
+		c = e.newConn(connID)
+		e.conns[connID] = c
+		log.Printf("检测到新连接: %s", connID)
+	}
+	e.connMu.Unlock()
+	c.feed(dir, data, ts)
+}
+
+// CloseConn 丢弃一条连接的待分帧缓冲(连接断开时调用;会话密钥仍留在 Engine.sessions)。
+func (e *Engine) CloseConn(connID string) {
+	e.connMu.Lock()
+	_, ok := e.conns[connID]
+	delete(e.conns, connID)
+	e.connMu.Unlock()
+	if ok {
+		log.Printf("连接断开 [%s]", connID)
+	}
+}
+
+// ActiveConns 返回当前仍在解析的连接数,供页面上的连接指示灯使用。
+func (e *Engine) ActiveConns() int {
+	e.connMu.Lock()
+	defer e.connMu.Unlock()
+	return len(e.conns)
+}
+
 // streamFactory 为每个 TCP 单向流创建 stream，并关联到同一 GCP 会话。
 type streamFactory struct{ e *Engine }
 
@@ -297,17 +423,13 @@ func (f *streamFactory) New(netFlow, tpFlow gopacket.Flow, tcp *layers.TCP, _ re
 	}
 	server, client, _ := strings.Cut(connID, "|")
 	log.Printf("检测到新连接: 客户端 %s → 服务器 %s", client, server)
-	return &stream{e: f.e, sess: f.e.getSession(connID), connID: connID, initiatorIsDevice: initiatorIsDevice}
+	return &stream{conn: f.e.newConn(connID), initiatorIsDevice: initiatorIsDevice}
 }
 
 // stream 处理单个 TCP 连接的双向数据，各方向独立累积、分帧、解密。
 type stream struct {
-	e                 *Engine
-	sess              *session
-	connID            string
+	*conn
 	initiatorIsDevice bool
-	bufC2S            []byte
-	bufS2C            []byte
 }
 
 func (s *stream) Accept(_ *layers.TCP, _ gopacket.CaptureInfo, _ reassembly.TCPFlowDirection, _ reassembly.Sequence, _ *bool, _ reassembly.AssemblerContext) bool {
@@ -325,68 +447,7 @@ func (s *stream) ReassembledSG(sg reassembly.ScatterGather, ac reassembly.Assemb
 	if (rdir == reassembly.TCPDirClientToServer) == s.initiatorIsDevice {
 		dir = gcp.C2S
 	}
-	buf := &s.bufS2C
-	if dir == gcp.C2S {
-		buf = &s.bufC2S
-	}
-	*buf = append(*buf, sg.Fetch(l)...)
-	pkts, rest := gcp.Deframe(*buf)
-	*buf = rest
-	ts := ac.GetCaptureInfo().Timestamp
-	for _, p := range pkts {
-		switch p.Command {
-		case gcp.CmdACK:
-			if k, ok := gcp.ExtractKey(p.HeaderExtra); ok {
-				if s.sess.getKey() == nil {
-					log.Printf("会话密钥就绪 [%s]", s.connID)
-					if s.e.OnKeyParsed != nil {
-						s.e.OnKeyParsed()
-					}
-				}
-				s.sess.setKey(k)
-				if s.e.Keys != nil {
-					s.e.Keys.SaveKey(s.connID, k)
-				}
-			}
-		case gcp.CmdData:
-			key := s.sess.getKey()
-			if key == nil {
-				s.e.incNoKey()
-				continue
-			}
-			plain, err := gcp.DecryptData(key, p.Body)
-			if err != nil {
-				continue
-			}
-			// 校验明文结构:密钥错误时解出乱码。s2c 明文标记 0x55aa 恒定,正确密钥必过校验,
-			// 故任一 s2c 校验失败即判定密钥错误(常见于缓存密钥失效:连接在停机期间已重连)。
-			if !gcp.ValidPlain(dir, plain) {
-				s.e.incBadKey()
-				if fc, _ := s.sess.cacheState(); fc {
-					log.Printf("缓存密钥校验失败,已清除(连接可能在服务停机期间重连;需在游戏内重新登录以捕获新密钥) [%s]", s.connID)
-					s.sess.clearKey()
-				}
-				continue
-			}
-			// 缓存密钥经首个 s2c 校验通过即确认有效,给出明确日志(与"疑似失效"区分)。
-			if fc, cf := s.sess.cacheState(); fc && !cf && dir == gcp.S2C {
-				s.sess.markConfirmed()
-				log.Printf("缓存密钥已确认有效,继续解析 [%s]", s.connID)
-			}
-			op, ok := gcp.AppOpcode(dir, plain)
-			if !ok {
-				continue
-			}
-			s.e.emit(Message{
-				Time:      ts,
-				Direction: dir,
-				Opcode:    op,
-				Session:   s.connID,
-				Plain:     plain,
-				AppBody:   gcp.AppBody(dir, plain),
-			})
-		}
-	}
+	s.feed(dir, sg.Fetch(l), ac.GetCaptureInfo().Timestamp)
 }
 
 func (s *stream) ReassemblyComplete(_ reassembly.AssemblerContext) bool {
