@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct EmodingApp: App {
+    // EMD: 是诊断标记,配合爱思实时日志过滤,定位容器内启动死在哪一步(1.0.5 临时用)。
+    init() { NSLog("EMD: app init") }
+
     var body: some Scene {
         WindowGroup {
             RootView()

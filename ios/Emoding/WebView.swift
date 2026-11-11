@@ -6,6 +6,7 @@ struct WebView: UIViewRepresentable {
     let url: URL
 
     func makeUIView(context: Context) -> WKWebView {
+        NSLog("EMD: webview makeUIView")
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
@@ -21,6 +22,7 @@ struct WebView: UIViewRepresentable {
             v.isInspectable = true // Safari 网页检查器里可调试
         }
         v.load(URLRequest(url: url))
+        NSLog("EMD: webview load issued")
         return v
     }
 
@@ -37,6 +39,7 @@ struct WebView: UIViewRepresentable {
         // Go 侧刚起服务时端口可能还没监听,连接被拒就退避重试,最多 30 次(约 9 秒)。
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
+            NSLog("EMD: webview didFail \(error.localizedDescription)")
             guard retries < 30 else { return }
             retries += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -45,6 +48,7 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            NSLog("EMD: webview didFinish")
             retries = 0
         }
     }

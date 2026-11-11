@@ -24,6 +24,7 @@ final class Core: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        NSLog("EMD: core.start enter, containerized=\(Self.isContainerized)")
 
         // 游戏在前台、本 App 在后台。没有这一步,iOS 会在几十秒内把进程挂起,
         // SOCKS5 就收不到连接了。接管 audio 后台模式 + 循环播放极低幅度音频可长期保活。
@@ -44,6 +45,7 @@ final class Core: ObservableObject {
             var err: NSError?
             // 1080 常被 QX / Shadowrocket 这类工具自己占用,这里用和 Web 界面相邻的 4938。
             let ok = MobileiosStart("127.0.0.1:4939", "127.0.0.1:4938", dbPath, logPath, &err)
+            NSLog("EMD: MobileiosStart ok=\(ok) err=\(err?.localizedDescription ?? "-")")
             DispatchQueue.main.async {
                 if ok {
                     self.ready = true
