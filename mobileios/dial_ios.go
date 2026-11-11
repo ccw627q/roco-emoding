@@ -8,15 +8,15 @@ import (
 	"syscall"
 )
 
-// dialOut 连到真实服务器,并把本地源端口限制在 srcPortMin..srcPortMax。
+// dialDirect 连到真实服务器,并把本地源端口限制在 srcPortMin..srcPortMax。
 //
 // 单机方案里 Surge 的 TUN 会接管整机流量,本进程出去的连接同样会被抓到。
-// 只有固定源端口段 + Surge 的 `SRC-PORT, 2000-2010, DIRECT` 规则,
-// 才能打断「游戏 → Surge → 本机 SOCKS5 → 真实服务器 → 又进 Surge」的自喂死循环。
+// 只有固定源端口段 + `SRC-PORT, 2000-2010, DIRECT` 规则才能打断环回;
+// iOS 上这条路并不总能走通(实测 no route to host),所以它只是 dialOut 的兜底。
 //
 // 源端口先到先用:失败就换下一个,全部占用时直接报错(绝不退回不绑端口,
 // 那样会重新掉进死循环)。
-func dialOut(dst string) (net.Conn, error) {
+func dialDirect(dst string) (net.Conn, error) {
 	var lastErr error
 	for p := srcPortMin; p <= srcPortMax; p++ {
 		conn, err := dialFromPort(dst, p)
