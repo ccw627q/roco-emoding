@@ -29,7 +29,8 @@ final class Core: ObservableObject {
             // gomobile 把 Go 的 error 返回值映射成「BOOL 返回值 + 末尾 NSError** 参数」,
             // 不是 Swift 的 throws,所以这里要自己传 &err。
             var err: NSError?
-            let ok = MobileiosStart("127.0.0.1:4939", "127.0.0.1:1080", dbPath, logPath, &err)
+            // 1080 常被 QX / Shadowrocket 这类工具自己占用,这里用和 Web 界面相邻的 4938。
+            let ok = MobileiosStart("127.0.0.1:4939", "127.0.0.1:4938", dbPath, logPath, &err)
             DispatchQueue.main.async {
                 if ok {
                     self.ready = true
