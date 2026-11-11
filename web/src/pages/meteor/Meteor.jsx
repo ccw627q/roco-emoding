@@ -104,10 +104,7 @@ function MeteorCard({ data, compact, medalIcons }) {
   return (
     <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
       <div className="meteor-card-top">
-        <span className="meteor-card-label">
-          <img className="meteor-app-ic" src="/emoding.png" alt="恶魔叮" />
-          {meteor ? '当前龙棋士' : '当前战斗'}
-        </span>
+        <span className="meteor-card-label">{meteor ? '当前龙棋士' : '当前战斗'}</span>
         {meteor
           ? (
             <span className="meteor-card-pet">
