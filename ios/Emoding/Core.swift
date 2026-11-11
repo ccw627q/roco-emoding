@@ -47,6 +47,7 @@ final class Core: ObservableObject {
         let logPath = docs.appendingPathComponent("emoding.log").path
 
         DispatchQueue.global(qos: .userInitiated).async {
+            NSLog("EMD: call MobileiosStart")
             // gomobile 把 Go 的 error 返回值映射成「BOOL 返回值 + 末尾 NSError** 参数」,
             // 不是 Swift 的 throws,所以这里要自己传 &err。
             var err: NSError?

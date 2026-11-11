@@ -128,10 +128,12 @@ func Start(httpAddr, socksAddr, dbPath, logPath string) error {
 	if err != nil {
 		return err
 	}
+	log.Printf("EMD2: gamedata ok")
 	st, err := store.New(dbPath, gd)
 	if err != nil {
 		return err
 	}
+	log.Printf("EMD2: store ok")
 	srv := server.New(st, server.NewHub(), gd)
 	eng := capture.NewEngine(gamePort)
 	srv.SetStatusFn(func() bool { return eng.ActiveConns() > 0 }) // 页面上的连接指示灯
@@ -144,6 +146,7 @@ func Start(httpAddr, socksAddr, dbPath, logPath string) error {
 		st.Close()
 		return err
 	}
+	log.Printf("EMD2: http listen ok")
 	// /api/log 挂在最外层,局域网闸门对其它页面照常生效。
 	root := http.NewServeMux()
 	root.HandleFunc("GET /api/log", handleLog)
@@ -162,6 +165,7 @@ func Start(httpAddr, socksAddr, dbPath, logPath string) error {
 		st.Close()
 		return err
 	}
+	log.Printf("EMD2: socks listen ok")
 	go acceptSocks(sln, eng)
 
 	httpServer, listener, socksLn, engine, db = hs, ln, sln, eng, st
