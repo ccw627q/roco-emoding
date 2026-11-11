@@ -53,7 +53,38 @@ var (
 
 	// allowLAN 控制 Web 界面是否放行局域网访问(默认只允许本机 WebView)。
 	allowLAN atomic.Bool
+
+	// 最近若干行日志的内存副本,Safari 打开 /api/log 就能看,
+	// 不用把手机连电脑捞 Documents 里的文件。
+	logMu   sync.Mutex
+	logRing []byte
 )
+
+// logKeep 是保留的日志字节数。
+const logKeep = 64 * 1024
+
+// ringWriter 把日志同时留一份在内存里。
+type ringWriter struct{}
+
+func (ringWriter) Write(p []byte) (int, error) {
+	logMu.Lock()
+	logRing = append(logRing, p...)
+	if len(logRing) > logKeep {
+		logRing = logRing[len(logRing)-logKeep:]
+	}
+	logMu.Unlock()
+	return len(p), nil
+}
+
+// handleLog 输出最近的日志(纯文本),用于排查「游戏连不上」这类问题。
+func handleLog(w http.ResponseWriter, _ *http.Request) {
+	logMu.Lock()
+	buf := append([]byte(nil), logRing...)
+	logMu.Unlock()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(buf)
+}
 
 // SetAllowLAN 开关局域网访问。默认关闭,只允许回环来源访问页面。
 func SetAllowLAN(on bool) { allowLAN.Store(on) }
@@ -84,11 +115,13 @@ func Start(httpAddr, socksAddr, dbPath, logPath string) error {
 	if running {
 		return errors.New("已在运行")
 	}
+	out := []io.Writer{os.Stderr, ringWriter{}}
 	if logPath != "" {
 		if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-			log.SetOutput(io.MultiWriter(os.Stderr, f))
+			out = append(out, f)
 		}
 	}
+	log.SetOutput(io.MultiWriter(out...))
 	log.Printf("恶魔叮 iOS 启动: 版本 %s", build.Version)
 
 	gd, err := gamedata.Load()
@@ -111,7 +144,11 @@ func Start(httpAddr, socksAddr, dbPath, logPath string) error {
 		st.Close()
 		return err
 	}
-	hs := &http.Server{Handler: guardLAN(srv.Handler())}
+	// /api/log 挂在最外层,局域网闸门对其它页面照常生效。
+	root := http.NewServeMux()
+	root.HandleFunc("GET /api/log", handleLog)
+	root.Handle("/", srv.Handler())
+	hs := &http.Server{Handler: guardLAN(root)}
 	go func() {
 		if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("HTTP 服务异常: %v", err)
@@ -196,12 +233,14 @@ func serveSocks5(c net.Conn, eng *capture.Engine, port int) {
 	_ = c.SetDeadline(time.Time{})
 
 	dst := net.JoinHostPort(host, strconv.Itoa(dstPort))
+	log.Printf("SOCKS5 请求: %s -> %s", c.RemoteAddr().String(), dst)
 	up, err := dialOut(dst)
 	if err != nil {
 		log.Printf("SOCKS5 出口失败: %s (%v)", dst, err)
 		_, _ = c.Write(socks5Reply(0x05)) // 连接被拒绝
 		return
 	}
+	log.Printf("出口建立: %s (本地 %s)", dst, up.LocalAddr().String())
 	defer up.Close()
 	if _, err := c.Write(socks5Reply(0x00)); err != nil {
 		return
