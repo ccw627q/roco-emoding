@@ -28,8 +28,8 @@ targets:
       path: Emoding/Info.plist
       properties:
         CFBundleDisplayName: 恶魔叮
-        CFBundleShortVersionString: "1.0.3"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "1.0.4"
+        CFBundleVersion: "5"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         # 进后台后靠音频常驻(见 Core.swift),否则 SOCKS5 会被系统挂起。

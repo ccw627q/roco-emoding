@@ -13,13 +13,26 @@ final class Core: ObservableObject {
     private var started = false
     private let audio = BackgroundAudio()
 
+    // LiveContainer 把子 App 跑在自己的进程壳里:进程名变成 LiveContainer、
+    // bundle 路径落在 com.kdt.livecontainer 的数据容器下,两个特征任一命中即算容器环境。
+    static var isContainerized: Bool {
+        if ProcessInfo.processInfo.processName == "LiveContainer" { return true }
+        let path = Bundle.main.bundlePath
+        return path.contains("com.kdt.livecontainer") || path.contains("LiveContainer")
+    }
+
     func start() {
         guard !started else { return }
         started = true
 
         // 游戏在前台、本 App 在后台。没有这一步,iOS 会在几十秒内把进程挂起,
         // SOCKS5 就收不到连接了。接管 audio 后台模式 + 循环播放极低幅度音频可长期保活。
-        audio.start()
+        // 但实测在 LiveContainer 容器里 AVAudioEngine 一初始化进程就被杀(崩溃日志停在
+        // AudioToolboxCore 那行),而容器内 App 的后台存活本来就归 LiveContainer 管,
+        // 所以检测到容器就跳过音频保活。
+        if !Self.isContainerized {
+            audio.start()
+        }
 
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dbPath = docs.appendingPathComponent("emoding.db").path
