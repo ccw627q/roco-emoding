@@ -50,10 +50,12 @@ jobs:
         run: |
           set -uo pipefail
           cd ios
+          # 必须用 || 捕获退出码:runner 以 bash -e 执行,xcodebuild 直接失败会当场终止脚本,
+          # 后面的日志输出全被跳过(前两次运行看不到报错就是这个原因)。
+          rc=0
           xcodebuild -project Emoding.xcodeproj -target Emoding -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO EXPANDED_CODE_SIGN_IDENTITY="" \
-            CONFIGURATION_BUILD_DIR="$PWD/out" build > build.log 2>&1
-          rc=$?
+            CONFIGURATION_BUILD_DIR="$PWD/out" build > build.log 2>&1 || rc=$?
           # 失败时把日志原文直接打进步骤日志(展开步骤即可见),摘要页在私有仓 UI 上不好找
           echo "===== build.log 末尾 120 行 (rc=$rc) ====="
           tail -n 120 build.log
