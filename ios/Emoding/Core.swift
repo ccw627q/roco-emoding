@@ -19,9 +19,11 @@ final class Core: ObservableObject {
     static var isContainerized: Bool {
         if ProcessInfo.processInfo.processName == "LiveContainer" { return true }
         if Bundle.main.executablePath?.contains("/Documents/Applications/") == true { return true }
+        // 注意: _dyld_get_image_name 返回的是非 Optional(隐式解包),不能再 if let,
+        // Xcode 16 编译器会直接报错。合法下标下它不会为 nil。
         for i in 0..<_dyld_image_count() {
-            if let name = _dyld_get_image_name(i),
-               String(cString: name).lowercased().contains("livecontainer") { return true }
+            let path = String(cString: _dyld_get_image_name(i))
+            if path.lowercased().contains("livecontainer") { return true }
         }
         return false
     }

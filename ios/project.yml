@@ -29,7 +29,7 @@ targets:
       properties:
         CFBundleDisplayName: 恶魔叮
         CFBundleShortVersionString: "1.0.6"
-        CFBundleVersion: "7"
+        CFBundleVersion: "8"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         # 进后台后靠音频常驻(见 Core.swift),否则 SOCKS5 会被系统挂起。
