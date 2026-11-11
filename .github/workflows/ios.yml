@@ -54,15 +54,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO EXPANDED_CODE_SIGN_IDENTITY="" \
             CONFIGURATION_BUILD_DIR="$PWD/out" build > build.log 2>&1
           rc=$?
+          # 失败时把日志原文直接打进步骤日志(展开步骤即可见),摘要页在私有仓 UI 上不好找
+          echo "===== build.log 末尾 120 行 (rc=$rc) ====="
+          tail -n 120 build.log
+          echo "===== 构建日志结束 ====="
           if [ $rc -ne 0 ]; then
-            # 把报错直接贴到运行摘要页,省得再翻折叠的日志
-            {
-              echo '### 编译错误'
-              echo '```'
-              grep -E "error:" build.log | sort -u | head -40
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            tail -40 build.log
+            grep -E "error:" build.log | sort -u | head -40 >> "$GITHUB_STEP_SUMMARY" || true
             exit $rc
           fi
           mkdir -p Payload
