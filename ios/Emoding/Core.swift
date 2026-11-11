@@ -13,12 +13,17 @@ final class Core: ObservableObject {
     private var started = false
     private let audio = BackgroundAudio()
 
-    // LiveContainer 把子 App 跑在自己的进程壳里:进程名变成 LiveContainer、
-    // bundle 路径落在 com.kdt.livecontainer 的数据容器下,两个特征任一命中即算容器环境。
+    // LiveContainer 会把进程名和 bundle 路径都伪装成普通 App(实测 1.0.4 的这两种检测全部失效),
+    // 但它必须往子进程注入自己的 dylib,注入路径在 com.kdt.livecontainer 容器里,这个伪造不了。
+    // 三个信号任一命中即算容器环境。
     static var isContainerized: Bool {
         if ProcessInfo.processInfo.processName == "LiveContainer" { return true }
-        let path = Bundle.main.bundlePath
-        return path.contains("com.kdt.livecontainer") || path.contains("LiveContainer")
+        if Bundle.main.executablePath?.contains("/Documents/Applications/") == true { return true }
+        for i in 0..<_dyld_image_count() {
+            if let name = _dyld_get_image_name(i),
+               String(cString: name).lowercased().contains("livecontainer") { return true }
+        }
+        return false
     }
 
     func start() {
