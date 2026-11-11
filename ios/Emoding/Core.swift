@@ -26,12 +26,15 @@ final class Core: ObservableObject {
         let logPath = docs.appendingPathComponent("emoding.log").path
 
         DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                try MobileiosStart("127.0.0.1:4939", "127.0.0.1:1080", dbPath, logPath)
-                DispatchQueue.main.async { self.ready = true }
-            } catch {
-                DispatchQueue.main.async {
-                    self.message = "解析核心启动失败：\(error.localizedDescription)"
+            // gomobile 把 Go 的 error 返回值映射成「BOOL 返回值 + 末尾 NSError** 参数」,
+            // 不是 Swift 的 throws,所以这里要自己传 &err。
+            var err: NSError?
+            let ok = MobileiosStart("127.0.0.1:4939", "127.0.0.1:1080", dbPath, logPath, &err)
+            DispatchQueue.main.async {
+                if ok {
+                    self.ready = true
+                } else {
+                    self.message = "解析核心启动失败：\(err?.localizedDescription ?? "未知错误")"
                 }
             }
         }

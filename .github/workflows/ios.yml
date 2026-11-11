@@ -48,11 +48,23 @@ jobs:
 
       - name: 打包未签名 ipa
         run: |
-          set -euo pipefail
+          set -uo pipefail
           cd ios
           xcodebuild -project Emoding.xcodeproj -target Emoding -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO EXPANDED_CODE_SIGN_IDENTITY="" \
-            CONFIGURATION_BUILD_DIR="$PWD/out" build
+            CONFIGURATION_BUILD_DIR="$PWD/out" build > build.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            # 把报错直接贴到运行摘要页,省得再翻折叠的日志
+            {
+              echo '### 编译错误'
+              echo '```'
+              grep -E "error:" build.log | sort -u | head -40
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -40 build.log
+            exit $rc
+          fi
           mkdir -p Payload
           cp -R out/Emoding.app Payload/
           zip -qry Emoding-unsigned.ipa Payload
