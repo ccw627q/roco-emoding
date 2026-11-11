@@ -23,13 +23,14 @@ targets:
         PRODUCT_NAME: Emoding
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Emoding/Emoding-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: "NO"
     info:
       path: Emoding/Info.plist
       properties:
         CFBundleDisplayName: 恶魔叮
         CFBundleShortVersionString: "1.0.6"
-        CFBundleVersion: "8"
+        CFBundleVersion: "9"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         # 进后台后靠音频常驻(见 Core.swift),否则 SOCKS5 会被系统挂起。
