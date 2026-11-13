@@ -5,6 +5,10 @@
 也支持离线 pcap 回放。解析 tsf4g/GCP 协议，对**宠物信息**做自定义统计，
 并通过响应式 Web 页面展示。不读内存、不注入进程，只解析 TCP 8195 端口的游戏流量。
 
+> **上游项目**：[whoisnian/rocom-capture](https://github.com/whoisnian/rocom-capture)。
+> 本仓库的代码基础来自上游（Linux 网关抓包与 tsf4g/GCP 协议解析），
+> 在其上继续开发 Windows/移动端抓包、PVP 结算、地图图层等功能。
+
 ## 功能
 
 - **功能导航首页**：各功能入口卡片与账号切换；明暗/自定义主题全站生效，选择本地记住。
