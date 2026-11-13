@@ -201,7 +201,7 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-card-pip .meteor-candidate img, .meteor-card-pip .meteor-candidate-fallback { width: 20px; height: 20px; }
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 3px; }
-.meteor-card-pip .meteor-feat { padding: 4px 8px; font-size: 12px; }
+.meteor-card-pip .meteor-feat { padding: 4px 6px; font-size: 11px; }
 /* 紧凑化:标签和值靠左挨着,不再被 space-between 推到两端拉开距离。 */
 .meteor-card-pip .meteor-card-top { margin-bottom: 4px; }
 .meteor-card-pip .meteor-card-prob { margin-bottom: 8px; }
@@ -210,9 +210,8 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-card-pip .meteor-feat { justify-content: flex-start; }
 .meteor-card-pip .meteor-feat > span { flex: none; width: 2em; }
 .meteor-card-pip .meteor-feat b { justify-content: flex-start; }
-/* iOS 小窗捕获源:特征 6 行改左 3 右 3 两列,卡片更矮 */
-.meteor-pip-src .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 3px 6px; }
-.meteor-pip-src .meteor-feat { padding: 4px 6px; font-size: 11px; }
+/* 小窗特征 6 行改左 3 右 3 两列(iOS 捕获源与安卓小窗/悬浮窗通用),卡片更矮 */
+.meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 3px 6px; }
 
 /* Android 原生画中画:整页只剩卡片,高度铺满小窗 */
 .meteor-pip-only { padding: 6px; height: 100vh; box-sizing: border-box; overflow-y: auto; }
