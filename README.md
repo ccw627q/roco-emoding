@@ -1,14 +1,18 @@
 # 恶魔叮
 
-在Windows网关上被动抓取手机游戏《洛克王国：世界》的流量，解析 tsf4g/GCP/ 协议，
-对**宠物信息**做自定义统计，并通过响应式 Web 页面展示。不读内存、不注入进程，
-只解析 TCP 8195 端口的游戏流量。
+被动解析《洛克王国：世界》的游戏流量：Windows 本机用 Npcap 抓包（PC 版同机直抓、
+手机连电脑热点均可），Linux 网关用 afpacket，Android/iOS 壳在手机上独立抓包；
+也支持离线 pcap 回放。解析 tsf4g/GCP 协议，对**宠物信息**做自定义统计，
+并通过响应式 Web 页面展示。不读内存、不注入进程，只解析 TCP 8195 端口的游戏流量。
 
 ## 功能
 
-- **页面一 · 宠物列表**：种类/系别/昵称/等级/性格/特长/奖牌/声音/体重/身高/六维/捕捉时间等，支持多维筛选、排序、分页，实时更新。
-- **页面二 · 捕获事件**：捕捉/孵蛋等宠物获得事件，支持按条件(种类/性格/奖牌/系别/异色)高亮提醒。
-- **页面三 · 实时地图**：登录账号自己在大地图上的实时位置与朝向，进入洞穴/家园楼层时叠加分层地图，支持缩放平移；
+- **功能导航首页**：各功能入口卡片与账号切换；明暗/自定义主题全站生效，选择本地记住。
+- **宠物列表**：种类/系别/昵称/等级/性格/特长/奖牌/声音/体重/身高/六维/捕捉时间等，支持多维筛选、排序、分页，实时更新；
+  异色/炫彩个体头像带轮廓光与赛季徽记。
+- **捕获事件**：捕捉/孵蛋等宠物获得事件，支持按条件(种类/性格/奖牌/系别/异色)高亮提醒；
+  多条规则可 and/or 组合、可只看命中，另有屏幕常亮开关方便盯着提醒。
+- **实时地图**：登录账号自己在大地图上的实时位置与朝向，进入洞穴/家园楼层时叠加分层地图，支持缩放平移；
   可开关叠加 POI 图标(魔力之源、炼金釜默认开；守护地、大/小型眠枭庇护所、蓝/黄眠枭之星默认关)，选择本地记住；
   眠枭之星有「收集模式」：隐藏已收集的(区域收满的整片隐藏，其余随角色移动逐点确认)，只留还没拿的；
   另有「野生宠物」图层：把周围刷出的稀有个体(异色/炫彩、污染、满声音)标在地图上——
@@ -18,17 +22,26 @@
   下发情况走而不是固定距离;此外走过的路两侧 15m 一律算扫过(不刷宠的城镇/峭壁否则永远空着,
   15m 这个数取自历史流量统计),照着没涂的地方走即可遍历。
   可开关、可按场景重置(见 docs/data.md 3.8)。
+  「奇遇」图层按赛季(S4/S5/不显示)标龙棋士点位，大/小骰子标记可开关；
+  「采集物」图层标出矿物/植物刷新点。
   在**家园**里另有「精灵小窝」标记(始终显示，无需开关)：10 个小窝的位置与入住的宠物(空窝也画出来)，
   悬浮看住户简要信息(`点点 ♀ Lv.1 · W 90% V -50 急躁`)，点头像看宠物详情；
   窝上还没收的蛋会挂个蛋图标。
-- **页面四 · 精灵蛋**：左栏孵蛋器(在孵的那几颗，带进度)、右栏背包(每行六个，同游戏内布局)，
+- **龙棋士**：进入野生/S5 龙棋士战斗后，实时识别敌方身高/体重/声音/性格与异色判定，
+  候选按图鉴一阶形态过滤；支持画中画小窗置顶盯着。
+- **精灵蛋**：左栏孵蛋器(在孵的那几颗，带进度)、右栏背包(每行六个，同游戏内布局)，
   排序复刻游戏内的「品质」与「获取时间」两种。每张卡片：蛋图、名称、品类角标(异色/炫彩/珍贵…)、
   孵出物种头像、重量/声音/高度/时间，以及**破壳前就能定的奖牌**(大块头/小不点：蛋的百分位
   孵化后原样保留)；蛋上没有的信息(声音、嗓音奖牌)留占位，卡片等高。
   家园小窝收的蛋会记下**推测的双亲**(母本 = 蛋所在窝的宠物，父本取服务器下发的配对候选)，
   按收蛋当时的快照存库，亲本日后放生/赠送也不影响。
-- **页面五 · 宠物详情**：单只宠物完整信息，可一键保存为图片。
-- **页面六 · 调试**：实时展示所有游戏应用层消息(opcode)。
+- **PVP 对战**：实时双方血量、技能位、特性与状态徽章；按游戏公式预估每段伤害与斩杀线
+  (星陨引爆、引电、中毒、天气、机械传动等机制都计入)。
+- **宠物详情**：单只宠物完整信息，可一键保存为图片。
+- **调试**：实时展示所有游戏应用层消息(opcode)。
+- **移动端**：Android 壳用系统 VPN(VpnService + gVisor netstack)在手机上直接抓包解析，不依赖电脑；
+  iOS 壳内嵌同一套 Web 界面，由 Surge/Quantumult X 等把 8195 流量转进本机 SOCKS5 解析；
+  两者都带小窗捕获卡，可盖在游戏上盯高亮。
 
 ## 效果预览
 
@@ -41,21 +54,23 @@
 ## 架构
 
 ```
-afpacket/pcap → TCP 重组 → GCP 分帧 → 0x1002 取密钥 → 0x4013 AES-CBC 解密
+Npcap/afpacket/VPN → TCP 重组 → GCP 分帧 → 0x1002 取密钥 → 0x4013 AES-CBC 解密
   → opcode 路由 → PetData(protobuf) 解析 → 名称本地化 → SQLite → REST/SSE → React 前端
 ```
 
 | 目录 | 说明 |
 | --- | --- |
 | `internal/gcp` | GCP 分帧、密钥提取、AES 解密 |
-| `internal/capture` | afpacket 实时抓包 / pcap 离线回放 + TCP 重组 |
+| `internal/capture` | Windows Npcap / Linux afpacket / 移动 VPN 实时抓包 + pcap 离线回放 + TCP 重组 |
 | `internal/pb` | 由游戏描述符 all.pb 生成的宠物消息结构(`scripts/gen_proto.py`) |
 | `internal/pet` | PetData 解析与业务模型 |
+| `internal/pipeline` | opcode 路由后的业务结算:宠物入库/放生、场景与地图、PVP 伤害预估 |
 | `internal/scene` | 移动/场景/实体消息解析(实时位置、分层、野生宠物、捕捉结果;详见 docs/data.md 3.1/3.2/3.5) |
 | `internal/gamedata` | id→中文名 查找表 + 场景/大地图投影(`scripts/gen_gamedata.py` 生成，embed) |
 | `internal/store` | SQLite 存储与筛选查询 |
 | `internal/server` | REST API + SSE 推送 + embed 前端 |
 | `web` | React + Vite 前端 |
+| `android` / `ios` / `mobile` / `mobileios` | 移动壳工程与入口:Android 系统 VPN 抓包、iOS 经 Surge 等转 SOCKS5,内嵌同一套 Web |
 | `scripts/capture.sh` | tcpdump 全量抓包脚本 |
 
 ## 文档
@@ -63,6 +78,7 @@ afpacket/pcap → TCP 重组 → GCP 分帧 → 0x1002 取密钥 → 0x4013 AES-
 - [协议说明](docs/protocol.md) — tsf4g/GCP 字节布局、分帧、密钥与解密、opcode
 - [数据来源与解析](docs/data.md) — 解包数据源(all.pb + Bin 配置)、proto 与名称表生成、宠物字段映射
 - [服务架构](docs/architecture.md) — 数据流、模块、HTTP 接口、前端、部署
+- [Windows 使用说明](WINDOWS.md) — Npcap 安装、GUI/命令行启动、自行编译
 - [参考资料](docs/reference.md) — 相关工具与开源项目
 
 ## 构建
@@ -85,9 +101,17 @@ cd web && npm install && npm run build && cd ..
 go build -o rocom-capture ./cmd/rocom-capture
 ```
 
+### Windows 构建
+
+双击 `build-windows.bat`(或手动执行其中三步):前端 embed →
+`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o 恶魔叮.exe ./cmd/rocom-capture`
+→ `go-winres patch` 嵌入图标与版本资源。Windows 抓包走 `gopacket/pcap` 的纯 Go 路径
+(运行时动态加载 `wpcap.dll`),**不需要 cgo**。运行机器需先装
+[Npcap](https://nmap.org/npcap/)(安装时勾选 "Install Npcap in WinPcap API-compatible Mode")。
+
 ### 发布构建(amd64 + arm64)
 
-抓包依赖 `gopacket/afpacket`(cgo),无法用 `CGO_ENABLED=0` 直接交叉编译。用 [zig](https://ziglang.org)
+Linux 抓包依赖 `gopacket/afpacket`(cgo),无法用 `CGO_ENABLED=0` 直接交叉编译。用 [zig](https://ziglang.org)
 作交叉 C 编译器即可一键出两版**静态**二进制到 `dist/`——zig 自带各架构 musl libc 与 Linux 头,
 **只需装 zig,无需 arm64 库/sysroot**:
 
@@ -122,7 +146,11 @@ cp -r <游戏Paks目录>/* E:\rocom-capture\Paks/
 ## 运行
 
 ```bash
-# 实时抓包(需 root；网卡需为手机流量的必经之路)
+# Windows(管理员权限;先装 Npcap)。-iface 可填网卡描述子串或完整设备名;
+# 不带参数启动则进入 GUI:自动选网卡、断网自动重连
+恶魔叮.exe -iface "以太网" -port 8195 -addr :4939
+
+# Linux 网关(需 root;网卡需为手机流量的必经之路)
 sudo ./rocom-capture -iface <网卡> -port 8195 -addr :4939
 
 # 离线回放已抓的 pcap
@@ -133,6 +161,10 @@ sudo ./rocom-capture -iface <网卡> -tls
 ```
 
 浏览器打开 `http://localhost:4939`。
+
+> **Windows 抓包要点**:Npcap 的 NPF 驱动被动旁路复制报文,BPF 只放行 8195 端口的 TCP;
+> 网卡只在启动时选择一次,中途换网(Wi-Fi ↔ 热点)需重启。PC 版与工具同机时源/目的都是
+> 本机 IP,故 Windows 版不做单臂网关去重;手机连电脑热点时选热点对应的虚拟网卡。
 
 > **屏幕常亮 / HTTPS**:捕获事件页有「屏幕常亮」开关(阻止手机熄屏,方便盯着高亮提醒),
 > 但浏览器仅在 secure context(HTTPS 或 localhost)下提供该能力。手机经 `http://内网IP`
