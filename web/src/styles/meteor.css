@@ -219,10 +219,13 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 /* 竖屏小窗只有 ~126dp 宽,标题别被挤成竖排文字 */
 .meteor-card-pip .meteor-card-label { flex: none; white-space: nowrap; }
 
-/* 横屏小窗(16:9):左右两栏,左栏龙棋士/概率/状态,右栏特征两列,一屏显示全部 */
+/* 横屏小窗(16:9):左右两栏,左栏龙棋士/概率/状态,右栏特征两列,一屏显示全部。
+   只作用于安卓原生画中画整页(.meteor-pip-only);iOS/iPad 的离屏捕获卡
+   不受视口横屏影响,始终用上面的竖排紧凑布局,否则 iPad 横屏会把
+   捕获源也套成两栏,小窗出现空列。 */
 @media (min-aspect-ratio: 1/1) {
   .meteor-pip-only { overflow: hidden; }
-  .meteor-card-pip {
+  .meteor-pip-only .meteor-card-pip {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     grid-template-areas:
@@ -235,15 +238,15 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
     align-content: start;
     padding: 10px;
   }
-  .meteor-card-pip .meteor-card-top { grid-area: top; margin-bottom: 0; }
-  .meteor-card-pip .meteor-candidates { grid-area: cands; margin: 4px 0 0; }
-  .meteor-card-pip .meteor-card-prob { grid-area: prob; margin: 6px 0 0; flex-direction: column; align-items: flex-start; gap: 2px; }
-  .meteor-card-pip .meteor-prob-wrap { align-items: flex-start; }
-  .meteor-card-pip .meteor-prob { font-size: 22px; line-height: 1.1; }
-  .meteor-card-pip .meteor-card-feat { grid-area: feats; }
-  .meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 4px 6px; }
-  .meteor-card-pip .meteor-feat { padding: 4px 7px; font-size: 11px; }
-  .meteor-card-pip .meteor-card-status { grid-area: status; margin-top: 6px; }
-  .meteor-card-pip .meteor-candidate-list { gap: 4px; }
-  .meteor-card-pip .meteor-candidate { font-size: 10px; padding: 2px 6px 2px 2px; }
+  .meteor-pip-only .meteor-card-pip .meteor-card-top { grid-area: top; margin-bottom: 0; }
+  .meteor-pip-only .meteor-card-pip .meteor-candidates { grid-area: cands; margin: 4px 0 0; }
+  .meteor-pip-only .meteor-card-pip .meteor-card-prob { grid-area: prob; margin: 6px 0 0; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .meteor-pip-only .meteor-card-pip .meteor-prob-wrap { align-items: flex-start; }
+  .meteor-pip-only .meteor-card-pip .meteor-prob { font-size: 22px; line-height: 1.1; }
+  .meteor-pip-only .meteor-card-pip .meteor-card-feat { grid-area: feats; }
+  .meteor-pip-only .meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 4px 6px; }
+  .meteor-pip-only .meteor-card-pip .meteor-feat { padding: 4px 7px; font-size: 11px; }
+  .meteor-pip-only .meteor-card-pip .meteor-card-status { grid-area: status; margin-top: 6px; }
+  .meteor-pip-only .meteor-card-pip .meteor-candidate-list { gap: 4px; }
+  .meteor-pip-only .meteor-card-pip .meteor-candidate { font-size: 10px; padding: 2px 6px 2px 2px; }
 }
