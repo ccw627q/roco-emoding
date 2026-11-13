@@ -206,6 +206,9 @@ type pvpState struct {
 	burstPending map[int32]bool
 	// pet_id → 本场已触发过的迸发次数;雷暴(7110240)按该宠所在全队累计次数加威力。
 	burstUses map[int32]int32
+	// 冥古龙「恶龙的奢望」(200327):pet_id → 伪等级(入场=真实+39,回合末-10,击杀+20)。
+	// 服务器每回合下发按伪等级重算的六维,但 level 字段恒为真实等级,伪等级只能本地推。
+	evilLv map[int32]int32
 	// pet_id → skill_id → 上回合未使用攻击技能时该技能已累计的永久加威力次数(绵里藏针)。
 	noAtkGrow map[int32]map[int32]int32
 	// pet_id → 最近一次触发「一意孤行」额外释放的回合(黑加尔:使用选择技能后
@@ -240,6 +243,7 @@ func (st *pvpState) reset(battleID int32) {
 	st.skillPosChanges = map[int32]map[int32]int32{}
 	st.burstPending = map[int32]bool{}
 	st.burstUses = map[int32]int32{}
+	st.evilLv = map[int32]int32{}
 	st.noAtkGrow = map[int32]map[int32]int32{}
 	st.choiceRepeatRound = map[int32]int32{}
 	st.lastSkill = map[int32]int32{}
@@ -318,6 +322,13 @@ var pvpEyeTraitBuffIDs = map[int32]bool{20401120: true}
 
 // 月牙雪糕(月牙雪熊特性):使用攻击技能时,敌方每有 1 层冻结,攻击前叠 1 层星陨印记。
 var pvpCakeTraitBuffIDs = map[int32]bool{20231130: true, 20011577: true}
+
+// 恶龙的奢望(冥古龙特性 200327):入场伪等级=真实+39,回合末-10(一直扣),
+// 7100370 击杀+20;伪等级<80 时受到伤害+40%。20010823 是服务器挂在冥古龙身上的特性标记。
+const (
+	pvpEvilDragonBuffID = 20010823
+	pvpEvilDragonKillSkill = 7100370
+)
 
 // 变形活画:行动时敌方每有 1 层增益,本次技能威力 +10%、速度 +5。
 // 20401010/20401020 是服务器挂在对方身上的标记,不能用来判定本宠是否拥有该特性。
@@ -1177,6 +1188,7 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 		if w := firstInt(pd, "weather_id"); w != 0 {
 			st.weather = w
 		}
+		p.pvpTrackEvilDragon(st)
 		p.pushPvp(st, m.Time, acc, "inbattle")
 		return
 	}
@@ -1190,6 +1202,7 @@ func (p *Pipeline) pvpEnter(st *pvpState, m capture.Message, acc string) {
 	if w := firstInt(pd, "weather_id"); w != 0 {
 		st.weather = w
 	}
+	p.pvpTrackEvilDragon(st)
 	p.pushPvp(st, m.Time, acc, "inbattle")
 }
 
@@ -1223,6 +1236,7 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	// 清空放在合并之前,转观战方向后另一侧不再下发 skill_round_data,保持 false,
 	// 交给 pvpTrackPositions 用冻结布局继续模拟。
 	if rd := firstInt(pd, "round"); rd != 0 && rd != st.round {
+		pvpEvilDecay(st) // 上一回合结束的扣级
 		for _, team := range []*pvpTeam{&st.me, &st.foe} {
 			for i := range team.Pets {
 				team.Pets[i].SkillPosFresh = false
@@ -1261,6 +1275,7 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	// perform_info.data_update.pet 是回合内真正的增量(技能/buff/属性),
 	// 所有 state_type 都要处理;按 data_update.uin 归属,避免双方 pet_id 重号串队。
 	pvpMergeDataUpdates(st, pd)
+	p.pvpTrackEvilDragon(st)
 	st.round = firstInt(pd, "round")
 	if w := firstInt(pd, "weather_id"); w != 0 {
 		st.weather = w
@@ -1729,7 +1744,8 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		return
 	}
 	if r := firstInt(pd, "round"); r != 0 && r != st.round {
-		st.round = r // PVP 回合数随 0x13fc 行动结算下发
+		pvpEvilDecay(st) // 上一回合结束的扣级
+		st.round = r     // PVP 回合数随 0x13fc 行动结算下发
 		// 行动结算先于下一条 0x131a 推进回合时,上一回合的技能位新鲜标记作废,
 		// 否则下一回合会误把断流侧当成服务器仍有技能位。
 		for _, team := range []*pvpTeam{&st.me, &st.foe} {
@@ -1739,6 +1755,7 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		}
 	}
 	changed := false
+	deadNow := map[int32]bool{} // 本条消息内阵亡的宠,供 7100370 击杀+20 判定
 	for _, s := range collectPvpHpSync(pd) {
 		if st.hp[s.petID] != s.result {
 			st.hp[s.petID] = s.result
@@ -1746,10 +1763,12 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		}
 		if s.result == 0 {
 			pvpMarkDead(st, s.petID) // 血量同步到 0 即阵亡
+			deadNow[s.petID] = true
 		}
 	}
 	for _, d := range collectPvpDeaths(pd) {
 		pvpMarkDead(st, d.target)
+		deadNow[d.target] = true
 	}
 	if pvpMergePetInfos(st, pd, false) {
 		changed = true
@@ -1788,6 +1807,12 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		// 绵里藏针:上回合未用攻击技能时永久+20。条件必须在本次施法覆盖 lastSkill 前判断。
 		noAtk := p.pvpNoAtkThisRound(st, c.caster)
 		pvpRecordCastSkill(st, c, st.round) // 0x1324 实时行动
+		// 恶龙的奢望配套技能 7100370:击败敌方自己等级+20(伪等级同步回补)。
+		if c.skillID == pvpEvilDragonKillSkill && deadNow[c.target] {
+			if _, ok := st.evilLv[c.caster]; ok {
+				st.evilLv[c.caster] += 20
+			}
+		}
 		if !c.passive && st.burstPending != nil && st.burstPending[c.caster] {
 			p.pvpRecordBurst(st, c.caster, c.skillID) // 累计一次已生效的迸发(雷暴全队计数用)
 			st.burstPending[c.caster] = false         // 首次行动已用掉,后续技能不再有迸发
@@ -1838,6 +1863,7 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 			}
 		}
 	}
+	p.pvpTrackEvilDragon(st)
 	if changed {
 		p.pushPvp(st, m.Time, acc, "battle")
 	}
@@ -2666,6 +2692,7 @@ func (p *Pipeline) pushPvp(st *pvpState, t time.Time, acc, state string) {
 
 // pvpDmgTarget 是伤害预估的防守方输入(含 buff 折算出的攻防等级与减伤乘区)。
 type pvpDmgTarget struct {
+	petID     int32   // 防守方 pet_id(恶龙的奢望等按宠判定的特性用)
 	types     []int32 // 防守方系别(可双系)
 	pdef      int32   // 物防(battle_attr 优先,其次 attribute_info 实际面板,最后按种族值估)
 	mdef      int32   // 魔防(同上)
@@ -2812,11 +2839,39 @@ func (p *Pipeline) pvpBurstCount(st *pvpState, u *pvpPet) int32 {
 	return st.burstUses[u.PetID]
 }
 
+// pvpTrackEvilDragon 给带「恶龙的奢望」标记的宠登记伪等级(真实等级+39),只登记一次;
+// 换下再上场不重置(实测衰减跨换人保留)。
+func (p *Pipeline) pvpTrackEvilDragon(st *pvpState) {
+	if st.evilLv == nil {
+		st.evilLv = map[int32]int32{}
+	}
+	for _, team := range []*pvpTeam{&st.me, &st.foe} {
+		for i := range team.Pets {
+			u := &team.Pets[i]
+			if u.Lv <= 0 || !pvpHasBuffID(u.Buffs, pvpEvilDragonBuffID) {
+				continue
+			}
+			if _, ok := st.evilLv[u.PetID]; !ok {
+				st.evilLv[u.PetID] = u.Lv + 39
+			}
+		}
+	}
+}
+
+// pvpEvilDecay 回合结束扣 10 级,一直扣不停(用户确认;2026-11-13 bid3071 录包里
+// 第 4 回合后快照冻结在 79 是阵亡后不再刷新,不是停扣)。
+func pvpEvilDecay(st *pvpState) {
+	for id, lv := range st.evilLv {
+		st.evilLv[id] = lv - 10
+	}
+}
+
 // pvpDmgTarget 从防守宠构建预估输入。防御为 0 时用种族值公式兜底
 // (面板防 = round(1.1x(种族+3x个体))+10+50,按个体 10、无性格修正估)。
 func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 	ds := p.pvpBuffStages(u.Buffs, true)
 	t := &pvpDmgTarget{
+		petID:  u.PetID,
 		pdef: u.Pdef, mdef: u.Mdef, spd: p.pvpEffectiveSpeed(u), curHp: curHp, maxHp: u.Hp, buffs: u.Buffs,
 		mixed:  p.pvpIsMixedBlood(u),
 		energy: u.Energy, hasEnergy: u.HasEnergy,
@@ -3956,7 +4011,16 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		stage = 0
 	}
 	disp := math.Round(eff * stab * restr * stage)
-	lf := (float64(u.Lv)*45/100 + 10) / 41
+	// 恶龙的奢望:等级系数按伪等级算(服务器下发的六维已按伪等级重算,level 字段仍是真实等级)。
+	lv := u.Lv
+	if v, ok := st.evilLv[u.PetID]; ok {
+		lv = v
+	}
+	evilTaken := 1.0
+	if v, ok := st.evilLv[tgt.petID]; ok && v < 80 {
+		evilTaken = 1.4 // 伪等级低于 80:受到伤害+40%
+	}
+	lf := (float64(lv)*45/100 + 10) / 41
 	dmg := math.Floor(math.Round(float64(atk)*disp*lf) / float64(def))
 	mul := 1 - float64(tgt.reduce)/10000
 	if mul < 0.1 { // 减伤兜底,最多打到 10%
@@ -3984,7 +4048,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	if starStacks > 0 && starAllowed {
 		starPower = starStacks*starStacks + 24*starStacks - 24
 		starDisp := math.Round(float64(starPower) * starRestr * stage)
-		starDmg = math.Floor(math.Floor(math.Round(float64(atk)*starDisp*lf)/float64(def)*mul) * starBoost)
+		starDmg = math.Floor(math.Floor(math.Round(float64(atk)*starDisp*lf)/float64(def)*mul) * starBoost * evilTaken)
 	}
 	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
 	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
@@ -4004,6 +4068,9 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	// 狂欢开始:本精灵受到的克制伤害 +25%(只对克制倍率 >1 的技能生效)。
 	if tgt.carnival && restr > 1 {
 		per = math.Floor(per * 1.25)
+	}
+	if evilTaken != 1 {
+		per = math.Floor(per * evilTaken)
 	}
 	hits := sb.Hits
 	if hits < 1 {
