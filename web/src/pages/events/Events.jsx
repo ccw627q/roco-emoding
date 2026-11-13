@@ -33,6 +33,11 @@ export default function Events() {
     getEvents({ limit: 100 }).then((e) => setEvents(e || [])).catch(() => {})
     getEventCount().then((r) => setTotal(r?.count || 0)).catch(() => {})
     return subscribe((m) => {
+      if (m.type === 'open') { // SSE 连上/重连:断线期间漏掉的事件补拉一次
+        getEvents({ limit: 100 }).then((e) => setEvents(e || [])).catch(() => {})
+        getEventCount().then((r) => setTotal(r?.count || 0)).catch(() => {})
+        return
+      }
       if (m.type !== 'event') return
       if (m.account && m.account !== account) return // 只认当前账号的事件
       setEvents((prev) => [m.data, ...prev].slice(0, 300))

@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // handleStream 是 SSE 端点:把 Hub 广播的实时消息转发给前端。
@@ -28,6 +29,11 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
+	// 心跳:一条静默的 SSE 死了浏览器也不会察觉(代理/NAT 空闲回收后 TCP 半开),前端就此
+	// 永远收不到增量,表现为「新宠物/放生不刷新」。定期写注释行,写失败即退出触发浏览器重连。
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+
 	for {
 		select {
 		case msg, ok := <-ch:
@@ -40,7 +46,14 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			if (msg.typ == "debug" || msg.typ == "scan") && !wantDebug {
 				continue // 未订阅调试流
 			}
-			fmt.Fprintf(w, "data: %s\n\n", msg.data)
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg.data); err != nil {
+				return
+			}
+			flusher.Flush()
+		case <-ping.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+				return
+			}
 			flusher.Flush()
 		case <-r.Context().Done():
 			return

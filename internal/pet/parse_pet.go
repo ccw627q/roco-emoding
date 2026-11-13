@@ -20,7 +20,11 @@ func hasCJK(b []byte) bool {
 
 // FindNewPet 在响应 body 中递归查找新宠物 PetData。
 // 孵蛋/捕捉获得的宠物作为奖励嵌套在 ret_info.goods_reward.rewards[].pet 里,逐层路径随消息
-// 而异,故递归尝试把每个 LEN 子字段反序列化为 PetData,以 gid/conf_id/name 均有效作为命中判据。
+// 而异,故递归尝试把每个 LEN 子字段反序列化为 PetData,以 gid/conf_id 有效且确为宠物作命中判据。
+//
+// 名字不能作判据:服务端已改为下发空 name + name_src=PNS_MONSTER_CONF,由客户端查 PETBASE_CONF
+// 取名(实测捕捉/孵蛋/战斗结束奖励全部如此),只认中文名会把所有新宠物漏掉。改用 add_time>0
+// 认定「这是一只已存在的宠物」——奖励通知里混着的对手/预览快照 add_time 为 0,据此排除。
 func FindNewPet(body []byte) *pb.PetData {
 	var found *pb.PetData
 	wire.Walk(body, func(v []byte) bool {
@@ -29,7 +33,8 @@ func FindNewPet(body []byte) *pb.PetData {
 		}
 		var pd pb.PetData
 		if proto.Unmarshal(v, &pd) == nil &&
-			pd.GetGid() > 0 && pd.GetConfId() > 1000 && hasCJK(pd.GetName()) {
+			pd.GetGid() > 0 && pd.GetConfId() > 1000 &&
+			(hasCJK(pd.GetName()) || pd.GetAddTime() > 0) {
 			found = &pd
 			return false
 		}

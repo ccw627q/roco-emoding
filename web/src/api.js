@@ -168,6 +168,13 @@ function syncStream() {
   esKey = want
   if (!want) return
   es = new EventSource(want)
+  // 连上/重连都通知订阅者:断线期间广播的增量已永久丢失,各页面据此重新拉一次全量,
+  // 否则「捕获了新宠物 / 放生了老宠物」要等到下一次手动刷新才看得见。
+  es.onopen = () => {
+    for (const fn of [...subs]) {
+      try { fn({ type: 'open' }) } catch { /* 同上 */ }
+    }
+  }
   es.onmessage = (e) => {
     let msg
     try { msg = JSON.parse(e.data) } catch { return }

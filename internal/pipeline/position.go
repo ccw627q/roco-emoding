@@ -48,6 +48,7 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		p.onNpcNextActRsp(m, acc)
 	case m.Direction == gcp.S2C && m.Opcode == pet.OpBattleFinishNotify:
 		p.onBattleFinish(m.Session, acc, m.AppBody, m.Time)
+		return false // 同一包还携带战后捕捉的新宠物,继续交给 handlePet
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpSceneMoveReq:
 		p.onMove(m, acc)
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpSetNpcPosReq:

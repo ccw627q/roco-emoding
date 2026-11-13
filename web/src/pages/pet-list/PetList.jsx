@@ -79,6 +79,11 @@ export default function PetList() {
   // 自动切到该宠物所在页并选中,示意图跟随展示其盒子/队伍。
   useEffect(() => {
     return subscribe((m) => {
+      if (m.type === 'open') { // SSE 连上/重连:断线期间的增量已丢,重拉当前页与示意图
+        getPets(withCatch(filterRef.current)).then(setData).catch(() => {})
+        loadBoxes()
+        return
+      }
       if (m.type !== 'pet') return
       if (m.account && m.account !== account) return // 只认当前账号的更新
       // 同步关闭时不自动跳转,避免打断当前筛选(仍走下方防抖刷新,列表静默更新)

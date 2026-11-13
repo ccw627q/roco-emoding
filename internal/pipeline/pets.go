@@ -53,13 +53,13 @@ func (p *Pipeline) handlePet(m capture.Message, acc string) {
 
 	// 放生:服务器下行确认被放生的 gid 列表。宠物减少不计入事件,仅从库中移除并刷新前端。
 	case m.Direction == gcp.S2C && m.Opcode == pet.OpPetFreeRsp:
-		freed := false
-		for _, gid := range pet.ParseFreeRsp(m.AppBody) {
+		gids := pet.ParseFreeRsp(m.AppBody)
+		for _, gid := range gids {
 			sc.RemovePet(gid)
-			freed = true
 		}
 		// 通知前端刷新列表与盒子/队伍示意图(放生已清掉盒位/队位)
-		if freed {
+		if len(gids) > 0 {
+			log.Printf("用户 %s 放生移除 %d 只宠物 %v", acc, len(gids), gids)
 			p.srv.Hub().Broadcast("pet", acc, map[string]any{"locUpdate": true})
 		}
 
@@ -68,6 +68,7 @@ func (p *Pipeline) handlePet(m capture.Message, acc string) {
 	case m.Direction == gcp.S2C && m.Opcode == pet.OpTogetherCatchGiftRsp:
 		if gid := pet.ParseTogetherCatchGiftRsp(m.AppBody); gid != 0 {
 			sc.RemovePet(gid)
+			log.Printf("用户 %s 赠送移除宠物 gid=%d", acc, gid)
 			// 刷新列表与盒子/队伍示意图(赠送已清掉盒位/队位)
 			p.srv.Hub().Broadcast("pet", acc, map[string]any{"locUpdate": true})
 		}
