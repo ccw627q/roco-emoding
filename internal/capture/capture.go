@@ -423,7 +423,13 @@ func (f *streamFactory) New(netFlow, tpFlow gopacket.Flow, tcp *layers.TCP, _ re
 	}
 	server, client, _ := strings.Cut(connID, "|")
 	log.Printf("检测到新连接: 客户端 %s → 服务器 %s", client, server)
-	return &stream{conn: f.e.newConn(connID), initiatorIsDevice: initiatorIsDevice}
+	c := f.e.newConn(connID)
+	// 登记进 conns:连接指示灯(/api/link)靠 ActiveConns 计数;此前只有 Consume
+	// (Android/iOS 字节流)登记,pcap/ live 抓包路径漏登记导致抓包中仍红灯。
+	f.e.connMu.Lock()
+	f.e.conns[connID] = c
+	f.e.connMu.Unlock()
+	return &stream{conn: c, initiatorIsDevice: initiatorIsDevice}
 }
 
 // stream 处理单个 TCP 连接的双向数据，各方向独立累积、分帧、解密。
@@ -451,6 +457,9 @@ func (s *stream) ReassembledSG(sg reassembly.ScatterGather, ac reassembly.Assemb
 }
 
 func (s *stream) ReassemblyComplete(_ reassembly.AssemblerContext) bool {
+	s.e.connMu.Lock()
+	delete(s.e.conns, s.connID)
+	s.e.connMu.Unlock()
 	log.Printf("连接断开 [%s]", s.connID)
 	return false
 }
