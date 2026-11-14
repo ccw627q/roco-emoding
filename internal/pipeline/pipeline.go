@@ -234,6 +234,12 @@ func (p *Pipeline) registerLogin(m capture.Message) {
 		name = acc
 	}
 	p.st.UpsertAccount(acc, name)
+	// 游戏内选中的内置头像(名片 card_icon_selected):顶栏账号头像用,随登录落库。
+	if pd := p.parseBattle(m.Opcode, m.AppBody); pd != nil {
+		if icon := firstInt(pd, "card_icon_selected"); icon > 0 {
+			p.st.UpsertAccountHeadIcon(acc, icon)
+		}
+	}
 }
 
 // PetTotal 返回全部账号的宠物数合计(离线回放结束时的汇总日志用)。

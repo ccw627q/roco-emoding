@@ -185,6 +185,11 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	if accs == nil {
 		accs = []store.AccountInfo{}
 	}
+	for i := range accs {
+		if img, name, ok := s.db.CardIconImage(accs[i].HeadIcon); ok {
+			accs[i].HeadImg, accs[i].HeadName = img, name
+		}
+	}
 	writeJSON(w, accs)
 }
 

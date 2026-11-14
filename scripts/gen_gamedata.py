@@ -970,6 +970,16 @@ os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "names.json"), "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
+# 玩家内置头像(名片可换):CARD_ICON_CONF id → 贴图名/名称。数字 id 复用宠物 HeadIcon,
+# img_* 等特殊贴图由 gen_images.py 一并转 webp;顶栏账号头像据此解析。
+card_icons = {
+    str(r["id"]): {"p": r.get("icon_resource_path", ""), "n": r.get("icon_resource_name", "")}
+    for r in rows("CARD_ICON_CONF.json").values()
+}
+with open(os.path.join(OUT, "card_icons.json"), "w", encoding="utf-8") as f:
+    json.dump(card_icons, f, ensure_ascii=False, separators=(",", ":"))
+print(f"  card_icons: {len(card_icons)} 项")
+
 for k, v in data.items():
     print(f"  {k}: {len(v)} 项")
 print("-> " + os.path.join(OUT, "names.json"))

@@ -5,6 +5,7 @@ package gamedata
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"sort"
 	"strconv"
@@ -22,6 +23,11 @@ var glassStylesJSON []byte
 //
 //go:embed data/skills.json
 var skillsJSON []byte
+
+// 玩家内置头像(名片可换):CARD_ICON_CONF id → 贴图名/名称(顶栏账号头像用)。
+//
+//go:embed data/card_icons.json
+var cardIconsJSON []byte
 
 // 龙骑士外壳血量基准(用户整理表,按 +生命性格计算),petbase_id -> 31/36/41 档普通/异色。
 //
@@ -42,12 +48,28 @@ func ImageFS() fs.FS {
 	return sub
 }
 
+// CardIcon 是玩家内置头像(名片可换)的一条配置:贴图名与显示名。
+type CardIcon struct {
+	Path string `json:"p"` // HeadIcon 下的文件名(数字=宠物base,img_*=特殊头像)
+	Name string `json:"n"`
+}
+
+// CardIconImage 返回头像 id 对应的 embed 图片相对路径与显示名;未知 id 返回 ok=false。
+func (d *DB) CardIconImage(id int32) (string, string, bool) {
+	c, ok := d.cardIcons[strconv.Itoa(int(id))]
+	if !ok || c.Path == "" {
+		return "", "", false
+	}
+	return "HeadIcon/" + c.Path + ".webp", c.Name, true
+}
+
 // DB 是只读名称查找库。
 type DB struct {
 	species          map[string]string
 	nature           map[string]string
 	skillDamType     map[string]string
 	skills           map[string]string // 技能id -> 技能名(SKILL_CONF)
+	cardIcons        map[string]CardIcon // 玩家内置头像 id -> 贴图/名称(CARD_ICON_CONF)
 	talentRate       map[string]string
 	partnerMark      map[string]string
 	speciality       map[string]string
@@ -394,6 +416,11 @@ func Load() (*DB, error) {
 	if err := db.loadGlassStyles(); err != nil {
 		return nil, err
 	}
+	var cardIcons map[string]CardIcon
+	if err := json.Unmarshal(cardIconsJSON, &cardIcons); err != nil {
+		return nil, fmt.Errorf("card_icons: %w", err)
+	}
+	db.cardIcons = cardIcons
 	return db, nil
 }
 

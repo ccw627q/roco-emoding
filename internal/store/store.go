@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS flower_seed (
 	}
 	// 为早于该列的旧库补列(CREATE TABLE IF NOT EXISTS 不会新增列);已存在则忽略错误。
 	s.db.Exec(`ALTER TABLE sessions ADD COLUMN scene_res INTEGER`) // 实时地图:当前场景 res,供重启恢复
+	s.db.Exec(`ALTER TABLE accounts ADD COLUMN head_icon INTEGER NOT NULL DEFAULT 0`) // 游戏内选中的内置头像 id
 	s.db.Exec(`ALTER TABLE sessions ADD COLUMN home_room INTEGER`) // 家园室内房屋等级(选分层底图)
 	s.db.Exec(`ALTER TABLE sessions ADD COLUMN areas TEXT`)        // 当前所在区域(area_func→area_id,选洞穴/楼层)
 	s.db.Exec(`ALTER TABLE pets ADD COLUMN egg_groups TEXT`)

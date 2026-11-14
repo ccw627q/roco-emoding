@@ -63,6 +63,17 @@ def main():
             else:
                 need.add((sub, e[field]))
 
+    # 玩家内置头像(名片可换,CARD_ICON_CONF):数字 id 复用宠物 HeadIcon,
+    # img_*/grassmagician_*/img_heying_* 等特殊贴图与宠物头像同目录,一并转 webp。
+    ci = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "Bin",
+                      "BinDataCompressed", "CARD_ICON_CONF.json")
+    if os.path.exists(ci):
+        with open(ci, encoding="utf-8") as f:
+            for r in json.load(f)["RocoDataRows"].values():
+                p = r.get("icon_resource_path") or ""
+                if p:
+                    need.add(("HeadIcon", p))
+
     if not os.path.isdir(SRC):
         sys.exit(f"源目录不存在: {SRC}\n请先跑 scripts/unpack.sh 解包,或传源目录/设 ROCOM_PARSED。")
 

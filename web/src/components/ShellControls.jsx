@@ -40,29 +40,36 @@ export function ShellControls({
 
   // Android 壳(WebView)注入 EmoNative 才有 VPN/局域网两行；PC 版只有背景相关的。
   const native = !!(vpn?.available || lan?.available)
+  const cur = accounts.find((a) => a.account === account)
 
   return (
     <div className={'shell-controls ' + className}>
       {accounts.length > 0 && (
-        <select
-          className="select account-select"
-          value={account}
-          onChange={(e) => switchAccount(e.target.value)}
-          title="切换账号(玩家)"
+        <label
+          className="account-avatar"
+          title={`${cur?.name || ''} (UID:${uidOf(account)})${cur?.headName ? ` · 头像 ${cur.headName}` : ''} · 点击切换账号`}
         >
-          {accounts.map((a) => (
-            <option key={a.account} value={a.account}>
-              {a.name} (UID:{uidOf(a.account)})
-            </option>
-          ))}
-        </select>
+          <img src={cur?.headImg ? `/img/${cur.headImg}` : '/home-icons/pets-star.webp'} alt="" />
+          {/* 连接指示灯移到头像左下角:有活跃的游戏端口连接为绿,断开为红 */}
+          <span
+            className={'link-dot corner' + (online ? ' on' : '')}
+            title={online ? '已连接游戏' : '未连接游戏'}
+            aria-label={online ? '已连接游戏' : '未连接游戏'}
+          />
+          <select
+            className="select account-select ghost"
+            value={account}
+            onChange={(e) => switchAccount(e.target.value)}
+            aria-label="切换账号(玩家)"
+          >
+            {accounts.map((a) => (
+              <option key={a.account} value={a.account}>
+                {a.name} (UID:{uidOf(a.account)})
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-      {/* 连接指示灯:有活跃的游戏端口连接为绿,断开为红 */}
-      <span
-        className={'link-dot' + (online ? ' on' : '')}
-        title={online ? '已连接游戏' : '未连接游戏'}
-        aria-label={online ? '已连接游戏' : '未连接游戏'}
-      />
       <div className="settings-wrap" ref={wrapRef}>
         <button
           className={'btn btn-icon settings-btn' + (open ? ' on' : '')}
