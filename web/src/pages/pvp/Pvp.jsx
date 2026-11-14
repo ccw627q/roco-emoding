@@ -121,6 +121,11 @@ function SkillTip({ tip }) {
           （按防御/属性计算的血量伤害）
         </div>
       )}
+      {tip.dmgAlt > 0 && (
+        <div className="pvp-skill-tip-desc">
+          第二档≈{tip.dmgAlt}：双防未下发时按种族无个体基础面板估（主档为个体10）
+        </div>
+      )}
       {tip.star > 0 && (
         <div className="pvp-skill-tip-desc pvp-skill-tip-star">
           星陨引爆：{tip.starStacks} 层{tip.starCake > 0 ? `（含雪糕 +${tip.starCake}）` : ''} · 威力 {tip.starPower} · 额外幻系伤害≈{tip.star}（已计入总伤害与斩杀）
@@ -516,10 +521,11 @@ function speedTitle(pet) {
 function skillBadge(s, extra = false) {
   const pre = extra ? '额外技能 ' : ''
   if (s.dmg > 0) {
+    const alt = s.dmgAlt > 0 ? `/${s.dmgAlt}` : ''
     return {
-      cls: s.kill ? ' kill' : '',
-      text: s.kill ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}` : `≈${s.dmg}`),
-      title: `${pre}公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`,
+      cls: (s.kill || s.killAlt) ? ' kill' : '',
+      text: (s.kill || s.killAlt) ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}${alt}` : `≈${s.dmg}${alt}`),
+      title: `${pre}公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.dmgAlt > 0 ? `；第二档≈${s.dmgAlt}（双防未下发,按种族无个体基础面板估）` : ''}${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`,
     }
   }
   if (s.freeze > 0) {

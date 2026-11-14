@@ -2696,6 +2696,8 @@ type pvpDmgTarget struct {
 	types     []int32 // 防守方系别(可双系)
 	pdef      int32   // 物防(battle_attr 优先,其次 attribute_info 实际面板,最后按种族值估)
 	mdef      int32   // 魔防(同上)
+	pdefAlt   int32   // 第二档物防:双防完全未下发时按种族+个体0 基础面板估(主档为个体10);0=无第二档
+	mdefAlt   int32   // 第二档魔防(同上)
 	spd       int32   // 当前速度(先手条件判定用;0=未知)
 	energy    int32   // 当前能量(敌方能量条件技能用)
 	hasEnergy bool    // 能量是否已下发(未知时不套用敌方能量条件)
@@ -2924,6 +2926,14 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 		if t.mdef == 0 && pc.Sd != 0 {
 			t.mdef = racePanel(pc.Sd)
 		}
+		// 双防完全没下发(battle_attr 与 attribute_info 都缺)时另给一档:主档维持当前
+		// 算法(种族+个体10,恶魔狼 193),第二档按种族+个体0 的基础面板估(160)。
+		if u.Pdef == 0 && u.PdefAttr == 0 && pc.Pd != 0 {
+			t.pdefAlt = racePanelInd(pc.Pd, 0)
+		}
+		if u.Mdef == 0 && u.MdefAttr == 0 && pc.Sd != 0 {
+			t.mdefAlt = racePanelInd(pc.Sd, 0)
+		}
 	}
 	t.star = pvpStarStacks(u.Buffs)
 	t.carnival = p.pvpTraitActive(u, "狂欢开始", pvpCarnivalTraitBuffIDs)
@@ -2939,9 +2949,34 @@ func (p *Pipeline) pvpDmgTarget(u *pvpPet, curHp int32) *pvpDmgTarget {
 	return t
 }
 
+// altTarget 返回「种族+个体0 基础面板」第二档防守输入;与主档相同或已有实际双防时返回 nil。
+func (t *pvpDmgTarget) altTarget() *pvpDmgTarget {
+	if t == nil {
+		return nil
+	}
+	pd, md := t.pdef, t.mdef
+	if t.pdefAlt > 0 {
+		pd = t.pdefAlt
+	}
+	if t.mdefAlt > 0 {
+		md = t.mdefAlt
+	}
+	if pd == t.pdef && md == t.mdef {
+		return nil
+	}
+	c := *t
+	c.pdef, c.mdef = pd, md
+	return &c
+}
+
 // racePanel 种族值→实战面板(个体 10、中性性格):round(1.1x(种族+30))+10+50。
 func racePanel(race int32) int32 {
-	return int32(math.Round(1.1*float64(race+30))) + 60
+	return racePanelInd(race, 10)
+}
+
+// racePanelInd 种族值+指定个体→实战面板(中性性格):round(1.1x(种族+3x个体))+10+50。
+func racePanelInd(race, ind int32) int32 {
+	return int32(math.Round(1.1*float64(race+3*ind))) + 60
 }
 
 // pvpActsFirst 判断本次出招是否先于敌方行动(skill_priority 5=常规):
@@ -4323,6 +4358,19 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 						need, ok := pvpMinStarForKill(c, tgt)
 						s["starNeed"] = need
 						s["starNeedOK"] = ok
+					}
+					// 双防未下发时的第二档预估(种族+个体10,不采信极限个体面板)。
+					if at := tgt.altTarget(); at != nil {
+						if c2, ok2 := p.pvpCalcDamage(st, u, s["id"].(int32), at, 0); ok2 {
+							d2, _, kill2 := pvpDamageOut(c2, at)
+							if d2 > 0 && d2 != dmg {
+								s["dmgAlt"] = d2
+								s["killAlt"] = kill2
+								if c2.star > 0 {
+									s["skillDmgAlt"] = d2 - int32(math.Floor(c2.star))
+								}
+							}
+						}
 					}
 				}
 				// 回合末状态伤害:技能直接伤害之后若被灼烧/中毒/寄生补刀,单独标出。
