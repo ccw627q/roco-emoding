@@ -754,6 +754,7 @@ func onApply() {
 		srv := server.New(st, server.NewHub(), db)
 		eng := capture.NewEngine(gs.port)
 		eng.Keys = st
+		srv.SetStatusFn(func() bool { return eng.ActiveConns() > 0 }) // 页面上的连接指示灯(GUI 模式此前漏注入)
 		eng.OnKeyParsed = func() {
 			pPostMessageW.Call(gs.hwnd, uintptr(WM_APP_KEY_PARSED), 0, 0)
 		}
