@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getMedals, subscribe } from '../../api'
+import { getMedals, getMeteorLive, subscribe } from '../../api'
 import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
 import { IconsContext } from '../../context'
 import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
@@ -446,8 +446,16 @@ export default function Meteor() {
   }, [])
 
   useEffect(() => {
+    // 服务端快照兜底:进页面/SSE 重连时即时回显当前战斗卡,不必等下一条广播
+    // (WKWebView 切后台后 EventSource 可能僵尸,错过广播就一直等待战斗)。
+    const pull = () => getMeteorLive().then((d) => {
+      if (!d) return
+      setLive(d.meteor === false && d.state === 'done' && !d.in ? null : d)
+    }).catch(() => {})
+    pull()
     // 实现在击破结算(done/in=false)后,把结果归档到历史
     const unsub = subscribe((m) => {
+      if (m.type === 'open') { pull(); return }
       if (m.type !== 'meteor' || !m.data) return
       const d = m.data
       if (d.meteor === false) {

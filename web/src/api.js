@@ -124,6 +124,10 @@ export const getMeteors = () => getJSON('/api/meteors?' + buildQuery(), null)
 // 数据来自 29401/29402 特殊 NPC 的 npc_bonus_info.chess_drop_dice,之后由 SSE chess 覆盖。
 export const getChess = () => getJSON('/api/chess?' + buildQuery(), null)
 
+// getMeteorLive 返回当前账号最近一次龙棋士战斗卡(服务端快照):
+// 进页面/SSE 重连时即时回显,不必等下一条广播(WKWebView 僵尸连接兜底)。
+export const getMeteorLive = () => getJSON('/api/meteor-live?' + buildQuery(), null)
+
 // getGathers 返回当前账号最近一次矿物/植物采集物标记:
 //   {sceneResId, gathers:[{id,kind,n,u,v,x,y,z}]}——kind=ore|plant。
 // 采集物是靠近才下发的静态实体(0x014a/0x0413/0x0414),离开 AOI 即删除;
@@ -206,4 +210,19 @@ export function subscribe(onMsg, opts = {}) {
     if (opts.allAccounts) subsAll.delete(onMsg)
     syncStream()
   }
+}
+
+// WKWebView(iOS 壳)切后台/锁屏会挂起网络,回前台后 EventSource 可能是僵尸连接
+// (不报错也不收消息),表现为 app 里实时卡停住而同一服务的浏览器正常。
+// 回前台/从 bfcache 恢复时强制重建连接,配合各页的 'open' 补拉兜底。
+function reviveStream() {
+  if (es) { es.close(); es = null }
+  esKey = ''
+  syncStream()
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reviveStream()
+  })
+  window.addEventListener('pageshow', (e) => { if (e.persisted) reviveStream() })
 }

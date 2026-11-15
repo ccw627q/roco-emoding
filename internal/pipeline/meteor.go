@@ -1053,6 +1053,7 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			}
 		}
 	}
+	p.srv.SetLastMeteorLive(acc, payload)
 	p.srv.Hub().Broadcast("meteor", acc, payload)
 }
 

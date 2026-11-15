@@ -273,6 +273,25 @@ func (s *Server) handleChess(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
+// SetLastMeteorLive 缓存某账号最近一次龙棋士战斗卡(由消费管线在广播 meteor 时调用),
+// 供龙棋页加载/SSE 重连时经 GET /api/meteor-live 即时回显,不必等下一条广播。
+func (s *Server) SetLastMeteorLive(account string, payload any) {
+	if account == "" {
+		return
+	}
+	s.posMu.Lock()
+	s.lastMeteorLive[account] = payload
+	s.posMu.Unlock()
+}
+
+// handleMeteorLive 返回当前账号最近一次龙棋士战斗卡;无记录返回 null。
+func (s *Server) handleMeteorLive(w http.ResponseWriter, r *http.Request) {
+	s.posMu.Lock()
+	v := s.lastMeteorLive[s.acct(r)]
+	s.posMu.Unlock()
+	writeJSON(w, v)
+}
+
 // SetLastGathers 缓存某账号最近一次矿物/植物采集物标记(由消费管线在广播 gathers 时调用),
 // 供实时地图页加载时经 GET /api/gathers 即时回显。
 func (s *Server) SetLastGathers(account string, payload any) {
