@@ -572,7 +572,8 @@ export default function Meteor() {
         </div>
       )}
 
-      {target && createPortal(<MeteorCard data={live} compact medalIcons={medalIcons} />, target)}
+      {/* 桌面文档画中画用竖排大卡;3+3 紧凑卡只给移动端(安卓原生小窗/iOS 离屏卡)。 */}
+      {target && createPortal(<MeteorCard data={live} medalIcons={medalIcons} />, target)}
     </div>
   )
 }
