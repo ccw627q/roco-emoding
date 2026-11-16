@@ -59,7 +59,9 @@ function useOverlaySync(viewerRef, marks, buildEl, updateEl, key = 'id', visible
   return elsRef
 }
 
-export default function MapPage() {
+// embedded:嵌到别处(龙棋士画中画小窗)时用——不画图层侧栏与它的小窗按钮,
+// 但图层开关仍读同一份 localStorage,所以显示内容与地图页控制面板一致。
+export default function MapPage({ embedded = false }) {
   const account = useContext(AccountContext)
   const [pos, setPos] = useState(null)
   const [imgError, setImgError] = useState(false)
@@ -553,9 +555,11 @@ export default function MapPage() {
   return (
     <div className="map-page">
       <div className="map-layout">
-        <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} paint={paint} collapsed={collapsed}
-          meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
-          onClose={() => setCollapsed(true)} />
+        {!embedded && (
+          <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} paint={paint} collapsed={collapsed}
+            meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
+            onClose={() => setCollapsed(true)} />
+        )}
 
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
@@ -569,15 +573,17 @@ export default function MapPage() {
               <div className="map-coords">X {pos.x} · Y {pos.y} · Z {pos.z}</div>
             </div>
           )}
-          <button className="map-btn map-ctrl map-layers-btn" title="图层"
-            onClick={() => setCollapsed((c) => !c)}>☰</button>
+          {!embedded && (
+            <button className="map-btn map-ctrl map-layers-btn" title="图层"
+              onClick={() => setCollapsed((c) => !c)}>☰</button>
+          )}
           <div className="map-ctrl">
             <button className="map-btn" title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>＋</button>
             <button className="map-btn" title="缩小" onClick={() => view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)}>－</button>
             <button className={'map-btn' + (view.follow ? ' on' : '')}
             title={view.follow ? '跟随中(拖地图暂停)' : '回到当前位置'}
             onClick={() => goToPlayer()}>◎</button>
-            {pip.supported && (
+            {!embedded && pip.supported && (
               <button className={'map-btn' + (pip.pipOpen ? ' on' : '')}
                 title="小窗模式" onClick={pip.toggle}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -250,3 +250,28 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
   .meteor-pip-only .meteor-card-pip .meteor-candidate-list { gap: 4px; }
   .meteor-pip-only .meteor-card-pip .meteor-candidate { font-size: 10px; padding: 2px 6px 2px 2px; }
 }
+
+/* —— 桌面画中画小窗:上半部地图、下半部棋子信息 —— */
+.meteor-docpip {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg);
+}
+/* 上半区直接嵌地图页本体(.map-page),所以这里也用纵向 flex 撑满 */
+.meteor-docpip-map {
+  flex: 1 1 auto;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.meteor-docpip-map > .map-page { flex: 1 1 auto; min-height: 0; width: 100%; }
+.meteor-docpip-loading { padding: 40px 16px; text-align: center; }
+.meteor-docpip-card {
+  flex: none;
+  max-height: 58%;
+  overflow-y: auto;
+  padding: 10px;
+}
+.meteor-docpip .meteor-card { border-radius: 10px; padding: 14px; }

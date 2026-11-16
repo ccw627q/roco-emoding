@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getMedals, getMeteorLive, subscribe } from '../../api'
 import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
@@ -390,7 +390,7 @@ function useMeteorPip() {
       try { startCanvasPip() } catch (e) { alert('画中画启动失败: ' + (e?.message || e)) }
       return
     }
-    const pip = await documentPictureInPicture.requestWindow({ width: 380, height: 460 })
+    const pip = await documentPictureInPicture.requestWindow({ width: 400, height: 800 })
     winRef.current = pip
     // 复制当前页样式到小窗,复用 meteor.css 的全部样式
     ;[...document.styleSheets].forEach((sheet) => {
@@ -429,6 +429,10 @@ function useMeteorPip() {
   const canvasPip = canvasPipOk && !native && !('documentPictureInPicture' in window)
   return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip, canvasPip }
 }
+
+// 画中画小窗里的地图:直接用地图页本体(embedded),这样控制面板勾了什么图层,
+// 小窗就画什么图层。OpenSeadragon 较重,只在打开桌面画中画时加载。
+const MapPage = React.lazy(() => import('../map/MapPage'))
 
 export default function Meteor() {
   const [live, setLive] = useState(null)         // 最近一条 meteor 状态
@@ -580,8 +584,20 @@ export default function Meteor() {
         </div>
       )}
 
-      {/* 桌面文档画中画用竖排大卡;3+3 紧凑卡只给移动端(安卓原生小窗/iOS 离屏卡)。 */}
-      {target && createPortal(<MeteorCard data={live} medalIcons={medalIcons} />, target)}
+      {/* 桌面文档画中画:上半部小地图、下半部棋子信息,边看地图边看特征。 */}
+      {target && createPortal(
+        <div className="meteor-docpip">
+          <div className="meteor-docpip-map">
+            <Suspense fallback={<div className="meteor-docpip-loading muted">加载地图…</div>}>
+              <MapPage embedded />
+            </Suspense>
+          </div>
+          <div className="meteor-docpip-card">
+            <MeteorCard data={live} medalIcons={medalIcons} />
+          </div>
+        </div>,
+        target,
+      )}
     </div>
   )
 }
