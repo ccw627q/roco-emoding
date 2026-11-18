@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons, getLink } from './api'
 import { AccountContext, IconsContext } from './context'
@@ -135,6 +135,28 @@ function useNativeLan() {
   return { available: !!native, on, toggleLan }
 }
 
+// B 端接入 IP:默认自动挑(避开当前上网网卡),设置面板里可以自由指定,
+// 本机同时连着 WiFi 和移动数据时尤其有用。
+function useNativeSocksIp() {
+  const native = typeof window !== 'undefined' ? window.EmoNative : null
+  const [value, setValue] = useState('')
+  const [list, setList] = useState([])
+  const refresh = useCallback(() => {
+    if (!native) return
+    try { setValue(native.socksIp ? native.socksIp() : '') } catch { /* 原生未就绪 */ }
+    try {
+      const arr = JSON.parse((native.listIps && native.listIps()) || '[]')
+      setList(Array.isArray(arr) ? arr : [])
+    } catch { setList([]) }
+  }, [native])
+  useEffect(() => { refresh() }, [refresh])
+  const choose = (ip) => {
+    setValue(ip)
+    try { native.setSocksIp(ip) } catch { /* 原生未就绪 */ }
+  }
+  return { available: !!native && !!native.listIps, list, value, choose, refresh }
+}
+
 // 游戏连接指示灯:定时问后端有没有活跃的游戏端口连接,2 秒一次足够。
 function useGameOnline() {
   const [on, setOn] = useState(false)
@@ -157,6 +179,7 @@ export default function App() {
   const [account, setAccount] = useState(getCurrentAccount())
   const vpn = useNativeVpn()
   const lan = useNativeLan()
+  const socks = useNativeSocksIp()
   const online = useGameOnline()
   const [icons, setIcons] = useState({ stat: {} })
   const [bgPref, setBgPref] = useStoredJSON(localStorage, 'ui.bgPref', { mode: 'night', color: '' }, (v, fallback) => ({
@@ -240,7 +263,7 @@ export default function App() {
     </NavLink>
   ))
 
-  const controls = { accounts, account, switchAccount, bgIcon, bgTitle, bgLabel, toggleBg, bgColor, setBgPref, vpn, lan, online }
+  const controls = { accounts, account, switchAccount, bgIcon, bgTitle, bgLabel, toggleBg, bgColor, setBgPref, vpn, lan, socks, online }
 
   return (
     <AccountContext.Provider value={account}>

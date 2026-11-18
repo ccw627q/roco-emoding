@@ -76,6 +76,12 @@
 .settings-item .state { margin-left: auto; color: var(--fg-dim); font-size: 12px; }
 .settings-item .settings-ico { width: 16px; flex: none; text-align: center; font-size: 13px; line-height: 1; }
 .settings-color { cursor: pointer; }
+/* 设置面板里的接入 IP 下拉:贴右边,别把整行撑宽 */
+.settings-ip { cursor: default; }
+.settings-ip-select {
+  margin-left: auto; max-width: 152px;
+  font-size: 12px; padding: 2px 4px;
+}
 .settings-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .settings-item.on { color: var(--green); }
 .settings-item.on .vpn-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }

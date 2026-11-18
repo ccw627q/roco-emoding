@@ -15,11 +15,17 @@ export function ShellControls({
   setBgPref,
   vpn,
   lan,
+  socks,
   online,
   className = '',
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
+
+  // 打开面板时重新枚举一次网卡地址(切换 WiFi/热点的场景)。
+  useEffect(() => {
+    if (open) socks?.refresh?.()
+  }, [open, socks?.refresh])
 
   // 点面板外面或按 Esc 收起；触摸与鼠标都监听，WebView 里都能关掉。
   useEffect(() => {
@@ -74,7 +80,7 @@ export function ShellControls({
         <button
           className={'btn btn-icon settings-btn' + (open ? ' on' : '')}
           onClick={() => setOpen(!open)}
-          title="设置：背景、VPN 抓包、局域网访问"
+          title="设置：背景、VPN 抓包、局域网访问、接入 IP"
           aria-haspopup="true"
           aria-expanded={open}
         >
@@ -120,6 +126,26 @@ export function ShellControls({
                 <span>局域网访问</span>
                 <span className="state">{lan.on ? '已开启' : '已关闭'}</span>
               </button>
+            )}
+            {socks?.available && (
+              <label className="settings-item settings-ip"
+                title="B 端(电脑/热点设备)接入用的 IP；自动会挑一个可用局域网地址">
+                <span className="settings-ico">🌐</span>
+                <span>接入 IP</span>
+                <select
+                  className="select settings-ip-select"
+                  value={socks.value}
+                  onChange={(e) => socks.choose(e.target.value)}
+                  aria-label="B 端接入 IP"
+                >
+                  <option value="">自动</option>
+                  {socks.list.map((it) => (
+                    <option key={it.ip} value={it.ip}>
+                      {it.ip}{it.active ? ' · 上网中' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
           </div>
         )}

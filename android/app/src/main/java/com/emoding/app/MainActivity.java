@@ -267,8 +267,56 @@ public class MainActivity extends Activity {
             // Go 侧只绑到通配地址时拿到的是 [::]:1080,这里换成局域网 IPv4 给 B 设备填。
             int i = raw.lastIndexOf(':');
             String port = i >= 0 ? raw.substring(i + 1) : "1080";
-            String ip = lanIPv4();
+            String pick = socksIp();
+            String ip = pick.isEmpty() ? lanIPv4() : pick;
             return ip.isEmpty() ? raw : ip + ":" + port;
+        }
+
+        /** 本机可选 IPv4 列表(JSON: [{ip,iface,active}]),供设置面板自由选 B 端接入 IP。 */
+        @JavascriptInterface
+        public String listIps() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            String active = defaultIfaceName();
+            try {
+                java.util.Enumeration<java.net.NetworkInterface> nis =
+                        java.net.NetworkInterface.getNetworkInterfaces();
+                while (nis != null && nis.hasMoreElements()) {
+                    java.net.NetworkInterface ni = nis.nextElement();
+                    if (!ni.isUp() || ni.isLoopback()) {
+                        continue;
+                    }
+                    java.util.Enumeration<java.net.InetAddress> addrs = ni.getInetAddresses();
+                    while (addrs.hasMoreElements()) {
+                        java.net.InetAddress a = addrs.nextElement();
+                        if (!(a instanceof java.net.Inet4Address)
+                                || a.isLoopbackAddress() || a.isLinkLocalAddress()) {
+                            continue;
+                        }
+                        try {
+                            org.json.JSONObject o = new org.json.JSONObject();
+                            o.put("ip", a.getHostAddress());
+                            o.put("iface", ni.getName());
+                            o.put("active", ni.getName().equals(active));
+                            arr.put(o);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return arr.toString();
+        }
+
+        /** 手动选定的接入 IP;空串表示自动挑选。 */
+        @JavascriptInterface
+        public String socksIp() {
+            return getSharedPreferences("emoding", MODE_PRIVATE).getString("socks_ip", "");
+        }
+
+        @JavascriptInterface
+        public void setSocksIp(String ip) {
+            getSharedPreferences("emoding", MODE_PRIVATE).edit()
+                    .putString("socks_ip", ip == null ? "" : ip.trim()).apply();
         }
 
         /** 是否允许局域网(热点里的 iPhone)打开页面。 */
