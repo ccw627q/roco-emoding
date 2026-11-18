@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Point;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -16,7 +17,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
@@ -27,9 +30,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.LinearLayout;
-import android.widget.SeekBar;
-import android.widget.TextView;
 
 /**
  * 全屏 WebView 壳：Go 核心把 Web 界面挂在 127.0.0.1:4939，这里只负责加载与重试。
@@ -55,6 +55,45 @@ public class MainActivity extends Activity {
     private int dragTouchY;
     private int dragWinX;
     private int dragWinY;
+    // 卡片上直接手势:单指拖动窗口,双指捏合缩放。
+    private boolean overlayDragging;
+    private boolean overlayPinching;
+    private float pinchStartSpan;
+    private float pinchStartScale;
+    private float pinchScale;   // 捏合中的临时缩放(百分比),0 = 没在捏合
+    private long overlayZoomAt; // 上次把缩放推给页面的时刻(节流)
+    // 卡片在视口里的归一化矩形(页面 JS 上报):只有按在卡片上才拖动/缩放,
+    // 免得在窗口内卡片外的透明区域滑动也把窗口拖走。
+    private volatile float cardL;
+    private volatile float cardT;
+    private volatile float cardR = 1f;
+    private volatile float cardB = 1f;
+    private volatile boolean cardRectKnown;
+    // 屏幕尺寸缓存:拖动时不能每帧去问 Display(要走系统 IPC,是丢帧的主因)。
+    private int screenW;
+    private int screenH;
+    // 拖动时最多每帧搬一次窗口(用 Choreographer 对齐 vsync),避免一帧里排好几次 relayout。
+    private boolean overlayMovePosted;
+    private float pendingRawX;
+    private float pendingRawY;
+    private final Runnable overlayMoveTask = new Runnable() {
+        @Override
+        public void run() {
+            overlayMovePosted = false;
+            if (!overlayDragging || overlayView == null || overlayParams == null) {
+                return;
+            }
+            overlayParams.x = dragWinX - ((int) pendingRawX - dragTouchX);
+            overlayParams.y = dragWinY + (int) pendingRawY - dragTouchY;
+            clampOverlayPos();
+            try {
+                overlayWm.updateViewLayout(overlayView, overlayParams);
+            } catch (Exception ignored) {
+            }
+        }
+    };
+    private final android.view.Choreographer.FrameCallback overlayFrameCb =
+            frameTimeNanos -> overlayMoveTask.run();
     private final android.os.Handler overlayHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable overlayTicker = new Runnable() {
         @Override
@@ -65,6 +104,7 @@ public class MainActivity extends Activity {
             int rot = currentRotation();
             if (rot != overlayRotation) {
                 overlayRotation = rot;
+                updateScreenSize();
                 applyOverlaySize();
             }
             overlayHandler.postDelayed(this, 800);
@@ -200,6 +240,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean overlayOn() {
             return overlayView != null;
+        }
+
+        /** 悬浮窗页面把卡片矩形(占视口比例)报上来,触摸时据此判断是否按在卡片上。 */
+        @JavascriptInterface
+        public void setCardRect(float l, float t, float r, float b) {
+            cardL = Math.max(0f, Math.min(1f, l));
+            cardT = Math.max(0f, Math.min(1f, t));
+            cardR = Math.max(cardL, Math.min(1f, r));
+            cardB = Math.max(cardT, Math.min(1f, b));
+            cardRectKnown = true;
         }
 
         /** B 设备接入用的 SOCKS5 地址(如 192.168.43.1:1080);未启动时为空。 */
@@ -340,34 +390,58 @@ public class MainActivity extends Activity {
         return r == Surface.ROTATION_90 || r == Surface.ROTATION_270;
     }
 
-    /** 悬浮窗缩放(百分比),顶部「－/＋」调整。 */
+    /** 悬浮窗缩放(百分比),顶部「－/＋」或卡片上双指捏合调整。 */
     private int overlayScale() {
+        if (pinchScale > 0) {
+            return (int) Math.min(180f, Math.max(60f, Math.round(pinchScale)));
+        }
         return Math.min(180, Math.max(60,
                 getSharedPreferences("emoding", MODE_PRIVATE).getInt("overlay_scale", 100)));
+    }
+
+    /**
+     * 悬浮窗所在屏幕的真实尺寸。
+     * Activity 的 resources 在「游戏横屏、本 App 停在竖屏」时仍是竖屏宽高,
+     * 拿它做边界会把窗口锁在右半屏(横屏后只能右半屏拖动),所以直接问 Display。
+     */
+    @SuppressWarnings("deprecation")
+    private int[] screenSize() {
+        Display display = overlayWm != null
+                ? overlayWm.getDefaultDisplay()
+                : getWindowManager().getDefaultDisplay();
+        Point p = new Point();
+        display.getRealSize(p);
+        return new int[]{p.x, p.y};
+    }
+
+    /** 缓存屏幕尺寸(开窗与旋转时刷新),拖动/缩放时直接用,不再每帧问 Display。 */
+    private void updateScreenSize() {
+        int[] s = screenSize();
+        screenW = s[0];
+        screenH = s[1];
     }
 
     /** 悬浮窗尺寸:竖屏窄长给卡片,横屏(游戏)给宽矮两栏。 */
     private int overlayWidth() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
+        if (screenW <= 0) {
+            updateScreenSize();
+        }
         int want = (int) ((landscapeNow() ? 460 : 300) * d * overlayScale() / 100f);
-        return Math.min(want, (int) (dm.widthPixels * (landscapeNow() ? 0.62 : 0.8)));
+        return Math.min(want, (int) (screenW * (landscapeNow() ? 0.62 : 0.8)));
     }
 
     private int overlayHeight() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
-        // 控制条高度不跟着缩放,只有卡片区(WebView)按比例变:否则小尺寸时卡片会被裁掉。
+        if (screenH <= 0) {
+            updateScreenSize();
+        }
+        // 已经没有顶部控制条,窗口高度就是卡片区,跟着缩放比例变。
         int content = landscapeNow() ? 160 : 315;
-        int want = (int) ((30 + content * overlayScale() / 100f) * d);
-        return Math.min(want, (int) (dm.heightPixels * 0.75));
-    }
-
-    private void setOverlayScale(int delta) {
-        int s = Math.min(180, Math.max(60, overlayScale() + delta));
-        getSharedPreferences("emoding", MODE_PRIVATE).edit().putInt("overlay_scale", s).apply();
-        applyOverlayScale();
-        applyOverlaySize();
+        int want = (int) (content * overlayScale() / 100f * d);
+        return Math.min(want, (int) (screenH * 0.75));
     }
 
     /** 窗口变小后内容也要等比缩放,否则卡片会被裁掉。 */
@@ -379,9 +453,35 @@ public class MainActivity extends Activity {
                 "document.body.style.zoom='" + (overlayScale() / 100f) + "'", null);
     }
 
-    private int overlayAlpha() {
-        return Math.min(100, Math.max(40,
-                getSharedPreferences("emoding", MODE_PRIVATE).getInt("overlay_alpha", 85)));
+    /** 悬浮窗卡片透明度:控制条已去掉,固定用最透的一档(40% 不透明)。 */
+    private static final int OVERLAY_ALPHA = 40;
+
+    /**
+     * 把卡片的矩形按视口比例报给原生(页面渲染完由 onPageFinished 注入)。
+     * 卡片高度会随战斗状态变、缩放也会改变它,所以每 300ms 采一次,值变了才回调。
+     */
+    private static final String CARD_RECT_JS =
+            "(function(){var last='';function report(){"
+            + "var el=document.querySelector('.meteor-pip-only .meteor-card')"
+            + "||document.querySelector('.meteor-pip-only .meteor-wait');"
+            + "if(!el)return;"
+            + "var r=el.getBoundingClientRect(),"
+            + "vw=window.innerWidth||1,vh=window.innerHeight||1;"
+            + "var l=r.left/vw,t=r.top/vh,rr=r.right/vw,b=r.bottom/vh;"
+            + "var s=[l,t,rr,b].map(function(x){return x.toFixed(3);}).join(',');"
+            + "if(s===last)return;last=s;"
+            + "try{EmoNative.setCardRect(l,t,rr,b);}catch(e){}}"
+            + "setInterval(report,300);report();})();";
+
+    /** 手指是否落在卡片上;还没拿到卡片位置时按旧行为处理(整窗可拖)。 */
+    private boolean overlayHitCard(MotionEvent e) {
+        View v = overlayView;
+        if (!cardRectKnown || v == null || v.getWidth() <= 0 || v.getHeight() <= 0) {
+            return true;
+        }
+        float fx = e.getX() / v.getWidth();
+        float fy = e.getY() / v.getHeight();
+        return fx >= cardL && fx <= cardR && fy >= cardT && fy <= cardB;
     }
 
     private void applyOverlayAlpha(int percent) {
@@ -405,11 +505,14 @@ public class MainActivity extends Activity {
     private void clampOverlayPos() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
+        if (screenW <= 0 || screenH <= 0) {
+            updateScreenSize();
+        }
         // END 重力:0 是最右边,-x 会跑出屏幕;上限是窗口贴左边。
-        int maxX = Math.max(0, dm.widthPixels - overlayParams.width);
+        int maxX = Math.max(0, screenW - overlayParams.width);
         overlayParams.x = Math.min(maxX, Math.max(0, overlayParams.x));
         // 窗口坐标从状态栏下面算起,所以底部要留出状态栏高度。
-        int maxY = Math.max(0, dm.heightPixels - overlayParams.height - (int) (40 * d));
+        int maxY = Math.max(0, screenH - overlayParams.height - (int) (40 * d));
         overlayParams.y = Math.min(maxY, Math.max(0, overlayParams.y));
     }
 
@@ -427,68 +530,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 两指间距(用视口坐标算,窗口移动不影响距离)。 */
+    private static float pointerSpan(MotionEvent e) {
+        if (e.getPointerCount() < 2) {
+            return 0;
+        }
+        float dx = e.getX(0) - e.getX(1);
+        float dy = e.getY(0) - e.getY(1);
+        return (float) Math.hypot(dx, dy);
+    }
+
+    /** 捏合结束:把临时缩放落盘,并按新尺寸重排一次。 */
+    private void endOverlayPinch() {
+        if (pinchScale > 0) {
+            int s = overlayScale();
+            getSharedPreferences("emoding", MODE_PRIVATE).edit().putInt("overlay_scale", s).apply();
+            pinchScale = 0;
+            applyOverlaySize();
+            applyOverlayScale();
+        }
+        overlayPinching = false;
+        pinchStartSpan = 0;
+    }
+
+    /** 捏合过程中把缩放推给页面(节流,免得每个 move 都排队一次 JS)。 */
+    private void pushOverlayZoom() {
+        long now = System.currentTimeMillis();
+        if (now - overlayZoomAt < 40) {
+            return;
+        }
+        overlayZoomAt = now;
+        applyOverlayScale();
+    }
+
     private void showOverlay() {
         if (overlayView == null) {
-            float d = getResources().getDisplayMetrics().density;
             overlayWm = (WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE);
             overlayRotation = currentRotation();
-
-            LinearLayout root = new LinearLayout(this);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setBackgroundColor(Color.TRANSPARENT);
-
-            // 顶部控制条:左侧抓手拖动,中间透明度,右侧关闭。
-            LinearLayout bar = new LinearLayout(this);
-            bar.setOrientation(LinearLayout.HORIZONTAL);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setBackgroundColor(0xF012161C);
-            bar.setPadding((int) (6 * d), 0, (int) (4 * d), 0);
-
-            TextView grip = new TextView(this);
-            grip.setText("⠿");
-            grip.setTextSize(18);
-            grip.setTextColor(0xFFB9C2CC);
-            grip.setGravity(Gravity.CENTER);
-            grip.setPadding((int) (10 * d), 0, (int) (10 * d), 0);
-            bar.addView(grip, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-            SeekBar alpha = new SeekBar(this);
-            alpha.setMax(60);
-            alpha.setProgress(overlayAlpha() - 40);
-            alpha.setPadding(0, 0, 0, 0);
-            bar.addView(alpha, new LinearLayout.LayoutParams(0, (int) (28 * d), 1f));
-
-            TextView close = new TextView(this);
-            close.setText("✕");
-            close.setTextSize(16);
-            close.setTextColor(0xFFB9C2CC);
-            close.setGravity(Gravity.CENTER);
-            close.setPadding((int) (10 * d), 0, (int) (8 * d), 0);
-            // 缩放按钮:窗口整体放大/缩小(步长 20%),记在 prefs 里。
-            TextView shrink = new TextView(this);
-            shrink.setText("−");
-            shrink.setTextSize(16);
-            shrink.setTextColor(0xFFB9C2CC);
-            shrink.setGravity(Gravity.CENTER);
-            shrink.setPadding((int) (8 * d), 0, (int) (8 * d), 0);
-            bar.addView(shrink, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-            TextView enlarge = new TextView(this);
-            enlarge.setText("+");
-            enlarge.setTextSize(16);
-            enlarge.setTextColor(0xFFB9C2CC);
-            enlarge.setGravity(Gravity.CENTER);
-            enlarge.setPadding((int) (8 * d), 0, (int) (8 * d), 0);
-            bar.addView(enlarge, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-            bar.addView(close, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-
-            root.addView(bar, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, (int) (30 * d)));
+            updateScreenSize();
 
             overlayWeb = new WebView(this);
             overlayWeb.setBackgroundColor(Color.TRANSPARENT);
@@ -505,14 +584,12 @@ public class MainActivity extends Activity {
                 public void onPageFinished(WebView v, String url) {
                     // 悬浮窗里只渲染紧凑卡片,页面其余部分透明。
                     v.evaluateJavascript("window.dispatchEvent(new Event('emoding:pip'))", null);
-                    applyOverlayAlpha(overlayAlpha());
+                    applyOverlayAlpha(OVERLAY_ALPHA);
                     applyOverlayScale();
+                    v.evaluateJavascript(CARD_RECT_JS, null);
                 }
             });
-            root.addView(overlayWeb, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-            overlayView = root;
+            overlayView = overlayWeb;
             overlayParams = new WindowManager.LayoutParams(
                     overlayWidth(), overlayHeight(),
                     Build.VERSION.SDK_INT >= 26
@@ -526,50 +603,79 @@ public class MainActivity extends Activity {
             // 半透明交给页面卡片自己的背景色(--ov-alpha)。
             placeOverlay();
 
-            grip.setOnTouchListener((v, e) -> {
+            // 卡片本身就能操作:单指拖动窗口、双指捏合缩放,不用抓顶部横条。
+            // 卡片没有可点击内容,所以这里把触摸事件全部吃掉,不交给 WebView 自己处理。
+            overlayWeb.setOnTouchListener((v, e) -> {
                 switch (e.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_DOWN:
+                        // 只有按在卡片上才拖动;按在卡片外的透明区域不吃手势。
+                        if (!overlayHitCard(e)) {
+                            overlayDragging = false;
+                            overlayPinching = false;
+                            return true;
+                        }
+                        overlayDragging = true;
+                        overlayPinching = false;
+                        pinchStartSpan = 0;
                         dragTouchX = (int) e.getRawX();
                         dragTouchY = (int) e.getRawY();
                         dragWinX = overlayParams.x;
                         dragWinY = overlayParams.y;
                         return true;
-                    case android.view.MotionEvent.ACTION_MOVE:
-                        // END 重力下 x 是「距右边距离」,方向与手指相反,所以要减。
-                        overlayParams.x = dragWinX - ((int) e.getRawX() - dragTouchX);
-                        overlayParams.y = dragWinY + (int) e.getRawY() - dragTouchY;
-                        clampOverlayPos();
-                        try {
-                            overlayWm.updateViewLayout(overlayView, overlayParams);
-                        } catch (Exception ignored) {
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                        if (e.getPointerCount() >= 2) {
+                            overlayDragging = false;
+                            overlayPinching = true;
+                            pinchStartSpan = pointerSpan(e);
+                            pinchStartScale = overlayScale();
                         }
                         return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (overlayPinching && e.getPointerCount() >= 2 && pinchStartSpan > 0) {
+                            pinchScale = Math.min(180f, Math.max(60f,
+                                    pinchStartScale * pointerSpan(e) / pinchStartSpan));
+                            applyOverlaySize();
+                            pushOverlayZoom();
+                            return true;
+                        }
+                        if (overlayDragging) {
+                            // 只记最新手指位置,窗口搬到下一帧再做(一次触摸可能来好几个 move)。
+                            pendingRawX = e.getRawX();
+                            pendingRawY = e.getRawY();
+                            if (!overlayMovePosted) {
+                                overlayMovePosted = true;
+                                android.view.Choreographer.getInstance().postFrameCallback(overlayFrameCb);
+                            }
+                        }
+                        return true;
+                    case MotionEvent.ACTION_POINTER_UP:
+                        if (overlayPinching) {
+                            endOverlayPinch();
+                            // 还剩一根手指:以它为新的拖动起点,免得窗口跳一下。
+                            int remain = e.getActionIndex() == 0 ? 1 : 0;
+                            dragTouchX = (int) (e.getRawX() + e.getX(remain) - e.getX(0));
+                            dragTouchY = (int) (e.getRawY() + e.getY(remain) - e.getY(0));
+                            dragWinX = overlayParams.x;
+                            dragWinY = overlayParams.y;
+                            overlayDragging = true;
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (overlayPinching) {
+                            endOverlayPinch();
+                        }
+                        if (overlayDragging) {
+                            // 松手时补上这一帧还没搬的位置,避免停手后窗口还差一小截。
+                            pendingRawX = e.getRawX();
+                            pendingRawY = e.getRawY();
+                            overlayMoveTask.run();
+                        }
+                        overlayDragging = false;
+                        overlayPinching = false;
+                        return true;
                     default:
-                        return false;
-                }
-            });
-
-            close.setOnClickListener(v -> hideOverlay());
-            shrink.setOnClickListener(v -> setOverlayScale(-20));
-            enlarge.setOnClickListener(v -> setOverlayScale(20));
-            alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                @Override
-                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                    if (!fromUser) {
-                        return;
-                    }
-                    int pct = progress + 40;
-                    applyOverlayAlpha(pct);
-                    getSharedPreferences("emoding", MODE_PRIVATE).edit()
-                            .putInt("overlay_alpha", pct).apply();
-                }
-
-                @Override
-                public void onStartTrackingTouch(SeekBar sb) {
-                }
-
-                @Override
-                public void onStopTrackingTouch(SeekBar sb) {
+                        return true;
                 }
             });
 
