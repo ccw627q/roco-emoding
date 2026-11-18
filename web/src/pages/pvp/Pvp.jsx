@@ -524,14 +524,14 @@ function skillBadge(s, extra = false) {
     const alt = s.dmgAlt > 0 ? `/${s.dmgAlt}` : ''
     return {
       cls: (s.kill || s.killAlt) ? ' kill' : '',
-      text: (s.kill || s.killAlt) ? '斩杀' : (s.hits > 1 ? `${s.hits}段≈${s.dmg}${alt}` : `≈${s.dmg}${alt}`),
+      text: s.hits > 1 ? `${s.hits}段≈${s.dmg}${alt}` : `≈${s.dmg}${alt}`,
       title: `${pre}公式预估${s.hits > 1 ? ` ${s.hits} 段、总伤害` : ''}≈${s.dmg}（血量伤害）${s.dmgAlt > 0 ? `；第二档≈${s.dmgAlt}（双防未下发,按种族无个体基础面板估）` : ''}${s.srv > 0 ? `；服务器数值 ${s.srv}（非实际扣血）` : ''}${s.charge ? '；需蓄力，下回合释放' : ''}`,
     }
   }
   if (s.freeze > 0) {
     return {
       cls: s.freezeKill ? ' kill' : ' frost',
-      text: s.freezeKill ? '冻结斩杀' : `冻结+${s.freeze}`,
+      text: `冻结+${s.freeze}`,
       title: `${pre}冻结 +${s.freeze} 层；结算后斩杀线 ${s.freezePct}%${s.freezeHp > 0 ? `（${s.freezeHp} HP）` : ''}${s.freezeKill ? '，当前可直接斩杀' : ''}`,
     }
   }
