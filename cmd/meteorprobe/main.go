@@ -3,13 +3,16 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
 
 	"github.com/whoisnian/rocom-capture/internal/capture"
+	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/pbdesc"
 	"github.com/whoisnian/rocom-capture/internal/pet"
+	"github.com/whoisnian/rocom-capture/internal/store"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -189,9 +192,23 @@ func walkMessage(m protoreflect.Message, depth int, dig bool, cb func(protorefle
 	}
 }
 
-type meteorUnit struct{ Name string; Base, Mut, Lv, H, W int32 }
+type meteorUnit struct {
+	Name             string
+	Base, Mut, Lv, H, W int32
+	Voice, Nature    int32
+	Types            []int32
+	Gid              int32
+}
 
 func (u meteorUnit) Star() bool { return u.Base >= 9000 && u.Base <= 9099 || indexOfStr(u.Name, "陨星") >= 0 }
+
+func printUnits(m protoreflect.Message, tag string) {
+	fmt.Printf("  %s units:\n", tag)
+	for _, u := range collectBattleUnits(m) {
+		fmt.Printf("    unit name=%q base=%d gid=%d mut=%d lv=%d h=%d w=%d voice=%d nature=%d types=%v star=%v\n",
+			u.Name, u.Base, u.Gid, u.Mut, u.Lv, u.H, u.W, u.Voice, u.Nature, u.Types, u.Star())
+	}
+}
 
 func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 	var out []meteorUnit
@@ -211,6 +228,14 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 				u.H = l.ival
 			case "weight":
 				u.W = l.ival
+			case "voice":
+				u.Voice = l.ival
+			case "nature":
+				u.Nature = l.ival
+			case "skill_dam_type":
+				u.Types = append(u.Types, l.ival)
+			case "gid":
+				u.Gid = l.ival
 			}
 		}
 		out = append(out, u)
@@ -295,17 +320,29 @@ func bytesIndex(b, sub []byte) int {
 
 func main() {
 	log.SetOutput(os.Stderr)
-	if len(os.Args) < 2 {
-		fmt.Println("用法: meteorprobe <pcap>...")
+	dbPath := flag.String("db", "tools/tmp/rocom_snapshot.db", "缓存了 sessions 密钥的 rocom.db 副本")
+	flag.Parse()
+	pcaps := flag.Args()
+	if len(pcaps) < 1 {
+		fmt.Println("用法: meteorprobe [-db rocom.db] <pcap>...")
 		os.Exit(2)
+	}
+	gd, err := gamedata.Load()
+	if err != nil {
+		log.Fatal("gamedata:", err)
+	}
+	st, err := store.New(*dbPath, gd)
+	if err != nil {
+		log.Fatal("store:", err)
 	}
 	db, err := pbdesc.Load()
 	if err != nil {
 		log.Fatal("pbdesc.Load:", err)
 	}
 	eng := capture.NewEngine(8195)
+	eng.Keys = st
 	go func() {
-		_ = eng.RunOfflineFiles(os.Args[1:]...)
+		_ = eng.RunOfflineFiles(pcaps...)
 	}()
 	inBattle := false
 	var maxHP, taken int32
@@ -354,14 +391,11 @@ func main() {
 				fmt.Printf(" (无)")
 			}
 			fmt.Println()
+			printUnits(msg, "enter")
 		}
 		if m.Opcode == pet.OpBattleRoundStartNotify {
 			inBattle = detectEnemyBattleIn(msg) || inBattle
-			fmt.Printf("  round... units:\n")
-			for _, u := range collectBattleUnits(msg) {
-				fmt.Printf("    unit name=%q base=%d mut=%d lv=%d h=%d w=%d star=%v\n",
-					u.Name, u.Base, u.Mut, u.Lv, u.H, u.W, u.Star())
-			}
+			printUnits(msg, "round")
 			fmt.Printf("  ROUND battle_attr:")
 			for _, l := range collectLeaves(msg, 0) {
 				if l.name == "battle_attr" && l.ival != 0 {
@@ -389,6 +423,9 @@ func main() {
 				}
 				fmt.Printf(" -> 累计估算 maxHP=%d prob=%v\n", maxHP, meteorProbeProb(maxHP))
 			}
+		}
+		if m.Opcode == pet.OpBattleFinishNotify {
+			printUnits(msg, "finish")
 		}
 	}
 }

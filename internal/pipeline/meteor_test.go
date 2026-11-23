@@ -319,8 +319,9 @@ func TestFillBattleUnitsShellAttrs(t *testing.T) {
 	}
 }
 
-// TestRankShellCandidatesByInner 用今天四只真实盒子验证内部生命上限口径:
-// 真身偏差都在 5% 内,体型重叠的假候选差 10% 以上,据此可以判死。
+// TestRankShellCandidatesByInner 用真实盒子验证内部生命上限口径:
+// 只按 dev 排序给 top1(真身偏差小排第一),不做硬剔(混源+拟合误差会误杀),
+// 重合区真身必须仍在候选里;want[0]=期望 top1,其余=必须保留的 id。
 func TestRankShellCandidatesByInner(t *testing.T) {
 	db, err := gamedata.Load()
 	if err != nil {
@@ -333,26 +334,56 @@ func TestRankShellCandidatesByInner(t *testing.T) {
 		nature, inner int32
 		want          []uint32
 	}{
-		// 菇菇丁预测 175.5 vs 实测 152(偏 13.4%),地银链 148.2(偏 2.6%)→ 只留地银链。
+		// 菇菇丁预测 175.5 vs 实测 152(偏 13.4%),地银链 148.2(偏 2.6%)→ top1 地银链。
 		{"地银链 Lv41", 26, 2644, 41, []int32{8}, 19, 152, []uint32{3799}},
 		{"地银链 Lv41 普通", 15, 1560, 41, []int32{8}, 3, 152, []uint32{3799}},
-		// 异色同一只:内部生命不变,所以候选同样只剩地银链。
+		// 异色同一只:内部生命不变,top1 同样地银链。
 		{"异色地银链 Lv43", 32, 3136, 43, []int32{8}, 14, 157, []uint32{3799}},
-		// 可爱猿 200.0(偏 4.0%)vs 爆焰仔 185.9(偏 11.9%)→ 只留可爱猿。
-		{"可爱猿 Lv42", 70, 21609, 42, []int32{4}, 7, 208, []uint32{3083}},
-		// 没有 5% 内的强匹配时只重排不删,避免公式误差误杀真身。
-		{"无强匹配", 26, 2644, 41, []int32{8}, 19, 130, []uint32{3799, 3378}},
+		// 可爱猿 200.0 vs 爆焰仔 185.9:inner208 仍在爆焰仔表值+满配上限内,不能判死,保留但排后。
+		{"可爱猿 Lv42", 70, 21609, 42, []int32{4}, 7, 208, []uint32{3083, 3572}},
+		// 无强匹配:inner130 低于地银链表值下限 → 判死;菇菇丁走拟合保留 → top1 菇菇丁。
+		{"无强匹配", 26, 2644, 41, []int32{8}, 19, 130, []uint32{3378}},
 	}
 	for _, c := range cases {
 		in := db.PetShellCandidates(c.h, c.w, c.types, 6)
 		got := rankShellCandidatesByInner(in, db, c.lv, c.nature, c.inner)
-		if len(got) != len(c.want) {
-			t.Fatalf("%s: got %+v, want ids %v", c.name, got, c.want)
+		if len(got) == 0 || got[0].ID != c.want[0] {
+			t.Fatalf("%s: top1 = %+v, want top1 %d", c.name, got, c.want[0])
 		}
-		for i, id := range c.want {
-			if got[i].ID != id {
-				t.Fatalf("%s: order = %+v, want %v", c.name, got, c.want)
+		seen := map[uint32]bool{}
+		for _, g := range got {
+			seen[g.ID] = true
+		}
+		for _, id := range c.want {
+			if !seen[id] {
+				t.Fatalf("%s: missing %d in %+v", c.name, id, got)
 			}
+		}
+	}
+	// 2026-11-21 实测 A/B/C(体型重合区):保守口径下真身必须仍在候选里(不误杀)。
+	// 破壳前硬滤不可靠(表/拟合混源+拟合误差与物种差同量级),靠 preBreakTop1 日志积累真值。
+	keep := []struct {
+		h, w, lv      int32
+		types         []int32
+		nature, inner int32
+		trueID        uint32
+	}{
+		{44, 2340, 41, []int32{16, 3}, 30, 197, 3822}, // A 真身待破壳确认,呆呆铃/春团之一
+		{52, 3339, 41, []int32{16, 3}, 3, 187, 3822},  // B 破壳真身呆呆铃
+		{48, 2892, 43, []int32{16, 3}, 24, 187, 3822}, // C 破壳真身呆呆铃
+		{72, 29585, 43, []int32{10}, 0, 165, 3209},   // 异色小翼龙场:三候选全拟合,真身须保留
+	}
+	for _, c := range keep {
+		in := db.PetShellCandidates(c.h, c.w, c.types, 6)
+		got := rankShellCandidatesByInner(in, db, c.lv, c.nature, c.inner)
+		found := false
+		for _, g := range got {
+			if g.ID == c.trueID || (c.trueID == 3822 && g.ID == 3161) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("重合区误杀真身: h%d w%d got %+v", c.h, c.w, got)
 		}
 	}
 }

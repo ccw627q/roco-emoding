@@ -24,9 +24,10 @@ export function PetDetailModal({ gid, onClose }) {
   useEffect(() => { getMedals().then(setMedals).catch(() => {}) }, [])
   // 实时:进化/换牌/改标记等就地更新会广播完整宠物(带 gid,已按账号过滤),
   // 命中当前详情 gid 时静默重拉,弹窗内容随之刷新(不置 null,避免闪烁)。
+  // 'open' 是 SSE 重连(含僵尸连接被看门狗重建):断线期间的广播已丢,统一补拉一次。
   useEffect(() => {
     return subscribe((m) => {
-      if (m.type === 'pet' && m.data && String(m.data.gid) === String(gid)) {
+      if (m.type === 'open' || (m.type === 'pet' && m.data && String(m.data.gid) === String(gid))) {
         getPet(gid).then(setPet).catch(() => {})
       }
     })

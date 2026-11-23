@@ -31,7 +31,7 @@ export default function EggList() {
     .then((d) => setData(d || { eggs: [] })).catch(() => {})
 
   useEffect(() => { load() }, [account, sort, order, search]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => subscribe((m) => { if (m.type === 'eggs') load() }), [account, sort, order, search]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => subscribe((m) => { if (m.type === 'eggs' || m.type === 'open') load() }), [account, sort, order, search]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)

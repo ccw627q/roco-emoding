@@ -27084,6 +27084,8 @@ const (
 	SpaceActorLogicStatus_SALS_MID_HP_LOCKED                 SpaceActorLogicStatus = 1058
 	SpaceActorLogicStatus_SALS_SMALL_HP_LOCKED               SpaceActorLogicStatus = 1059
 	SpaceActorLogicStatus_SALS_SCARY_SHADOW                  SpaceActorLogicStatus = 1060
+	SpaceActorLogicStatus_SALS_BIG_CHESS                     SpaceActorLogicStatus = 1061
+	SpaceActorLogicStatus_SALS_SMALL_CHESS                   SpaceActorLogicStatus = 1062
 	SpaceActorLogicStatus_SALS_BORN_ETERNAL_NIGHT_AREA       SpaceActorLogicStatus = 1064
 	SpaceActorLogicStatus_SALS_KELIXIYA_LAOLONG              SpaceActorLogicStatus = 1065
 	SpaceActorLogicStatus_SALS_NO_COLLISION                  SpaceActorLogicStatus = 1066
@@ -27310,6 +27312,8 @@ var (
 		1058: "SALS_MID_HP_LOCKED",
 		1059: "SALS_SMALL_HP_LOCKED",
 		1060: "SALS_SCARY_SHADOW",
+		1061: "SALS_BIG_CHESS",
+		1062: "SALS_SMALL_CHESS",
 		1064: "SALS_BORN_ETERNAL_NIGHT_AREA",
 		1065: "SALS_KELIXIYA_LAOLONG",
 		1066: "SALS_NO_COLLISION",
@@ -27533,6 +27537,8 @@ var (
 		"SALS_MID_HP_LOCKED":                 1058,
 		"SALS_SMALL_HP_LOCKED":               1059,
 		"SALS_SCARY_SHADOW":                  1060,
+		"SALS_BIG_CHESS":                     1061,
+		"SALS_SMALL_CHESS":                   1062,
 		"SALS_BORN_ETERNAL_NIGHT_AREA":       1064,
 		"SALS_KELIXIYA_LAOLONG":              1065,
 		"SALS_NO_COLLISION":                  1066,
@@ -73021,7 +73027,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x16HSD_SEQUENCE_NUMBER_UP\x10\x02*Q\n" +
 	"\x16HandbookSequenceSwitch\x12\x19\n" +
 	"\x15HSS_SEQUENCE_LEVEL_UP\x10\x01\x12\x1c\n" +
-	"\x18HSS_SEQUENCE_NUMBER_DOWN\x10\x02*\xdd-\n" +
+	"\x18HSS_SEQUENCE_NUMBER_DOWN\x10\x02*\x89.\n" +
 	"\x15SpaceActorLogicStatus\x12\r\n" +
 	"\tSALS_NONE\x10\x00\x12\x0f\n" +
 	"\vSALS_NORMAL\x10\x01\x12\x14\n" +
@@ -73176,7 +73182,9 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12SALS_BIG_HP_LOCKED\x10\xa1\b\x12\x17\n" +
 	"\x12SALS_MID_HP_LOCKED\x10\xa2\b\x12\x19\n" +
 	"\x14SALS_SMALL_HP_LOCKED\x10\xa3\b\x12\x16\n" +
-	"\x11SALS_SCARY_SHADOW\x10\xa4\b\x12!\n" +
+	"\x11SALS_SCARY_SHADOW\x10\xa4\b\x12\x13\n" +
+	"\x0eSALS_BIG_CHESS\x10\xa5\b\x12\x15\n" +
+	"\x10SALS_SMALL_CHESS\x10\xa6\b\x12!\n" +
 	"\x1cSALS_BORN_ETERNAL_NIGHT_AREA\x10\xa8\b\x12\x1a\n" +
 	"\x15SALS_KELIXIYA_LAOLONG\x10\xa9\b\x12\x16\n" +
 	"\x11SALS_NO_COLLISION\x10\xaa\b\x12\x15\n" +

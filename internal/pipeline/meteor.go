@@ -15,6 +15,7 @@ package pipeline
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -111,6 +112,8 @@ type meteorState struct {
 	// 护盾/生命 = 2 普通、= 3 异色,和物种/性格/等级无关,是破壳前的实锤依据。
 	shellInner  int32
 	shellShield int32
+	// 破壳前最后一张卡的 top1 候选名:破壳时与真身回比,记命中率日志验证收窄容差。
+	preBreakTop1 string
 }
 
 // isStarHp 判断 pet_sync_info 是否属于陨星/内精灵。0x1324 同包会同步双方血量,
@@ -154,6 +157,7 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.enemyName, st.enemyBase, st.enemyMut = "", 0, 0
 	st.enemyBlood = 0
 	st.enemyLv, st.enemyH, st.enemyW, st.enemyVoice = 0, 0, 0, 0
+	st.preBreakTop1 = ""
 	st.enemyNature = 0
 	st.enemyTypes = st.enemyTypes[:0]
 	st.shellInner, st.shellShield = 0, 0
@@ -963,6 +967,20 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			candidates = rankShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
 			candidates = filterShellCandidates(candidates, p.db, st.enemyLv, st.maxHP, uint32(nature))
 		}
+		// 破壳前记住 top1,破壳后与真身回比记命中率,用于验证收窄容差是否误杀。
+		if st.enemyBase == 0 {
+			if len(candidates) > 0 {
+				st.preBreakTop1 = candidates[0].Name
+			}
+		} else if st.preBreakTop1 != "" {
+			trueName := st.enemyName
+			if info, ok := p.db.PetBase(uint32(st.enemyBase)); ok && info.Name != "" {
+				trueName = info.Name
+			}
+			log.Printf("龙棋士破壳核对: 破壳前top1=%s 真身=%s 命中=%v (lv%d inner%d)",
+				st.preBreakTop1, trueName, st.preBreakTop1 == trueName, st.enemyLv, st.shellInner)
+			st.preBreakTop1 = ""
+		}
 		if !shinyExact && st.maxHP > 1 {
 			c := candidates[0]
 			if info := candidateShellInfo(p.db, c, st.enemyLv, st.maxHP, uint32(nature)); info.OK {
@@ -1211,43 +1229,45 @@ func filterShellCandidates(cands []gamedata.PetBaseCandidate, db *gamedata.DB, l
 	return out
 }
 
-// 内部生命上限(battle_attr[1])口径的两条线:有候选对上 5% 以内就认为找到了真身,
-// 此时才剔除偏差超过 10% 的候选;对不上时只重排不删,免得公式误差误杀真身。
-const (
-	shellInnerConfident = 0.05
-	shellInnerTol       = 0.10
-)
+// 内部生命上限(battle_attr[1])口径:只剔「整理表预测不可能」的候选——inner 低于表值
+// 下限(个体/努力≥0)或高于表值+满配上限。拟合候选(无表值)一律保留:拟合误差 2~9% 与
+// 物种差同量级,按 dev 硬剔会误杀真身(2026-11-21 B 场实测)。表值候选远离 inner 时判死,
+// 使强匹配场(如异色小翼龙)破壳前即收敛单候选;排序仍按 dev。
+const shellInnerTableSlack = 2 // 表值下限容差(取整/性格归一化误差)
 
 // candidateInnerDev 算候选形态在该等级/性格下的预测内部生命上限与实测值的相对误差。
 // 生命表「普通」列是 +HP 性格的外壳护盾,而护盾=2×内部生命,所以内部生命=表值/2 再按
 // 性格归一化;表里没有该形态时退回拟合公式(实测误差 2~9%)。性格未知时三种系数都试。
-func candidateInnerDev(db *gamedata.DB, c gamedata.PetBaseCandidate, level, nature, inner int32) (float64, bool) {
+// 返回 (相对误差, 预测值, 是否来自整理表, 是否可算)。
+func candidateInnerDev(db *gamedata.DB, c gamedata.PetBaseCandidate, level, nature, inner int32) (float64, float64, bool, bool) {
 	if c.HP == 0 || level <= 0 || inner <= 0 {
-		return 0, false
+		return 0, 0, false, false
 	}
 	shield := gamedata.NormalShellHP(c.HP, uint32(level))
+	fromTable := false
 	if n, _, ok := db.DragonKnightHP(c.ID, level); ok && n > 0 {
-		shield = float64(n)
+		shield, fromTable = float64(n), true
 	}
 	if shield <= 0 {
-		return 0, false
+		return 0, 0, false, false
 	}
 	factors := []float64{1, 1 / 1.1, 0.9 / 1.1}
 	if nature > 0 {
 		factors = []float64{natureHPFactor(db.NatureEffect(uint32(nature)))}
 	}
 	best := math.Inf(1)
+	bestPred := 0.0
 	for _, f := range factors {
 		if pred := shield / 2 * f; pred > 0 {
 			if e := math.Abs(float64(inner)-pred) / pred; e < best {
-				best = e
+				best, bestPred = e, pred
 			}
 		}
 	}
 	if math.IsInf(best, 1) {
-		return 0, false
+		return 0, 0, false, false
 	}
-	return best, true
+	return best, bestPred, fromTable, true
 }
 
 // rankShellCandidatesByInner 用实测内部生命上限重排并收窄体型候选。
@@ -1258,18 +1278,20 @@ func rankShellCandidatesByInner(cands []gamedata.PetBaseCandidate, db *gamedata.
 		return cands
 	}
 	type scored struct {
-		cand gamedata.PetBaseCandidate
-		dev  float64
-		ok   bool
+		cand      gamedata.PetBaseCandidate
+		dev       float64
+		pred      float64
+		fromTable bool
+		ok        bool
 	}
 	list := make([]scored, 0, len(cands))
 	best := math.Inf(1)
 	for _, c := range cands {
-		dev, ok := candidateInnerDev(db, c, level, nature, inner)
+		dev, pred, fromTable, ok := candidateInnerDev(db, c, level, nature, inner)
 		if ok && dev < best {
 			best = dev
 		}
-		list = append(list, scored{cand: c, dev: dev, ok: ok})
+		list = append(list, scored{cand: c, dev: dev, pred: pred, fromTable: fromTable, ok: ok})
 	}
 	if math.IsInf(best, 1) {
 		return cands
@@ -1284,17 +1306,14 @@ func rankShellCandidatesByInner(cands []gamedata.PetBaseCandidate, db *gamedata.
 		}
 		return di < dj
 	})
+	// 个体/努力满配对内生命上限的最大 additive 增量(性格归一化后),用于表值上限判定。
+	maxAdd := float64(level) * 123 / 100
 	out := make([]gamedata.PetBaseCandidate, 0, len(list))
-	if best <= shellInnerConfident {
-		for _, s := range list {
-			if !s.ok || s.dev <= shellInnerTol {
-				out = append(out, s.cand)
-			}
+	for _, s := range list {
+		if s.ok && s.fromTable && (float64(inner) < s.pred-shellInnerTableSlack || float64(inner) > s.pred+maxAdd) {
+			continue // 表值预测不可能:inner 低于 0 个体下限或高于满配上限
 		}
-	} else {
-		for _, s := range list {
-			out = append(out, s.cand)
-		}
+		out = append(out, s.cand)
 	}
 	if len(out) == 0 {
 		return cands

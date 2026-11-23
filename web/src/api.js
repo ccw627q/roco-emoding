@@ -152,6 +152,8 @@ export const getSearchSuggest = (q) => getJSON('/api/search-suggest?q=' + encode
 // 故全局只开一条,收到的消息分发给所有订阅者;各订阅者本来就按 msg.type 过滤,分发多余的无妨。
 let es = null
 let esKey = '' // 当前连接的 URL("" = 没连);账号/调试位/all 模式一变就重连
+let lastMsgAt = 0 // 最近一条 SSE 消息(含服务端 ping)到达时间,供看门狗判定连接是否已成僵尸
+let watchdog = null
 const subs = new Set()
 const subsAll = new Set() // 要求全账号消息的订阅者
 let debugSubs = 0 // 高频 debug 流只在调试页订阅时才请求
@@ -172,6 +174,18 @@ function syncStream() {
   esKey = want
   if (!want) return
   es = new EventSource(want)
+  lastMsgAt = Date.now()
+  startWatchdog()
+  const created = es
+  es.onerror = () => {
+    // 网络断开时浏览器会自己重试;但服务端返回非 200 / 内容类型不对时 EventSource 会进入
+    // CLOSED 且不再重试,只能手动重建,否则页面永远收不到新消息(表现为「不刷新,要重启程序」)。
+    if (!es || es !== created || es.readyState !== EventSource.CLOSED) return
+    try { es.close() } catch { /* ignore */ }
+    es = null
+    esKey = ''
+    setTimeout(() => { if (subs.size > 0) syncStream() }, 1200)
+  }
   // 连上/重连都通知订阅者:断线期间广播的增量已永久丢失,各页面据此重新拉一次全量,
   // 否则「捕获了新宠物 / 放生了老宠物」要等到下一次手动刷新才看得见。
   es.onopen = () => {
@@ -180,6 +194,7 @@ function syncStream() {
     }
   }
   es.onmessage = (e) => {
+    lastMsgAt = Date.now()
     let msg
     try { msg = JSON.parse(e.data) } catch { return }
     const curAcc = getCurrentAccount()
@@ -191,6 +206,17 @@ function syncStream() {
       } catch { /* 单个订阅者出错不牵连其它 */ }
     }
   }
+}
+
+// 僵尸连接兜底:服务端每 25s 发一条 ping。浏览器对「TCP 还在、但永远不再有数据」的半开连接
+// (代理/NAT 空闲回收、设备休眠)既不报错也不重连,页面就一直停在旧数据上。
+// 超过 70s 一条消息都没收到就主动重建,重建后各页会收到 'open' 并重新拉一次全量。
+function startWatchdog() {
+  if (watchdog) return
+  watchdog = setInterval(() => {
+    if (!es || document.visibilityState === 'hidden') return
+    if (Date.now() - lastMsgAt > 70000) reviveStream()
+  }, 15000)
 }
 
 // subscribe 订阅 SSE，onMsg 收到 {type, account, data}。返回取消函数(幂等)。
@@ -218,6 +244,7 @@ export function subscribe(onMsg, opts = {}) {
 function reviveStream() {
   if (es) { es.close(); es = null }
   esKey = ''
+  lastMsgAt = Date.now()
   syncStream()
 }
 if (typeof document !== 'undefined') {

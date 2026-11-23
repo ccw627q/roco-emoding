@@ -74,6 +74,8 @@ function themePalette(bg) {
 
 const NAV = [
   { to: '/pets', label: '宠物列表', img: '/home-icons/pets-star.webp' },
+  // 捕获事件只在电脑端出现;手机底部 tab 位置紧,不占一格。
+  { to: '/events', label: '捕获事件', img: '/home-icons/events-star.webp', desktopOnly: true },
   { to: '/map', label: '实时地图', img: '/home-icons/map.webp' },
   { to: '/meteor', label: '龙棋士', img: '/home-icons/longqishi.webp' },
   { to: '/pvp', label: 'PVP', img: '/home-icons/pvp.webp' },
