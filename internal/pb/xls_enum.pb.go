@@ -2853,6 +2853,7 @@ const (
 	ActionType_ACT_BLINDBOX_OPEN                        ActionType = 266
 	ActionType_ACT_HAS_INTERACT_FLAG                    ActionType = 268
 	ActionType_ACT_ADD_INTERACT_FLAG                    ActionType = 269
+	ActionType_ACT_REWARD_BY_CONGRA_PANEL_DETAIL        ActionType = 283
 	ActionType_ACT_HOME_PET_CHECK_IN                    ActionType = 301
 	ActionType_ACT_HOME_PET_GET_BACK                    ActionType = 302
 	ActionType_ACT_HOME_PET_FEED                        ActionType = 303
@@ -3314,6 +3315,7 @@ var (
 		266:   "ACT_BLINDBOX_OPEN",
 		268:   "ACT_HAS_INTERACT_FLAG",
 		269:   "ACT_ADD_INTERACT_FLAG",
+		283:   "ACT_REWARD_BY_CONGRA_PANEL_DETAIL",
 		301:   "ACT_HOME_PET_CHECK_IN",
 		302:   "ACT_HOME_PET_GET_BACK",
 		303:   "ACT_HOME_PET_FEED",
@@ -3772,6 +3774,7 @@ var (
 		"ACT_BLINDBOX_OPEN":                        266,
 		"ACT_HAS_INTERACT_FLAG":                    268,
 		"ACT_ADD_INTERACT_FLAG":                    269,
+		"ACT_REWARD_BY_CONGRA_PANEL_DETAIL":        283,
 		"ACT_HOME_PET_CHECK_IN":                    301,
 		"ACT_HOME_PET_GET_BACK":                    302,
 		"ACT_HOME_PET_FEED":                        303,
@@ -35130,6 +35133,9 @@ const (
 	FunctionEntrance_FE_CHAT_MULTI_TEAM                      FunctionEntrance = 9010000
 	FunctionEntrance_FE_CHAT_PRIVATE_CHAT                    FunctionEntrance = 9020000
 	FunctionEntrance_FE_RPBT_SHARE_PHOTO                     FunctionEntrance = 98000001
+	FunctionEntrance_FE_TIMED_UI_SKIN_1                      FunctionEntrance = 99000001
+	FunctionEntrance_FE_TIMED_UI_SKIN_2                      FunctionEntrance = 99000002
+	FunctionEntrance_FE_TIMED_UI_SKIN_3                      FunctionEntrance = 99000003
 )
 
 // Enum value maps for FunctionEntrance.
@@ -35391,6 +35397,9 @@ var (
 		9010000:  "FE_CHAT_MULTI_TEAM",
 		9020000:  "FE_CHAT_PRIVATE_CHAT",
 		98000001: "FE_RPBT_SHARE_PHOTO",
+		99000001: "FE_TIMED_UI_SKIN_1",
+		99000002: "FE_TIMED_UI_SKIN_2",
+		99000003: "FE_TIMED_UI_SKIN_3",
 	}
 	FunctionEntrance_value = map[string]int32{
 		"FE_PET":                                  1,
@@ -35649,6 +35658,9 @@ var (
 		"FE_CHAT_MULTI_TEAM":                      9010000,
 		"FE_CHAT_PRIVATE_CHAT":                    9020000,
 		"FE_RPBT_SHARE_PHOTO":                     98000001,
+		"FE_TIMED_UI_SKIN_1":                      99000001,
+		"FE_TIMED_UI_SKIN_2":                      99000002,
+		"FE_TIMED_UI_SKIN_3":                      99000003,
 	}
 )
 
@@ -42063,6 +42075,7 @@ const (
 	ActivityType_ATP_ACADEMY                    ActivityType = 73
 	ActivityType_ATP_COMPOSE                    ActivityType = 74
 	ActivityType_ATP_WXQQ_SUB                   ActivityType = 79
+	ActivityType_ATP_VARIANT_PET_PREVIEW        ActivityType = 84
 )
 
 // Enum value maps for ActivityType.
@@ -42141,6 +42154,7 @@ var (
 		73: "ATP_ACADEMY",
 		74: "ATP_COMPOSE",
 		79: "ATP_WXQQ_SUB",
+		84: "ATP_VARIANT_PET_PREVIEW",
 	}
 	ActivityType_value = map[string]int32{
 		"ATP_ACTIVITY_SPECIAL":           1,
@@ -42216,6 +42230,7 @@ var (
 		"ATP_ACADEMY":                    73,
 		"ATP_COMPOSE":                    74,
 		"ATP_WXQQ_SUB":                   79,
+		"ATP_VARIANT_PET_PREVIEW":        84,
 	}
 )
 
@@ -68362,6 +68377,192 @@ func (ActivityCoCreationTaskType) EnumDescriptor() ([]byte, []int) {
 	return file_xls_enum_proto_rawDescGZIP(), []int{832}
 }
 
+type TimedSkinType int32
+
+const (
+	TimedSkinType_TSKT_NONE              TimedSkinType = 0
+	TimedSkinType_TSKT_TELEPORT_LOADING  TimedSkinType = 1
+	TimedSkinType_TSKT_STANDBY           TimedSkinType = 2
+	TimedSkinType_TSKT_LOBBY_ENTRANCE    TimedSkinType = 3
+	TimedSkinType_TSKT_MAINPAIL_ENTRANCE TimedSkinType = 4
+)
+
+// Enum value maps for TimedSkinType.
+var (
+	TimedSkinType_name = map[int32]string{
+		0: "TSKT_NONE",
+		1: "TSKT_TELEPORT_LOADING",
+		2: "TSKT_STANDBY",
+		3: "TSKT_LOBBY_ENTRANCE",
+		4: "TSKT_MAINPAIL_ENTRANCE",
+	}
+	TimedSkinType_value = map[string]int32{
+		"TSKT_NONE":              0,
+		"TSKT_TELEPORT_LOADING":  1,
+		"TSKT_STANDBY":           2,
+		"TSKT_LOBBY_ENTRANCE":    3,
+		"TSKT_MAINPAIL_ENTRANCE": 4,
+	}
+)
+
+func (x TimedSkinType) Enum() *TimedSkinType {
+	p := new(TimedSkinType)
+	*p = x
+	return p
+}
+
+func (x TimedSkinType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TimedSkinType) Descriptor() protoreflect.EnumDescriptor {
+	return file_xls_enum_proto_enumTypes[833].Descriptor()
+}
+
+func (TimedSkinType) Type() protoreflect.EnumType {
+	return &file_xls_enum_proto_enumTypes[833]
+}
+
+func (x TimedSkinType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *TimedSkinType) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = TimedSkinType(num)
+	return nil
+}
+
+// Deprecated: Use TimedSkinType.Descriptor instead.
+func (TimedSkinType) EnumDescriptor() ([]byte, []int) {
+	return file_xls_enum_proto_rawDescGZIP(), []int{833}
+}
+
+type TimedSkinResType int32
+
+const (
+	TimedSkinResType_TSRT_NONE    TimedSkinResType = 0
+	TimedSkinResType_TSRT_UMG     TimedSkinResType = 1
+	TimedSkinResType_TSRT_TEXTURE TimedSkinResType = 2
+	TimedSkinResType_TSRT_SPRITE  TimedSkinResType = 3
+)
+
+// Enum value maps for TimedSkinResType.
+var (
+	TimedSkinResType_name = map[int32]string{
+		0: "TSRT_NONE",
+		1: "TSRT_UMG",
+		2: "TSRT_TEXTURE",
+		3: "TSRT_SPRITE",
+	}
+	TimedSkinResType_value = map[string]int32{
+		"TSRT_NONE":    0,
+		"TSRT_UMG":     1,
+		"TSRT_TEXTURE": 2,
+		"TSRT_SPRITE":  3,
+	}
+)
+
+func (x TimedSkinResType) Enum() *TimedSkinResType {
+	p := new(TimedSkinResType)
+	*p = x
+	return p
+}
+
+func (x TimedSkinResType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TimedSkinResType) Descriptor() protoreflect.EnumDescriptor {
+	return file_xls_enum_proto_enumTypes[834].Descriptor()
+}
+
+func (TimedSkinResType) Type() protoreflect.EnumType {
+	return &file_xls_enum_proto_enumTypes[834]
+}
+
+func (x TimedSkinResType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *TimedSkinResType) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = TimedSkinResType(num)
+	return nil
+}
+
+// Deprecated: Use TimedSkinResType.Descriptor instead.
+func (TimedSkinResType) EnumDescriptor() ([]byte, []int) {
+	return file_xls_enum_proto_rawDescGZIP(), []int{834}
+}
+
+type TimedSkinGender int32
+
+const (
+	TimedSkinGender_TSG_ALL    TimedSkinGender = 0
+	TimedSkinGender_TSG_MALE   TimedSkinGender = 1
+	TimedSkinGender_TSG_FEMALE TimedSkinGender = 2
+)
+
+// Enum value maps for TimedSkinGender.
+var (
+	TimedSkinGender_name = map[int32]string{
+		0: "TSG_ALL",
+		1: "TSG_MALE",
+		2: "TSG_FEMALE",
+	}
+	TimedSkinGender_value = map[string]int32{
+		"TSG_ALL":    0,
+		"TSG_MALE":   1,
+		"TSG_FEMALE": 2,
+	}
+)
+
+func (x TimedSkinGender) Enum() *TimedSkinGender {
+	p := new(TimedSkinGender)
+	*p = x
+	return p
+}
+
+func (x TimedSkinGender) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TimedSkinGender) Descriptor() protoreflect.EnumDescriptor {
+	return file_xls_enum_proto_enumTypes[835].Descriptor()
+}
+
+func (TimedSkinGender) Type() protoreflect.EnumType {
+	return &file_xls_enum_proto_enumTypes[835]
+}
+
+func (x TimedSkinGender) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Do not use.
+func (x *TimedSkinGender) UnmarshalJSON(b []byte) error {
+	num, err := protoimpl.X.UnmarshalJSONEnum(x.Descriptor(), b)
+	if err != nil {
+		return err
+	}
+	*x = TimedSkinGender(num)
+	return nil
+}
+
+// Deprecated: Use TimedSkinGender.Descriptor instead.
+func (TimedSkinGender) EnumDescriptor() ([]byte, []int) {
+	return file_xls_enum_proto_rawDescGZIP(), []int{835}
+}
+
 var File_xls_enum_proto protoreflect.FileDescriptor
 
 const file_xls_enum_proto_rawDesc = "" +
@@ -68847,7 +69048,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\bFFT_FLEE\x10\x01\x12\x14\n" +
 	"\x10FFT_FIGHT_TOWARD\x10\x02\x12\x13\n" +
 	"\x0fFFT_FIGHT_BLOCK\x10\x03\x12\x12\n" +
-	"\x0eFFT_FIGHT_LURK\x10\x04*\xfa_\n" +
+	"\x0eFFT_FIGHT_LURK\x10\x04*\xa2`\n" +
 	"\n" +
 	"ActionType\x12\f\n" +
 	"\bACT_NONE\x10\x00\x12\x0e\n" +
@@ -69036,7 +69237,8 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x10ACT_NPC_RETRIEVE\x10\xfd\x01\x12\x16\n" +
 	"\x11ACT_BLINDBOX_OPEN\x10\x8a\x02\x12\x1a\n" +
 	"\x15ACT_HAS_INTERACT_FLAG\x10\x8c\x02\x12\x1a\n" +
-	"\x15ACT_ADD_INTERACT_FLAG\x10\x8d\x02\x12\x1a\n" +
+	"\x15ACT_ADD_INTERACT_FLAG\x10\x8d\x02\x12&\n" +
+	"!ACT_REWARD_BY_CONGRA_PANEL_DETAIL\x10\x9b\x02\x12\x1a\n" +
 	"\x15ACT_HOME_PET_CHECK_IN\x10\xad\x02\x12\x1a\n" +
 	"\x15ACT_HOME_PET_GET_BACK\x10\xae\x02\x12\x16\n" +
 	"\x11ACT_HOME_PET_FEED\x10\xaf\x02\x12\x1c\n" +
@@ -74605,7 +74807,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12\x0e\n" +
 	"\n" +
 	"WH_FALLING\x10\v\x12\x11\n" +
-	"\rWH_DRILL_IMME\x10\f*\xa32\n" +
+	"\rWH_DRILL_IMME\x10\f*\xf42\n" +
 	"\x10FunctionEntrance\x12\n" +
 	"\n" +
 	"\x06FE_PET\x10\x01\x12\n" +
@@ -74878,7 +75080,10 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x0fFE_CARD_STICKER\x10\x84\x9e\xef+\x12\x19\n" +
 	"\x12FE_CHAT_MULTI_TEAM\x10\xd0\xf6\xa5\x04\x12\x1b\n" +
 	"\x14FE_CHAT_PRIVATE_CHAT\x10\xe0Ħ\x04\x12\x1a\n" +
-	"\x13FE_RPBT_SHARE_PHOTO\x10\x81\xb9\xdd.*q\n" +
+	"\x13FE_RPBT_SHARE_PHOTO\x10\x81\xb9\xdd.\x12\x19\n" +
+	"\x12FE_TIMED_UI_SKIN_1\x10\xc1\xbd\x9a/\x12\x19\n" +
+	"\x12FE_TIMED_UI_SKIN_2\x10½\x9a/\x12\x19\n" +
+	"\x12FE_TIMED_UI_SKIN_3\x10ý\x9a/*q\n" +
 	"\x17EntranceUnlockCondition\x12\x12\n" +
 	"\x0eEUC_ROLE_LEVEL\x10\x01\x12\x12\n" +
 	"\x0eEUC_STORY_FLAG\x10\x02\x12\x13\n" +
@@ -75739,7 +75944,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x10WCERS_PROCESSING\x10\x00\x12\x12\n" +
 	"\x0eWCERS_COMPLETE\x10\x01\x12\x0e\n" +
 	"\n" +
-	"WCERS_FAIL\x10\x02*\xfc\r\n" +
+	"WCERS_FAIL\x10\x02*\x99\x0e\n" +
 	"\fActivityType\x12\x18\n" +
 	"\x14ATP_ACTIVITY_SPECIAL\x10\x01\x12 \n" +
 	"\x1cATP_ACTIVITY_REWARD_BY_STAGE\x10\x02\x12\x1d\n" +
@@ -75816,7 +76021,8 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12ATP_PUBLIC_WELFARE\x10H\x12\x0f\n" +
 	"\vATP_ACADEMY\x10I\x12\x0f\n" +
 	"\vATP_COMPOSE\x10J\x12\x10\n" +
-	"\fATP_WXQQ_SUB\x10O*X\n" +
+	"\fATP_WXQQ_SUB\x10O\x12\x1b\n" +
+	"\x17ATP_VARIANT_PET_PREVIEW\x10T*X\n" +
 	"\x15ActivityLoginRequired\x12\x10\n" +
 	"\fALR_LOGIN_QQ\x10\x01\x12\x14\n" +
 	"\x10ALR_LOGIN_WECHAT\x10\x02\x12\x17\n" +
@@ -78956,7 +79162,23 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x1aActivityCoCreationTaskType\x12\x0e\n" +
 	"\n" +
 	"ACCTT_NONE\x10\x00\x12\x0f\n" +
-	"\vACCTT_TASKS\x10\x01"
+	"\vACCTT_TASKS\x10\x01*\x80\x01\n" +
+	"\rTimedSkinType\x12\r\n" +
+	"\tTSKT_NONE\x10\x00\x12\x19\n" +
+	"\x15TSKT_TELEPORT_LOADING\x10\x01\x12\x10\n" +
+	"\fTSKT_STANDBY\x10\x02\x12\x17\n" +
+	"\x13TSKT_LOBBY_ENTRANCE\x10\x03\x12\x1a\n" +
+	"\x16TSKT_MAINPAIL_ENTRANCE\x10\x04*R\n" +
+	"\x10TimedSkinResType\x12\r\n" +
+	"\tTSRT_NONE\x10\x00\x12\f\n" +
+	"\bTSRT_UMG\x10\x01\x12\x10\n" +
+	"\fTSRT_TEXTURE\x10\x02\x12\x0f\n" +
+	"\vTSRT_SPRITE\x10\x03*<\n" +
+	"\x0fTimedSkinGender\x12\v\n" +
+	"\aTSG_ALL\x10\x00\x12\f\n" +
+	"\bTSG_MALE\x10\x01\x12\x0e\n" +
+	"\n" +
+	"TSG_FEMALE\x10\x02"
 
 var (
 	file_xls_enum_proto_rawDescOnce sync.Once
@@ -78970,7 +79192,7 @@ func file_xls_enum_proto_rawDescGZIP() []byte {
 	return file_xls_enum_proto_rawDescData
 }
 
-var file_xls_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 833)
+var file_xls_enum_proto_enumTypes = make([]protoimpl.EnumInfo, 836)
 var file_xls_enum_proto_goTypes = []any{
 	(ECOLOGY_FEATURE)(0),                     // 0: dataconfig.ECOLOGY_FEATURE
 	(HABITAT_FLAG)(0),                        // 1: dataconfig.HABITAT_FLAG
@@ -79805,6 +80027,9 @@ var file_xls_enum_proto_goTypes = []any{
 	(ShinningWeekendPrivilege)(0),            // 830: dataconfig.ShinningWeekendPrivilege
 	(RollMelonPhase)(0),                      // 831: dataconfig.RollMelonPhase
 	(ActivityCoCreationTaskType)(0),          // 832: dataconfig.ActivityCoCreationTaskType
+	(TimedSkinType)(0),                       // 833: dataconfig.TimedSkinType
+	(TimedSkinResType)(0),                    // 834: dataconfig.TimedSkinResType
+	(TimedSkinGender)(0),                     // 835: dataconfig.TimedSkinGender
 }
 var file_xls_enum_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -79824,7 +80049,7 @@ func file_xls_enum_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_xls_enum_proto_rawDesc), len(file_xls_enum_proto_rawDesc)),
-			NumEnums:      833,
+			NumEnums:      836,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,
