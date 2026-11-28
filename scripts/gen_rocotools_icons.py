@@ -1,16 +1,17 @@
-"""把主工程 embed 的宠物 webp 同步成 RocoTools 的 png 图标(独立静态资源,仓库内无其它脚本产出)。
+"""把主工程 embed 的宠物/技能 webp 图标同步成 RocoTools 的 png(独立静态资源,仓库内无其它脚本产出)。
 
 RocoTools 自带 src/assets/data/pets.json,其 JL_res(全身大图)与 JL_small_res(小头像)按
 **原始解包文件名**(老宠 `JL_xxx`、新宠 `img_xxx_001_Res`)引用贴图;RocoTools 前端
 icons.js 拼成 `icons/pets256/<名>.png` 与 `icons/pets/<名>.png`。游戏更新新增精灵后,
 这套 png 不会自动跟上(命名也从 JL_* 变成 img_*_Res),于是新精灵卡片空白。
 
-本脚本按 pets.json 的名字,从主工程已 embed 的 webp 转 png 补进 RocoTools/public/icons:
+本脚本按 pets.json / skills.json 的名字,从主工程已 embed 的 webp 转 png 补进 RocoTools/public/icons:
   - pets256/<名>.png  ← img/Pet256/<名>.webp(回退 Pet1024/<名>、去 JL_ 前缀)
   - pets/<名>.png     ← img/HeadIcon/<petbase_id>.webp(小头像按 id 取)
+  - skills/<名>.png   ← img/skill/<技能图标原名>.webp(图标名不等于技能 id,必须照 icon 字段取)
 webp 转码确定性,默认跳过已存在;--force 强制重编。
 
-前置:先跑 scripts/gen_images.py 让主工程 img/ 有对应 webp。
+前置:先跑 scripts/gen_images.py 与 scripts/gen_icons.py 让主工程 img/ 有对应 webp。
 运行(任意目录均可,自动锚定仓库根;需 pillow):
     uv run python scripts/gen_rocotools_icons.py [--force]
 """
@@ -25,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORCE = "--force" in sys.argv[1:]
 IMG = os.path.join(ROOT, "internal", "gamedata", "data", "img")
 PETS_JSON = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "pets.json")
+SKILLS_JSON = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "skills.json")
 OUT = os.path.join(ROOT, "RocoTools", "public", "icons")
 
 
@@ -100,6 +102,19 @@ def main() -> None:
     run(big, "pets256", lambda n, _id: src256(n))
     run(small, "pets", lambda n, pid: os.path.join(IMG, "HeadIcon", str(pid) + ".webp")
         if os.path.exists(os.path.join(IMG, "HeadIcon", str(pid) + ".webp")) else "")
+
+    if os.path.exists(SKILLS_JSON):
+        with open(SKILLS_JSON, encoding="utf-8") as f:
+            skills = json.load(f)
+        icons = OrderedDict()  # 图标原名 -> 原名(去重保序;同名被多个技能共用)
+        for s in skills:
+            n = texname(s.get("icon"))
+            if n:
+                icons.setdefault(n, n)
+        os.makedirs(os.path.join(OUT, "skills"), exist_ok=True)
+        run(icons, "skills", lambda n, _x: os.path.join(IMG, "skill", n + ".webp")
+            if os.path.exists(os.path.join(IMG, "skill", n + ".webp")) else "")
+
     print(f"-> {OUT}(--force 可强制重编)")
 
 

@@ -158,6 +158,13 @@ def copy_texture(ref: str, dst: str) -> str | None:
     return None
 
 
+def copy_or_crop(ref: str, dst: str) -> str | None:
+    """SKILL_CONF.icon 绝大多数是独立 Texture2D,但「逃跑/更换/噩梦纠缠」是 Combat 图集里的
+    PaperSprite(只导出 JSON 没有 PNG),整张转码会失败,得回退按 UV 裁切。"""
+    why = copy_texture(ref, dst)
+    return None if why is None else crop_sprite(ref, dst)
+
+
 # ── 各组:枚举图标资产引用 ─────────────────────────────────
 
 # filter 组只收 names.json filter_icons 实际输出的三组(与 gen_gamedata 同一白名单):
@@ -236,7 +243,7 @@ def main():
     total += gen_group("worldmap", list(WORLDMAP), crop_sprite)
     total += gen_group("worldmap", list(WORLDMAP_TEX), copy_texture)
     total += gen_group("medal", icon_refs("MEDAL_CONF", "icon"), copy_texture)
-    total += gen_group("skill", icon_refs("SKILL_CONF", "icon"), copy_texture)
+    total += gen_group("skill", icon_refs("SKILL_CONF", "icon"), copy_or_crop)
     total += gen_group("egg", egg_icon_refs(), copy_texture)
     total += gen_group("egg", eggtype_icon_refs(), crop_sprite)
     print(f"-> {OUT_ROOT}(--force 可强制重编)")
