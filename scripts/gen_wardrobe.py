@@ -271,7 +271,8 @@ def main():
                    for i in (r.get("item_id") or []) if (g, str(i)) in folder_code]
             if len(ids) >= 2:
                 suits.append({"id": r.get("id"), "name": r.get("name") or f"套装{r.get('id')}",
-                              "gender": g, "items": ids})
+                              "gender": g, "items": ids,
+                              "total": len(r.get("item_id") or [])})
     print(f"套装 {len(suits)} 套(至少 2 件有网格)")
 
     # 1) 网格:一次批量导全部缺失的 SKM(含两具身体)
@@ -389,26 +390,29 @@ def main():
             if os.path.exists(png):
                 to_webp(png, dst)
     # 3.5) MatID 分区上色:region0 保留 base,region n 用 ColorID/Ramp 行颜色替换
+    # 默认关:avatar 族 ColorID 根默认全白,合成会把正常 diffuse 的区域刷白(白块回归);
+    # 显式写色的件才可能受益,需要时 WARDROBE_MATID=1 手动开。
     comp = 0
-    for fd in folders:
-        for mi, tid, colors in fd.get("layers", []):
-            base = fd["mats"].get(mi)
-            idp = os.path.join(TEX, tid + ".webp")
-            if not (base and os.path.exists(os.path.join(TEX, base + ".webp")) and os.path.exists(idp)):
-                continue
-            b = Image.open(os.path.join(TEX, base + ".webp")).convert("RGB")
-            idim = Image.open(idp).convert("RGB").resize(b.size, Image.NEAREST)
-            bch = idim.split()[2]
-            for r, hexv in colors.items():
-                mask = bch.point(lambda v, r=r: 255 if v == r else 0)
-                if mask.getextrema() == (0, 0):
+    if os.environ.get("WARDROBE_MATID") == "1":
+        for fd in folders:
+            for mi, tid, colors in fd.get("layers", []):
+                base = fd["mats"].get(mi)
+                idp = os.path.join(TEX, tid + ".webp")
+                if not (base and os.path.exists(os.path.join(TEX, base + ".webp")) and os.path.exists(idp)):
                     continue
-                col = Image.new("RGB", b.size, tuple(int(hexv[i:i + 2], 16) for i in (0, 2, 4)))
-                b = Image.composite(col, b, mask)
-            dst = os.path.join(TEX, base + "_C.webp")
-            b.save(dst, "WEBP", quality=88, method=4)
-            fd["mats"][mi] = base + "_C"
-            comp += 1
+                b = Image.open(os.path.join(TEX, base + ".webp")).convert("RGB")
+                idim = Image.open(idp).convert("RGB").resize(b.size, Image.NEAREST)
+                bch = idim.split()[2]
+                for r, hexv in colors.items():
+                    mask = bch.point(lambda v, r=r: 255 if v == r else 0)
+                    if mask.getextrema() == (0, 0):
+                        continue
+                    col = Image.new("RGB", b.size, tuple(int(hexv[i:i + 2], 16) for i in (0, 2, 4)))
+                    b = Image.composite(col, b, mask)
+                dst = os.path.join(TEX, base + "_C.webp")
+                b.save(dst, "WEBP", quality=88, method=4)
+                fd["mats"][mi] = base + "_C"
+                comp += 1
     print(f"[3.5] MatID 分区合成 {comp} 个材质")
 
     items = []
