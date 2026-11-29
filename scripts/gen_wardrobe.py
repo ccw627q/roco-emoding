@@ -142,14 +142,18 @@ def glb_json(path):
 def glb_bounds(path):
     js = glb_json(path)
     accs = js.get("accessors", [])
-    lo, hi = 9.0, -9.0
+    lo = [9.0, 9.0, 9.0]
+    hi = [-9.0, -9.0, -9.0]
     for mesh in js.get("meshes", []):
         for prim in mesh.get("primitives", []):
             idx = prim.get("attributes", {}).get("POSITION")
             acc = accs[idx] if isinstance(idx, int) and idx < len(accs) else None
-            if acc and "min" in acc:
-                lo, hi = min(lo, acc["min"][1]), max(hi, acc["max"][1])
-    return [round(lo, 3), round(hi, 3)] if hi > lo else None
+            if acc and "min" in acc and "max" in acc:
+                lo = [min(lo[i], acc["min"][i]) for i in range(3)]
+                hi = [max(hi[i], acc["max"][i]) for i in range(3)]
+    if hi[1] <= lo[1]:
+        return None, None
+    return [round(lo[1], 3), round(hi[1], 3)], [round(v, 3) for v in lo + hi]
 
 
 def main():
@@ -330,12 +334,13 @@ def main():
             mk = set(masked)
             fd["mats"] = {k: v for k, v in fd.get("mats", {}).items() if f"tex/{v}.webp" not in mk}
         nm, tn = conf.get(fd["item"], ("", ""))
+        yb, bb = glb_bounds(glb)
         items.append({
             "id": f"{fd['gender']}_{fd['code']}_{fd['item']}",
             "name": nm or f"{CODE2TYPE[fd['code']]} {fd['item']}",
             "gender": fd["gender"], "code": fd["code"],
             "type": tn or CODE2TYPE[fd["code"]],
-            "glb": f"mesh/{fd['skm']}.glb", "y": glb_bounds(glb),
+            "glb": f"mesh/{fd['skm']}.glb", "y": yb, "bb": bb,
             "tex": tex, "sat": sat, "masked": masked,
             "mats": {mi: f"tex/{n}.webp" for mi, n in fd.get("mats", {}).items()
                      if os.path.exists(os.path.join(TEX, n + ".webp"))},
