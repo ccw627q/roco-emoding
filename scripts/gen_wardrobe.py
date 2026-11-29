@@ -148,6 +148,18 @@ def main():
             index.setdefault(os.path.basename(p)[:-7], p)
     print(f"索引 {len(index)} 个资产")
 
+    # 名字/类型:FASHION_ITEM_CONF.id 就是 Avatar 夹编号,switch_id 是异性变体夹
+    conf = {}
+    confp = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
+                         "BinDataCompressed", "FASHION_ITEM_CONF.json")
+    if os.path.exists(confp):
+        for r in json.load(open(confp, encoding="utf-8")).get("RocoDataRows", {}).values():
+            pair = (r.get("name") or "", r.get("type_name") or "")
+            for k in (r.get("id"), r.get("switch_id")):
+                if k and str(k) not in conf:
+                    conf[str(k)] = pair
+    print(f"时装配置 {len(conf)} 个编号可命名")
+
     # 1) 网格:一次批量导全部缺失的 SKM(含两具身体)
     need = [fd["path"] for fd in folders
             if FORCE or not os.path.exists(os.path.join(MESH, fd["skm"] + ".glb"))]
@@ -230,12 +242,16 @@ def main():
             if os.path.exists(p):
                 tex.append(f"tex/{n}.webp")
                 sat.append(sat_of(p))
+        nm, tn = conf.get(fd["item"], ("", ""))
         items.append({
             "id": f"{fd['gender']}_{fd['code']}_{fd['item']}",
-            "gender": fd["gender"], "code": fd["code"], "type": CODE2TYPE[fd["code"]],
+            "name": nm or f"{CODE2TYPE[fd['code']]} {fd['item']}",
+            "gender": fd["gender"], "code": fd["code"],
+            "type": tn or CODE2TYPE[fd["code"]],
             "glb": f"mesh/{fd['skm']}.glb", "y": glb_bounds(glb),
             "tex": tex, "sat": sat,
-            "default": max(range(len(sat)), key=lambda i: sat[i]) if sat else 0,
+            # 默认配色用 1 号(游戏内默认);1 号是白模时才退到最艳那套
+            "default": 0 if sat and sat[0] > 0.05 else (max(range(len(sat)), key=lambda i: sat[i]) if sat else 0),
         })
     body = {}
     for g, mats in body_mats.items():
