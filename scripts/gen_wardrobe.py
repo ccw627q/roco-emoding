@@ -228,6 +228,13 @@ def main():
             png = raw_png(index[n])
             if os.path.exists(png):
                 to_webp(png, dst)
+    # 眼睛等贴图男女共用同一张,want 只能记一个目标名,这里按 (性别,材质) 再补一遍
+    for (g, m), n in body_pick.items():
+        dst = os.path.join(TEX, f"body_{g}_{n}.webp")
+        if n in index and not os.path.exists(dst):
+            png = raw_png(index[n])
+            if os.path.exists(png):
+                to_webp(png, dst)
     items = []
     for fd in folders:
         glb = os.path.join(MESH, fd["skm"] + ".glb")
