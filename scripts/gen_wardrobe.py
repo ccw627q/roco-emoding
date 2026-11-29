@@ -94,6 +94,24 @@ def sat_of(path):
     return round((mx - mn) / mx, 3) if mx else 0.0
 
 
+def mi_base(jf):
+    """MI 属性 JSON 里 TextureParameterValues 的 BaseTex = 权威 diffuse 贴图名。"""
+    try:
+        d = json.load(open(jf, encoding="utf-8", errors="replace"))
+    except Exception:
+        return ""
+    for o in (d if isinstance(d, list) else [d]):
+        for t in ((o or {}).get("Properties") or {}).get("TextureParameterValues") or []:
+            if t.get("ParameterInfo", {}).get("Name") == "BaseTex":
+                pv = t.get("ParameterValue") or {}
+                raw = pv.get("ObjectName") or ""
+                q = re.search(r"'([^']+)'", raw)          # Texture2D'/Game/.../T_x.T_x' 形式
+                nm = (q.group(1) if q else raw).split("/")[-1].split(".")[0]
+                if nm:
+                    return nm
+    return ""
+
+
 def glb_json(path):
     with open(path, "rb") as f:
         data = f.read()
@@ -125,18 +143,22 @@ def main():
 
     listing = cached(LIST_CACHE, lambda: unpack("--no-exclude", "--list", "--filter", HUMAN))
     folders, blocks = [], {}
-    for line in listing.splitlines():
-        path = line.split("\t")[0]
-        m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(.+)\.uasset", path)
-        if not m:
-            continue
-        key = (m.group(1), m.group(2), m.group(3))
-        if m.group(2) in CODE2TYPE and m.group(4).startswith("SKM_"):
+    lines = [l.split("\t")[0] for l in listing.splitlines()]
+    # 两遍:路径排序里 Mat/ 在 SKM_ 前面,单遍扫描时夹子还没登记,Mat 行会被丢掉
+    for path in lines:
+        m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(SKM_[A-Za-z0-9_]+)\.uasset", path)
+        if m and m.group(2) in CODE2TYPE:
+            key = (m.group(1), m.group(2), m.group(3))
             if key not in blocks:
                 blocks[key] = []
                 folders.append({"gender": key[0], "code": key[1], "item": key[2],
                                 "skm": m.group(4), "path": path})
-        elif key in blocks and m.group(4).startswith("Tex/"):
+    for path in lines:
+        m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(.+)\.uasset", path)
+        if not m:
+            continue
+        key = (m.group(1), m.group(2), m.group(3))
+        if key in blocks and (m.group(4).startswith("Tex/") or m.group(4).startswith("Mat/")):
             blocks[key].append(path)
     print(f"服装 {len(folders)} 件")
 
@@ -175,6 +197,12 @@ def main():
             if f.endswith(".glb"):
                 os.replace(os.path.join(root, f), os.path.join(MESH, f))
 
+    # 1.5) 服装材质 JSON:MI 的 BaseTex 才是权威 diffuse(夹里还有 _Im_ 内衬等约定匹配不到的贴图)
+    mi_all = [p for fd in folders for p in blocks[(fd["gender"], fd["code"], fd["item"])]
+              if "/Mat/MI_" in p and (FORCE or not os.path.exists(os.path.join(RAW, p[:-7] + ".json")))]
+    print(f"[1.5] 服装材质 JSON 待导 {len(mi_all)}")
+    export(mi_all, RAW)
+
     # 2) 身体材质 JSON(读贴图引用用)
     body_mats = {}
     mi_virtual = {}
@@ -195,10 +223,27 @@ def main():
     want = {}  # 索引名 -> TEX 里文件名
     body_pick = {}  # (gender, material) -> 索引名
     for fd in folders:
-        for p in blocks[(fd["gender"], fd["code"], fd["item"])]:
-            b = os.path.basename(p)
-            if b.endswith("_D.uasset"):
-                want[b[:-7]] = b[:-7]
+        key = (fd["gender"], fd["code"], fd["item"])
+        mats, ncw = {}, 1
+        for p in blocks[key]:
+            b = os.path.basename(p)[:-7]
+            if not b.startswith("MI_"):
+                continue
+            base = mi_base(os.path.join(RAW, p[:-7] + ".json"))
+            if not base or base not in index:
+                continue
+            mats[b] = base
+            want[base] = base
+            # 配色位 = 去掉 _Im/_Outline 后缀后的末位数字(单品夹 id 末位恒为 1)
+            stem = re.sub(r"_(Im|Outline)$", "", b)
+            if stem[-1].isdigit():
+                ncw = max(ncw, int(stem[-1]))
+        fd["mats"], fd["ncw"] = mats, ncw
+        if not mats:  # 材质 JSON 全缺时退回夹内约定
+            for p in blocks[key]:
+                b = os.path.basename(p)
+                if b.endswith("_D.uasset"):
+                    want[b[:-7]] = b[:-7]
     for g, mats in body_mats.items():
         for m in mats:
             virt = mi_virtual.get(m) or index.get(m)
@@ -257,6 +302,9 @@ def main():
             "type": tn or CODE2TYPE[fd["code"]],
             "glb": f"mesh/{fd['skm']}.glb", "y": glb_bounds(glb),
             "tex": tex, "sat": sat,
+            "mats": {mi: f"tex/{n}.webp" for mi, n in fd.get("mats", {}).items()
+                     if os.path.exists(os.path.join(TEX, n + ".webp"))},
+            "ncw": fd.get("ncw", 1),
             # 默认配色用 1 号(游戏内默认);1 号是白模时才退到最艳那套
             "default": 0 if sat and sat[0] > 0.05 else (max(range(len(sat)), key=lambda i: sat[i]) if sat else 0),
         })

@@ -1,0 +1,29 @@
+diff --git a/CUE4Parse/UE4/Assets/Exports/Material/UMaterialInstance.cs b/CUE4Parse/UE4/Assets/Exports/Material/UMaterialInstance.cs
+index 189e474..9c1ca27 100644
+--- a/CUE4Parse/UE4/Assets/Exports/Material/UMaterialInstance.cs
++++ b/CUE4Parse/UE4/Assets/Exports/Material/UMaterialInstance.cs
+@@ -97,9 +97,21 @@ public override void Deserialize(FAssetArchive Ar, long validPos)
+             Ar.Position += 8; // 0.0f and 1.0f, for all
+         if (Ar.Game is GAME_RocoKingdomWorld && bHasStaticPermutationResource)
+         {
+-            // Additional DynamicSwitchParameters
+-            CustomGameData = Ar.ReadArray(() => new FRKWStaticSwitchParameter(Ar));
+-            Ar.Position += 4;
++            // Additional DynamicSwitchParameters. 计数布局与上游假设不符时会读到垃圾 count
++            // 直接抛 OverflowException 并把整个 MI 的导出带走;属性块(贴图/标量/开关参数)
++            // 在此之前已解析完,这里失败只丢尾部的 switch 数组,不应连累整份 json。
++            var savedRkw = Ar.Position;
++            try
++            {
++                CustomGameData = Ar.ReadArray(() => new FRKWStaticSwitchParameter(Ar));
++                Ar.Position += 4;
++            }
++            catch (Exception e)
++            {
++                Log.Warning(e, "Roco DynamicSwitch tail unreadable, salvaging property block only.");
++                Ar.Position = savedRkw;
++                CustomGameData = null;
++            }
+         }
+     }
+ 
