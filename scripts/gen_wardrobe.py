@@ -94,6 +94,21 @@ def sat_of(path):
     return round((mx - mn) / mx, 3) if mx else 0.0
 
 
+def mask_like(path):
+    """MatID/调色板包当 diffuse 用会渲染成棋盘格:特征是硬边密度极高(色块交界占比大)。
+    真 diffuse(含大片平涂的羽毛/校服)硬边占比很低,不会误判。"""
+    im = Image.open(path).convert("RGB").resize((128, 128), Image.NEAREST)
+    px = im.load()
+    edge = tot = 0
+    for y in range(0, 128, 2):
+        for x in range(0, 126, 2):
+            a, b = px[x, y], px[x + 2, y]
+            tot += 1
+            if abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > 180:
+                edge += 1
+    return (edge / tot) > 0.18
+
+
 def mi_base(jf):
     """MI 属性 JSON 里 TextureParameterValues 的 BaseTex = 权威 diffuse 贴图名。"""
     try:
@@ -181,6 +196,21 @@ def main():
                 if k and str(k) not in conf:
                     conf[str(k)] = pair
     print(f"时装配置 {len(conf)} 个编号可命名")
+
+    # 套装:FASHION_SUITS_CONF.item_id 就是 FASHION_ITEM_CONF.id(=Avatar 夹编号),按性别拼清单 id
+    folder_code = {(fd["gender"], fd["item"]): fd["code"] for fd in folders}
+    suits = []
+    suitp = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
+                         "BinDataCompressed", "FASHION_SUITS_CONF.json")
+    if os.path.exists(suitp):
+        for r in json.load(open(suitp, encoding="utf-8")).get("RocoDataRows", {}).values():
+            g = f"PC{r.get('gender')}"
+            ids = [f"{g}_{folder_code[(g, str(i))]}_{i}"
+                   for i in (r.get("item_id") or []) if (g, str(i)) in folder_code]
+            if len(ids) >= 2:
+                suits.append({"id": r.get("id"), "name": r.get("name") or f"套装{r.get('id')}",
+                              "gender": g, "items": ids})
+    print(f"套装 {len(suits)} 套(至少 2 件有网格)")
 
     # 1) 网格:一次批量导全部缺失的 SKM(含两具身体)
     need = [fd["path"] for fd in folders
@@ -288,12 +318,17 @@ def main():
         names = sorted({os.path.basename(p)[:-7]
                         for p in blocks[(fd["gender"], fd["code"], fd["item"])]
                         if os.path.basename(p).endswith("_D.uasset")})
-        tex, sat = [], []
+        tex, sat, masked = [], [], []
         for n in names:
             p = os.path.join(TEX, n + ".webp")
             if os.path.exists(p):
                 tex.append(f"tex/{n}.webp")
                 sat.append(sat_of(p))
+                if mask_like(p):
+                    masked.append(f"tex/{n}.webp")
+        if masked:  # 遮罩包不能当 diffuse,从权威映射里也剔掉,前端渲染成中性灰
+            mk = set(masked)
+            fd["mats"] = {k: v for k, v in fd.get("mats", {}).items() if f"tex/{v}.webp" not in mk}
         nm, tn = conf.get(fd["item"], ("", ""))
         items.append({
             "id": f"{fd['gender']}_{fd['code']}_{fd['item']}",
@@ -301,7 +336,7 @@ def main():
             "gender": fd["gender"], "code": fd["code"],
             "type": tn or CODE2TYPE[fd["code"]],
             "glb": f"mesh/{fd['skm']}.glb", "y": glb_bounds(glb),
-            "tex": tex, "sat": sat,
+            "tex": tex, "sat": sat, "masked": masked,
             "mats": {mi: f"tex/{n}.webp" for mi, n in fd.get("mats", {}).items()
                      if os.path.exists(os.path.join(TEX, n + ".webp"))},
             "ncw": fd.get("ncw", 1),
@@ -318,7 +353,7 @@ def main():
         body[g] = {"glb": f"mesh/SKM_{g}.glb", "textures": textures}
         print(f"身体 {g}: 材质 {len(mats)},贴图 {len(textures)}")
     with open(MANIFEST, "w", encoding="utf-8") as f:
-        json.dump({"items": items, "body": body,
+        json.dump({"items": items, "body": body, "suits": suits,
                    "slots": [{"code": c, "type": t} for c, t in CODE2TYPE.items()]},
                   f, ensure_ascii=False)
     print(f"[4/4] -> {MANIFEST}({len(items)} 件)")
