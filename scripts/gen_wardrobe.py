@@ -39,6 +39,59 @@ CODE2TYPE = {"Cup": "上衣", "Ps": "下装", "Se": "鞋子", "So": "袜子", "B
              "Ge": "手饰", "Ht": "帽子", "Hi": "头饰", "Hg": "头套", "Hp": "头套",
              "Ms": "口罩", "Fi": "面饰", "Wh": "玩偶服"}
 TEX_SIDE = 512
+RAMP = "T_AllDebugRamp"
+RAMP_PATH = "NRC/Content/ArtRes/AnimSequence/Human/CommonTex/CommonRampTex/T_AllDebugRamp.uasset"
+
+
+def mi_props(jf):
+    try:
+        d = json.load(open(jf, encoding="utf-8", errors="replace"))
+    except Exception:
+        return {}
+    for o in (d if isinstance(d, list) else [d]):
+        if (o or {}).get("Type") == "MaterialInstanceConstant":
+            return o.get("Properties") or {}
+    return {}
+
+
+def tex_param(props, name):
+    for t in props.get("TextureParameterValues") or []:
+        if t.get("ParameterInfo", {}).get("Name") == name:
+            q = re.search(r"'([^']+)'", (t.get("ParameterValue") or {}).get("ObjectName") or "")
+            nm = (q.group(1) if q else "").split("/")[-1].split(".")[0]
+            if nm:
+                return nm
+    return ""
+
+
+def vec_hex(props, name):
+    for v in props.get("VectorParameterValues") or []:
+        if v.get("ParameterInfo", {}).get("Name") == name:
+            return (v.get("ParameterValue") or {}).get("Hex") or ""
+    return ""
+
+
+def sca_val(props, name):
+    for s in props.get("ScalarParameterValues") or []:
+        if s.get("ParameterInfo", {}).get("Name") == name:
+            return s.get("ParameterValue")
+    return None
+
+
+def ramp_hex(rid):
+    """RampTex 第 rid 行中点颜色(行高 1px,256 行)。"""
+    global _RAMP_IM
+    if _RAMP_IM is None:
+        p = os.path.join(TEX, RAMP + ".webp")
+        if not os.path.exists(p):
+            return ""
+        _RAMP_IM = Image.open(p).convert("RGB")
+    w, h = _RAMP_IM.size
+    y = min(int(rid) * max(1, h // 256), h - 1)
+    return "%02X%02X%02X" % _RAMP_IM.getpixel((w // 2, y))
+
+
+_RAMP_IM = None
 
 
 def unpack(*args, ok=(0,)):
@@ -95,18 +148,23 @@ def sat_of(path):
 
 
 def mask_like(path):
-    """MatID/调色板包当 diffuse 用会渲染成棋盘格:特征是硬边密度极高(色块交界占比大)。
-    真 diffuse(含大片平涂的羽毛/校服)硬边占比很低,不会误判。"""
+    """MatID/调色板包当 diffuse 用会渲染成棋盘格:特征是硬边密度高 **且** 量化色数极少。
+    真 diffuse 即使带烘焙描边线稿(硬边也多)色数仍然很多,不会误判。"""
     im = Image.open(path).convert("RGB").resize((128, 128), Image.NEAREST)
-    px = im.load()
+    px = list(im.getdata())
+    pix = im.load()
     edge = tot = 0
     for y in range(0, 128, 2):
         for x in range(0, 126, 2):
-            a, b = px[x, y], px[x + 2, y]
+            a, b = pix[x, y], pix[x + 2, y]
             tot += 1
             if abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > 180:
                 edge += 1
-    return (edge / tot) > 0.18
+    if (edge / tot) <= 0.18:
+        return False
+    q = {(r >> 5, g >> 5, b >> 5) for r, g, b in px}
+    # 真遮罩包:硬边多且色数极少;解码坏掉的 mip0 占位符:硬边极多(>0.30) regardless 色数
+    return len(q) <= 12 or (edge / tot) > 0.30
 
 
 def mi_base(jf):
@@ -258,7 +316,7 @@ def main():
     body_pick = {}  # (gender, material) -> 索引名
     for fd in folders:
         key = (fd["gender"], fd["code"], fd["item"])
-        mats, ncw = {}, 1
+        mats, ncw, layers = {}, 1, []
         for p in blocks[key]:
             b = os.path.basename(p)[:-7]
             if not b.startswith("MI_"):
@@ -268,11 +326,27 @@ def main():
                 continue
             mats[b] = base
             want[base] = base
+            # MatID 分区上色:游戏用 RampMergeToBaseColor 按 MatID 把 ColorID/Ramp 行颜色并进 base
+            props = mi_props(os.path.join(RAW, p[:-7] + ".json"))
+            tid = tex_param(props, "MatID")
+            if tid in index:
+                colors = {}
+                for r in range(1, 6):
+                    hexv = vec_hex(props, f"ColorID{r + 1}")
+                    if not hexv:
+                        rid = sca_val(props, f"RampID{r + 1}")
+                        hexv = ramp_hex(rid) if rid is not None else ""
+                    if hexv:
+                        colors[r] = hexv
+                if colors:
+                    layers.append((b, tid, colors))
+                    want[tid] = tid
+                    want.setdefault(RAMP, RAMP)
             # 配色位 = 去掉 _Im/_Outline 后缀后的末位数字(单品夹 id 末位恒为 1)
             stem = re.sub(r"_(Im|Outline)$", "", b)
             if stem[-1].isdigit():
                 ncw = max(ncw, int(stem[-1]))
-        fd["mats"], fd["ncw"] = mats, ncw
+        fd["mats"], fd["ncw"], fd["layers"] = mats, ncw, layers
         if not mats:  # 材质 JSON 全缺时退回夹内约定
             for p in blocks[key]:
                 b = os.path.basename(p)
@@ -314,6 +388,29 @@ def main():
             png = raw_png(index[n])
             if os.path.exists(png):
                 to_webp(png, dst)
+    # 3.5) MatID 分区上色:region0 保留 base,region n 用 ColorID/Ramp 行颜色替换
+    comp = 0
+    for fd in folders:
+        for mi, tid, colors in fd.get("layers", []):
+            base = fd["mats"].get(mi)
+            idp = os.path.join(TEX, tid + ".webp")
+            if not (base and os.path.exists(os.path.join(TEX, base + ".webp")) and os.path.exists(idp)):
+                continue
+            b = Image.open(os.path.join(TEX, base + ".webp")).convert("RGB")
+            idim = Image.open(idp).convert("RGB").resize(b.size, Image.NEAREST)
+            bch = idim.split()[2]
+            for r, hexv in colors.items():
+                mask = bch.point(lambda v, r=r: 255 if v == r else 0)
+                if mask.getextrema() == (0, 0):
+                    continue
+                col = Image.new("RGB", b.size, tuple(int(hexv[i:i + 2], 16) for i in (0, 2, 4)))
+                b = Image.composite(col, b, mask)
+            dst = os.path.join(TEX, base + "_C.webp")
+            b.save(dst, "WEBP", quality=88, method=4)
+            fd["mats"][mi] = base + "_C"
+            comp += 1
+    print(f"[3.5] MatID 分区合成 {comp} 个材质")
+
     items = []
     for fd in folders:
         glb = os.path.join(MESH, fd["skm"] + ".glb")
@@ -330,9 +427,10 @@ def main():
                 sat.append(sat_of(p))
                 if mask_like(p):
                     masked.append(f"tex/{n}.webp")
-        if masked:  # 遮罩包不能当 diffuse,从权威映射里也剔掉,前端渲染成中性灰
+        if masked:  # 遮罩包/坏解码不能当 diffuse,从权威映射里也剔掉(含合成后的 _C 名),前端渲染成中性灰
             mk = set(masked)
-            fd["mats"] = {k: v for k, v in fd.get("mats", {}).items() if f"tex/{v}.webp" not in mk}
+            fd["mats"] = {k: v for k, v in fd.get("mats", {}).items()
+                          if f"tex/{v[:-2] if v.endswith('_C') else v}.webp" not in mk}
         nm, tn = conf.get(fd["item"], ("", ""))
         yb, bb = glb_bounds(glb)
         items.append({
