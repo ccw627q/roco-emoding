@@ -560,9 +560,11 @@ def main():
         }
         if fd["skm"].startswith("SM_"):
             item["static"] = True   # 静态网格(无骨骼),前端按插槽件摆放
-            if hw_type.get(fd["skm"], 0) and bb:
-                # 绕中心建模的件:把包围盒下沿抬到帽檐高度(尖顶帽/头顶宠物都不会陷进头)
-                item["hx"] = round(HEAD_BRIM_X - bb[0], 3)
+        # 绕自身中心建模的件(HEADWEAR_TYPE_CONF.HeadWearType 非 0):把包围盒下沿抬到帽檐高度。
+        # 不只 SM_:朔夜伊芙的头饰是 SKM_ 但同样没有共享骨架(自带 Bone_TouShi_* 骨链),
+        # 前端走的是同一条头骨矩阵路径,不补就挂在脖子上。表里 SKM 侧非 0 的只有这 2 条。
+        if hw_type.get(fd["skm"], 0) and bb:
+            item["hx"] = round(HEAD_BRIM_X - bb[0], 3)
         base_items[(fd["gender"], fd["item"])] = item
         if fd["code"] == "Hr":
             continue   # 发型夹只当模板,按套装引用的沙龙发型单独建件(名字/默认配色来自配置)
