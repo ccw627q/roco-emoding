@@ -246,7 +246,7 @@ def convert_pets(bin_dir, output_dir):
         entry = OrderedDict()
         entry['id'] = pet.get('id', pet_id)
         entry['name'] = pet.get('name', '')
-        entry['form'] = None
+        entry['form'] = pet.get('form') or None
 
         desc = ''
         if petbase_loc and pet_id_str in petbase_loc:
