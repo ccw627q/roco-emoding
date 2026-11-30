@@ -1,6 +1,7 @@
 ﻿# RocoTools 全自动数据更新脚本
 # 一键完成: 解包 pak → 解码 .bytes → 转换为 RocoTools 格式
 # 用法: E:\rocom-capture\auto_update.ps1
+#   -WithWardrobe    额外更新 3D 衣柜资产(清路径缓存 + gen_wardrobe.py, 冷跑 15-25 分钟)
 # 增量模式: 只导出更新的文件, 首次运行或游戏更新后自动全量导出
 #
 # V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto)
@@ -10,6 +11,10 @@
 #     • 未压缩大文件: 按 4KB 分块解密
 #   - V12 SM4 变体: 客户端自定义非置换 S-box ✓ 2026-11-05 起支持
 #     • 全部 V11/V12 PAK 挂载成功
+
+param(
+    [switch]$WithWardrobe
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -192,6 +197,36 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-OK "转换完成"
 
+# 可选 Step: 3D 衣柜资产(网格/贴图/wardrobe.json)
+# 默认不跑: 冷跑 15-25 分钟且产出约 300MB, 只有游戏新增时装/套装时才需要
+if ($WithWardrobe) {
+    Write-Host ""
+    Write-Host "[可选] 更新 3D 衣柜资产..." -ForegroundColor Yellow
+    $WARDROBE_ROOT = "E:\rocom-capture\RocoTools\public\wardrobe"
+    $GEN_WARDROBE = "E:\rocom-capture\scripts\gen_wardrobe.py"
+    if (-not (Test-Path $GEN_WARDROBE)) {
+        Write-Warn "生成器不存在: $GEN_WARDROBE"
+    } else {
+        # 路径缓存必须清掉, 否则游戏新增的模型/贴图扫不到
+        foreach ($cache in @("$WARDROBE_ROOT\.avatar_list.txt", "$WARDROBE_ROOT\.index.txt")) {
+            if (Test-Path $cache) {
+                Remove-Item -LiteralPath $cache -Force
+                Write-Host "  已清缓存: $cache" -ForegroundColor Gray
+            }
+        }
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $wardrobeOutput = & python $GEN_WARDROBE 2>&1
+        $ErrorActionPreference = $prevEAP
+        Write-Host $wardrobeOutput
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn "衣柜资产生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
+        } else {
+            Write-OK "衣柜资产完成"
+        }
+    }
+}
+
 # 完成
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
@@ -202,6 +237,9 @@ Write-Host "数据文件已更新到: $ROCOTOOLS_DATA" -ForegroundColor Gray
 Write-Host ""
 Write-Host "下一步:" -ForegroundColor White
 Write-Host "  - 如果 dev server 在运行, 页面已自动刷新" -ForegroundColor Gray
+if ($WithWardrobe) {
+    Write-Host "  - 3D 衣柜资产已更新 (RocoTools\public\wardrobe)" -ForegroundColor Gray
+}
 Write-Host "  - 如未启动, 运行: E:\rocom-capture\start_rocotools.ps1" -ForegroundColor Gray
 Write-Host "  - 然后浏览器打开: http://127.0.0.1:5173/" -ForegroundColor Gray
 Write-Host ""
