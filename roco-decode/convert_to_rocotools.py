@@ -101,6 +101,25 @@ def convert_pets(bin_dir, output_dir):
     pet_blood = load_table(bin_dir, 'BinDataCompressed', 'PET_BLOOD_CONF')
     features = load_table(bin_dir, 'BinDataCompressed', 'OWL_FEATURE_CONF')
 
+    # 图鉴编号只认 PET_HANDBOOK 的反查结果。PETBASE.pictorial_book_id 里有大量抄来的假号:
+    # 拾音律动那批新宠(3825-3869,含风信舟/沙燕儿/鹭灯/星币缇塔)整批填的是布灵的 464/465,
+    # 超导缇塔填月亮砣的 238 —— 手册里根本没有它们的条目(反查 138 条对不上)。
+    # 假号会让 is_pet_released 把未实装精灵判成已实装,前端按图鉴号去重时又会被布灵顶掉,
+    # 结果是这批新宠在图鉴里彻底消失。手册反查对合法进化体是准确的(圣水守护→10 水灵)。
+    handbook = load_table(bin_dir, 'BinDataCompressed', 'PET_HANDBOOK')
+    book_of = {}
+    if handbook:
+        for entry_row in handbook.values():
+            bid = entry_row.get('id')
+            if bid is None:
+                continue
+            for grp in entry_row.get('include_petbase_id') or []:
+                for pid in grp.get('petbase_id') or []:
+                    book_of[int(pid)] = int(bid)
+
+    def real_book(pet_id):
+        return book_of.get(int(pet_id), 0)
+
     petbase_loc = load_localize(bin_dir, 'PETBASE_CONF')
 
     type_dict = load_table(bin_dir, 'BinDataCompressed', 'TYPE_DICTIONARY')
@@ -157,8 +176,8 @@ def convert_pets(bin_dir, output_dir):
         # 测试精灵肯定未实装
         if '测试' in name:
             return False
-        # 有图鉴编号 → 已实装
-        if pet_data.get('pictorial_book_id'):
+        # 有图鉴编号 → 已实装(编号以 PET_HANDBOOK 反查为准,不信 PETBASE 自带的号)
+        if real_book(pet_id):
             return True
         # 有赛季版本号 + 有等级技能配置 → 已实装 (特殊获取)
         season_ver = pet_data.get('season_version', '')
@@ -238,7 +257,7 @@ def convert_pets(bin_dir, output_dir):
 
         entry['unit_type'] = pet.get('unit_type', [])
 
-        entry['pictorial_book_id'] = pet.get('pictorial_book_id')
+        entry['pictorial_book_id'] = real_book(pet_id)
         if pet_info and pet_id_str in pet_info:
             info = pet_info[pet_id_str]
             entry['hp_max_race'] = info.get('hp_max_race', pet.get('hp_max_race', 0))
