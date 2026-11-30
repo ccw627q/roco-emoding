@@ -139,8 +139,19 @@ def raw_png(virtual):
 
 
 def to_webp(src, dst):
-    Image.open(src).convert("RGBA").resize((TEX_SIDE, TEX_SIDE), Image.LANCZOS).save(
-        dst, "WEBP", quality=80, method=4)
+    im = Image.open(src)
+    if dst.endswith("_D.webp"):
+        # 服装 _D 的 base alpha 没有被游戏用到:整族要么全 255 要么大面积为 0,
+        # 而 alpha=0 的区域 RGB 仍是完整画面(实测 1070250101 有 88.6% 全透明,
+        # 那些像素的 RGB 均值是金色 (166,138,65),不是裁剪遮罩)。留着它有两个后果:
+        # 一是 Pillow 11+ 的 resize 按 alpha 预乘,会把 RGB 一起抹成黑色
+        # (实测 57,39,36 -> 4,2,2,渲染出来就是黑底彩噪);
+        # 二是 three 把 map 的 alpha 乘进片元 alpha,面片直接透明、只剩黑色描边壳。
+        # 所以 _D 一律丢掉 alpha;_ID/_M/Ramp 这些遮罩类仍按 RGBA 走。
+        im = im.convert("RGB").resize((TEX_SIDE, TEX_SIDE), Image.LANCZOS)
+    else:
+        im = im.convert("RGBA").resize((TEX_SIDE, TEX_SIDE), Image.LANCZOS)
+    im.save(dst, "WEBP", quality=80, method=4)
 
 
 def sat_of(path):

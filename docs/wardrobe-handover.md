@@ -31,7 +31,8 @@ RocoTools 的 `#/wardrobe` 能换装 2189 件散件 / 304 套套装（toon 着�
 | 黑短裤/黑背包轮廓 | 被隐藏默认件的描边壳没名字，隐藏逻辑跳过 | 描边材质照抄表面材质名 |
 | 男号帽子藏掉女号默认帽 | 隐藏逻辑/已穿戴栏没按性别过滤 | 两处都只认当前性别 |
 | 头饰落在脚边 | 插槽件自带 `Bone_TouShi_*` 骨链、根在原点 | 无 `Bip001-Pelvis` 骨骼 ⇒ 按 bbox 水平居中、底部 1.42m 摆放 |
-| 23 件棋盘格 diffuse | 见 §5：mip0 真实内容就是占位棋盘 | 硬边密度>0.30 判定 → 中性灰 + 列表「待材质层」 |
+| 23 件棋盘格 diffuse | **误判**：`to_webp` 拿 RGBA 直接 LANCZOS 缩放，Pillow 11+ 的 resize 按 alpha 预乘，而服装 `_D` 的 base alpha 大面积为 0（RGB 却是完整画面）→ RGB 被抹成近黑+彩噪，硬边判定把它认成占位棋盘 | `_D` 缩放前先 `convert("RGB")` 丢 alpha；重编后「待材质层」23 → 1（只剩 `PC2_Ge_20810901`，sat 0.045 的真灰度件） |
+| 服装渲染成黑块/整件透明 | 同一个 alpha：three 把 map 的 alpha 乘进片元 alpha，面片不可见，只剩背面黑描边壳（用户报的「叮叮恶魔印象乱码黑块」） | 同上；`_ID`/`_M`/Ramp 这些遮罩类仍按 RGBA 走 |
 
 ## 3. 已关闭（2026-11-30 晚复查）
 
@@ -76,26 +77,34 @@ python scripts/gen_wardrobe.py            # 增量；清 _C 就用这条
 WARDROBE_MATID=1 python scripts/gen_wardrobe.py   # 开合成器（当前已知会刷白正常件，别默认开）
 rm -rf RocoTools/public/wardrobe/.raw RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
                                           # 换过解码逻辑后必须全量重导：.raw 里旧 png 会让导出器"已存在跳过"，坏解码会传染
-cd RocoTools && npm run build             # 前端 sanity（Wardrobe 懒加载块 ~596KB）
+                                          # 但如果只坏在 webp（.raw 原图是好的，比如 alpha 预乘那次），
+                                          # 不用重挂 pak：从 .raw 同名 png 走 to_webp 重编，再跑一次生成器重建 sat/masked 清单
+cd RocoTools && npm run build             # 前端 sanity（Wardrobe 懒加载块 ~601KB）
 ```
 浏览器验证：`http://127.0.0.1:5173/#/wardrobe`；改过 hooks 依赖或 import 后 HMR 不生效，**整页 reload**。
 
 ## 5. MatID / 材质还原调查结论（别再重复踩）
 
-- 棋盘格 mip0 **不是解码 bug**：坏件与好件 pak 条目完全同构（V11/Zlib/ubulk 同 1,392,640 字节/22 块）。
-  它是真实内容，游戏靠着色器替换那些区域。
-- 替换规则不在 MI 参数里：翠顶夫人的 MI 无 `ColorID2..5`；父 `MI_Avatar_Object` 也没有；
+- 棋盘格 mip0 的结论**已于 2026-11-30 晚推翻**：当时比对了 pak 条目（坏件与好件同构，V11/Zlib/ubulk 同
+  1,392,640 字节/22 块）就断定"mip0 真实内容是占位棋盘"——条目确实没问题，坏的是**我们自己的导出**：
+  `to_webp` 用 RGBA 缩放被 alpha 预乘抹黑了 RGB。拿 `.raw` 原图核对即可看出（`T_PC1_Cup_1070250101_D`
+  有 88.6% 像素 alpha=0，这些像素 RGB 均值是金色 (166,138,65)，整张是完整的金色蜂后甲）。
+  也就是说 base.rgb 本来就带着颜色，不是靠 shader 替换出来的。
+- 因此下面这条"分区颜色推不出来"只在**需要 MatID 分区细节**时成立，不构成灰模的理由：
+  翠顶夫人的 MI 无 `ColorID2..5`；父 `MI_Avatar_Object` 也没有；
   根 `M_C_Object` 的 `CachedExpressionData.Parameters` 里 **ColorID2..5 根默认 = FFFFFF 且 alpha=0**，
-  ramp 行（`T_AllDebugRamp`）是近白照明色调。数据层推不出分区颜色。
+  ramp 行（`T_AllDebugRamp`）是近白照明色调 → 数据层推不出分区颜色，但也不需要推。
 - 根默认值**能读**（移植 his RootDefaults 的桥已验证）：`RuntimeEntries[1].ParameterInfos` 的名字数组与
   `VectorValues` 平行；GUID 配对可用（dress 的 `DebugID` GUID 命中根标量表同序位置）。
 - 五档公式来自 `tools/ref/rocom-pets/exporter/Materials.cs`：MatID **R 通道**只有 0/76/127/178/255 五台阶，
   `材质ID = 1 + 5×(1−R)` ↔ `ColorID2..5 / RampID2..5 / SpecIntensity2..5`；他的 spike-s2 自认 `_ID`/ramp 在他渲染器里也还没接。
-- 结论：真还原 = 在 three 里重写 `M_C_*` 材质图（成功率低），或接 whoisnian 的渲染器（Rust/wgpu→wasm，授权过，
-  适合当独立查看器）。**两者都不建议现在做**；23 件灰模 + 「待材质层」标记是当前诚实的船状态。
+- 结论：接 whoisnian 的渲染器（Rust/wgpu→wasm，授权过，适合当独立查看器）或重写 `M_C_*` 材质图这两条路，
+  原本是为了救 23 件灰模；**这个动机已经没了**（灰模只剩 1 件，且那件是真灰度）。剩下的收益只有
+  金属高光/MatCap/分区细节这类锦上添花，**不建议现在做**。
 
 ## 6. 提交链与推送状态
 
-- 已推：`… 226cfc7..ad0a318`（技能图标 / 衣柜生成器 / 命名 / 眼睛贴图 / BaseTex 绑定+0003 补丁）。
-- 本地未推：`114148d` 套装+遮罩检测、`4caed5d` bbox 摆放、`3598ae9` 合成器+灰模、以及本次接手提交。
+- 已推：`… ad0a318..8075d24`（衣柜接手文档、套装发型/脸部修复、`auto_update.ps1` 的 `-WithWardrobe` 开关）。
+  上面曾列的"本地未推"`114148d`/`4caed5d`/`3598ae9` 已随 `80024e4` 一并上去。
+- 本轮：`to_webp` 对 `_D` 先转 RGB 再缩放（修黑块/灰模）+ 本文 §2/§5 的结论更正。
 - 推送前照例确认 `恶魔叮.exe` 相关改动是否需要同步（衣柜纯 RocoTools，不涉及 exe）。
