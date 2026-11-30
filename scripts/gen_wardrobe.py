@@ -36,11 +36,15 @@ FORCE = "--force" in sys.argv[1:]
 
 HUMAN = "NRC/Content/ArtRes/AnimSequence/Human/PC"
 CODE2TYPE = {"Cup": "上衣", "Ps": "下装", "Se": "鞋子", "So": "袜子", "Bg": "背包",
-             "Ge": "手饰", "Ht": "帽子", "Hi": "头饰", "Hg": "头套", "Hp": "头套",
-             "Ms": "口罩", "Fi": "面饰", "Wh": "玩偶服"}
+             "Ge": "手饰", "Ht": "帽子", "Hi": "头饰", "Hr": "发型", "Hg": "头套",
+             "Hp": "头套", "Ms": "口罩", "Fi": "面饰", "Wh": "玩偶服"}
 TEX_SIDE = 512
 RAMP = "T_AllDebugRamp"
 RAMP_PATH = "NRC/Content/ArtRes/AnimSequence/Human/CommonTex/CommonRampTex/T_AllDebugRamp.uasset"
+# 部分静态头饰(HEADWEAR_TYPE_CONF.HeadWearType 非 0)是绕自身中心建模的,顶点没像常规件那样
+# 沿头骨局部 +X(世界向上)偏出去;直接套头骨矩阵会落在脖子。按包围盒**下沿**对齐到帽檐高度
+# (局部 0.24 ≈ 世界 1.548,与卷胡等正常帽子一致),否则尖顶帽/宠物件会半个陷进脑袋。
+HEAD_BRIM_X = 0.24
 
 
 def mi_props(jf):
@@ -219,17 +223,24 @@ def main():
     os.makedirs(TEX, exist_ok=True)
 
     listing = cached(LIST_CACHE, lambda: unpack("--no-exclude", "--list", "--filter", HUMAN))
-    folders, blocks = [], {}
     lines = [l.split("\t")[0] for l in listing.splitlines()]
     # 两遍:路径排序里 Mat/ 在 SKM_ 前面,单遍扫描时夹子还没登记,Mat 行会被丢掉
+    best = {}
     for path in lines:
-        m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(SKM_[A-Za-z0-9_]+)\.uasset", path)
+        m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(SKM_[A-Za-z0-9_]+|SM_[A-Za-z0-9_]+)\.uasset", path)
         if m and m.group(2) in CODE2TYPE:
             key = (m.group(1), m.group(2), m.group(3))
-            if key not in blocks:
-                blocks[key] = []
-                folders.append({"gender": key[0], "code": key[1], "item": key[2],
-                                "skm": m.group(4), "path": path})
+            name = m.group(4)
+            cur = best.get(key)
+            # 优先蒙皮网格;不少头饰/帽子只有静态网格 SM_(无骨骼,前端按插槽件摆)
+            if cur is None or (name.startswith("SKM_") and cur[0].startswith("SM_")):
+                best[key] = (name, path)
+    folders, blocks = [], {}
+    for key, (name, path) in best.items():
+        blocks[key] = []
+        folders.append({"gender": key[0], "code": key[1], "item": key[2],
+                        "skm": name, "path": path})
+    folder_assets = {}
     for path in lines:
         m = re.search(r"(PC[12])/Avatar/([A-Za-z]+)/(\d+)/(.+)\.uasset", path)
         if not m:
@@ -237,7 +248,33 @@ def main():
         key = (m.group(1), m.group(2), m.group(3))
         if key in blocks and (m.group(4).startswith("Tex/") or m.group(4).startswith("Mat/")):
             blocks[key].append(path)
-    print(f"服装 {len(folders)} 件")
+            folder_assets.setdefault(key, set()).add(m.group(4).split("/")[-1])
+    # 换色变体:套装引用的部分编号没有自己的夹,材质/贴图以编号后缀形式放在基础夹里
+    variant_index = {}
+    for (g, code, fid), names in folder_assets.items():
+        for b in names:
+            m = re.match(r"(?:MI|T)_PC[12]_[A-Za-z]+_(\d+?)(?:_Outline|_D)?$", b)
+            if m:
+                variant_index.setdefault((g, m.group(1)), (code, fid))
+    print(f"服装 {len(folders)} 件,变体编号 {len(variant_index)} 个")
+
+    # 发型:SALON_ITEM_CONF 的 icon 编号 = Hr 夹里的贴图编号(T_PC1_Hr_<编号>_D),
+    # 用它反查发型夹;个别配色图没进清单时,按 icon 前段 + 01 退到基础夹
+    hair_tex_folder, hr_folders = {}, {(g, fid) for (g, code, fid) in folder_assets if code == "Hr"}
+    for (g, code, fid), names in folder_assets.items():
+        if code != "Hr":
+            continue
+        for b in names:
+            m = re.match(r"T_PC[12]_Hr_(\d+)_D$", b)
+            if m:
+                hair_tex_folder.setdefault((g, m.group(1)), fid)
+
+    def hair_folder(g, icon_id):
+        f = hair_tex_folder.get((g, icon_id))
+        if f:
+            return f
+        cand = icon_id[:-2] + "01" if len(icon_id) > 2 else ""
+        return cand if (g, cand) in hr_folders else None
 
     index = {}
     for line in cached(INDEX_CACHE, lambda: unpack("--no-exclude", "--list",
@@ -259,21 +296,51 @@ def main():
                     conf[str(k)] = pair
     print(f"时装配置 {len(conf)} 个编号可命名")
 
+    # 美发沙龙:SALON_ITEM_CONF.type=1 才是发型(2 眉毛/3 眼型/4 瞳孔/5 面妆都是脸部贴图,没有网格);
+    # 套装 lv_up_closet 的"发型发色"lv_item_id 指向这里的 id,icon 编号末两位是配色位
+    salon = {}
+    salonp = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
+                          "BinDataCompressed", "SALON_ITEM_CONF.json")
+    if os.path.exists(salonp):
+        for r in json.load(open(salonp, encoding="utf-8")).get("RocoDataRows", {}).values():
+            if r.get("id") is not None:
+                salon[str(r.get("id"))] = r
+    print(f"美发配置 {len(salon)} 条")
+
+    # 头饰建模方式:HeadWearType 非 0 的静态网格绕自身中心建模,需要补局部抬升(见 HEAD_CENTER_X)
+    hw_type = {}
+    hwp = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
+                       "BinDataCompressed", "HEADWEAR_TYPE_CONF.json")
+    if os.path.exists(hwp):
+        for r in json.load(open(hwp, encoding="utf-8")).get("RocoDataRows", {}).values():
+            if r.get("HeadWearName"):
+                hw_type[r["HeadWearName"]] = r.get("HeadWearType") or 0
+    print(f"头饰建模类型 {len(hw_type)} 个")
+
     # 套装:FASHION_SUITS_CONF.item_id 就是 FASHION_ITEM_CONF.id(=Avatar 夹编号),按性别拼清单 id
     folder_code = {(fd["gender"], fd["item"]): fd["code"] for fd in folders}
+    variant_need = {}   # (性别, 编号) -> (部位码, 基础夹编号): 借基础夹网格的换色变体
     suits = []
     suitp = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
                          "BinDataCompressed", "FASHION_SUITS_CONF.json")
     if os.path.exists(suitp):
         for r in json.load(open(suitp, encoding="utf-8")).get("RocoDataRows", {}).values():
             g = f"PC{r.get('gender')}"
-            ids = [f"{g}_{folder_code[(g, str(i))]}_{i}"
-                   for i in (r.get("item_id") or []) if (g, str(i)) in folder_code]
+            ids = []
+            for i in (r.get("item_id") or []):
+                key = (g, str(i))
+                if key not in folder_code and key in variant_index:
+                    code, fid = variant_index[key]
+                    folder_code[key] = code
+                    variant_need[key] = (code, fid)
+                if key in folder_code:
+                    ids.append(f"{g}_{folder_code[key]}_{i}")
             if len(ids) >= 2:
                 suits.append({"id": r.get("id"), "name": r.get("name") or f"套装{r.get('id')}",
                               "gender": g, "items": ids,
-                              "total": len(r.get("item_id") or [])})
-    print(f"套装 {len(suits)} 套(至少 2 件有网格)")
+                              "total": len(r.get("item_id") or []),
+                              "lv": r.get("lv_up_closet") or []})
+    print(f"套装 {len(suits)} 套(至少 2 件有网格),变体件 {len(variant_need)} 个")
 
     # 1) 网格:一次批量导全部缺失的 SKM(含两具身体)
     need = [fd["path"] for fd in folders
@@ -315,6 +382,8 @@ def main():
     # 3) 贴图名单:每件的全部配色 _D + 身体材质解析出的 _D
     want = {}  # 索引名 -> TEX 里文件名
     body_pick = {}  # (gender, material) -> 索引名
+    body_fm = {}    # (gender, material) -> FaceTex/阴影遮罩索引名
+    body_face = {}  # (gender, material) -> 该脸材质的 diffuse 索引名
     for fd in folders:
         key = (fd["gender"], fd["code"], fd["item"])
         mats, ncw, layers = {}, 1, []
@@ -370,6 +439,13 @@ def main():
                 else:
                     continue
                 break
+            # 脸部阴影遮罩:FaceTex(FM) 的暗部对应眼窝/鼻影/嘴,卡通材质不带这些层次
+            if "_Et_" in m:
+                fm = tex_param(mi_props(jf), "FaceTex")
+                if fm in index:
+                    want[fm] = f"body_{g}_{fm}"
+                    body_fm[(g, m)] = fm
+                    body_face[(g, m)] = body_pick.get((g, m))
     todo = [index[n] for n in want
             if n in index and (FORCE or not os.path.exists(os.path.join(TEX, want[n] + ".webp")))]
     print(f"[3/4] 贴图待导 {len(todo)}(唯一 {len(want)})")
@@ -389,6 +465,26 @@ def main():
             png = raw_png(index[n])
             if os.path.exists(png):
                 to_webp(png, dst)
+    # 4.1) 脸部阴影:FaceTex(FM) 暗部(眼窝/鼻影/嘴)轻微压暗脸贴图,补回卡通材质丢掉的面部层次;
+    # 从原始 png 重新合成,重复运行不会越来越黑
+    for (g, m), fm in body_fm.items():
+        n = body_face.get((g, m))
+        src = raw_png(index[n]) if n in index else ""
+        fmp = os.path.join(TEX, f"body_{g}_{fm}.webp")
+        if not (src and os.path.exists(src) and os.path.exists(fmp)):
+            continue
+        im = Image.open(src).convert("RGB").resize((TEX_SIDE, TEX_SIDE), Image.LANCZOS)
+        fmim = Image.open(fmp).convert("L").resize(im.size, Image.LANCZOS)
+        px, fpx = im.load(), fmim.load()
+        w, h = im.size
+        for y in range(h):
+            for x in range(w):
+                l = fpx[x, y] / 255.0
+                if l < 0.55:
+                    k = 0.82 + 0.18 * (l / 0.55)   # 最暗处压 18%,0.55 以上保持原色
+                    r, gg, b = px[x, y]
+                    px[x, y] = (int(r * k), int(gg * k), int(b * k))
+        im.save(os.path.join(TEX, f"body_{g}_{n}.webp"), "WEBP", quality=80, method=4)
     # 3.5) MatID 分区上色:region0 保留 base,region n 用 ColorID/Ramp 行颜色替换
     # 默认关:avatar 族 ColorID 根默认全白,合成会把正常 diffuse 的区域刷白(白块回归);
     # 显式写色的件才可能受益,需要时 WARDROBE_MATID=1 手动开。
@@ -416,6 +512,7 @@ def main():
     print(f"[3.5] MatID 分区合成 {comp} 个材质")
 
     items = []
+    base_items = {}
     for fd in folders:
         glb = os.path.join(MESH, fd["skm"] + ".glb")
         if not os.path.exists(glb):
@@ -437,7 +534,7 @@ def main():
                           if f"tex/{v[:-2] if v.endswith('_C') else v}.webp" not in mk}
         nm, tn = conf.get(fd["item"], ("", ""))
         yb, bb = glb_bounds(glb)
-        items.append({
+        item = {
             "id": f"{fd['gender']}_{fd['code']}_{fd['item']}",
             "name": nm or f"{CODE2TYPE[fd['code']]} {fd['item']}",
             "gender": fd["gender"], "code": fd["code"],
@@ -449,7 +546,153 @@ def main():
             "ncw": fd.get("ncw", 1),
             # 默认配色用 1 号(游戏内默认);1 号是白模时才退到最艳那套
             "default": 0 if sat and sat[0] > 0.05 else (max(range(len(sat)), key=lambda i: sat[i]) if sat else 0),
-        })
+        }
+        if fd["skm"].startswith("SM_"):
+            item["static"] = True   # 静态网格(无骨骼),前端按插槽件摆放
+            if hw_type.get(fd["skm"], 0) and bb:
+                # 绕中心建模的件:把包围盒下沿抬到帽檐高度(尖顶帽/头顶宠物都不会陷进头)
+                item["hx"] = round(HEAD_BRIM_X - bb[0], 3)
+        base_items[(fd["gender"], fd["item"])] = item
+        if fd["code"] == "Hr":
+            continue   # 发型夹只当模板,按套装引用的沙龙发型单独建件(名字/默认配色来自配置)
+        items.append(item)
+    # 换色变体件:复用基础夹的 glb/贴图,默认配色取编号里的配色位
+    # (8 位编号看末位;10 位编号看倒数第 4~3 位,如 1070020101 -> 1070020201)
+    seen = {it["id"] for it in items}
+
+    # 套装发型:把 lv_up_closet 的"发型发色"(type 11 -> SALON_ITEM_CONF)落到 Hr 夹;
+    # 同一发型夹 + 配色位复用一件,默认配色取 icon 末两位(游戏里该印象指定的发色)
+    def salon_for(g, sid):
+        r = salon.get(str(sid))
+        for _ in range(3):
+            if not r:
+                return None
+            if f"PC{r.get('gender')}" == g:
+                return r
+            r = salon.get(str(r.get("switch_id")))
+        return None
+
+    hair_items, hair_by_key = {}, {}
+    nhr = 0
+    for s in suits:
+        g = s["gender"]
+        for e in s.get("lv") or []:
+            if e.get("lv_item_type") != 11:
+                continue
+            sr = salon_for(g, e.get("lv_item_id"))
+            if not sr or sr.get("type") != 1:
+                continue
+            q = re.search(r"Icon/(\d+)", str(sr.get("icon") or ""))
+            fid = hair_folder(g, q.group(1)) if q else None
+            src = base_items.get((g, fid)) if fid else None
+            if not src:
+                continue
+            cw = max(0, min(int(q.group(1)[-2:]) - 1, len(src["tex"]) - 1 if src["tex"] else 0))
+            hid = hair_by_key.get((g, fid, cw))
+            if not hid:
+                hid = f"{g}_Hr_{sr.get('id')}"
+                if hid not in seen:
+                    hi = dict(src)
+                    hi["id"], hi["name"], hi["type"], hi["default"] = (
+                        hid, sr.get("name") or src["name"], "发型", cw)
+                    items.append(hi)
+                    seen.add(hid)
+                    nhr += 1
+                hair_by_key[(g, fid, cw)] = hid
+            hair_items[(g, str(sr.get("id")))] = hid
+            hair_items[(g, str(e.get("lv_item_id")))] = hid
+    print(f"套装发型 {nhr} 件")
+
+    nv = 0
+    for (g, iid), (code, fid) in sorted(variant_need.items()):
+        src = base_items.get((g, fid))
+        if not src:
+            continue
+        vid = f"{g}_{code}_{iid}"
+        if vid in seen:
+            continue
+        nm2, tn2 = conf.get(iid, ("", ""))
+        vi = dict(src)
+        vi["id"] = vid
+        vi["name"] = nm2 or src["name"]
+        vi["type"] = tn2 or src["type"]
+        cw = int(iid[-4:-2]) if len(iid) >= 10 else int(iid[-1])
+        vi["default"] = max(0, min(cw - 1, len(vi["tex"]) - 1)) if vi["tex"] else 0
+        items.append(vi)
+        seen.add(vid)
+        nv += 1
+    print(f"变体件 {nv} 个")
+    # 套装补挂同名饰品:游戏套装表没把面饰/口罩这些配饰算进 item_id(如霹雳迪迪的眼镜),
+    # 但它们名字里带同一套装名,按名字补进对应套装;异色套装沿用基础套装的同名配饰
+    extra_by = {}
+    for it in items:
+        nm = it.get("name") or ""
+        if "-" not in nm:
+            continue
+        extra_by.setdefault((nm.split("-", 1)[1], it["gender"]), []).append(it["id"])
+    nadd = 0
+    code_of = {it["id"]: it["code"] for it in items}
+    by_id = {it["id"]: it for it in items}
+    # 先按配置 lv_up_closet 精确补:发型(type 11)和面饰/口罩等(type 10,FASHION_ITEM_CONF.id 就是夹编号);
+    # 发型放最前,套装同时带头套/玩偶服时让后者覆盖发型(equipSuit 按清单顺序应用互斥)
+    ncfg = 0
+    for s in suits:
+        g = s["gender"]
+        used = {code_of.get(i) for i in s["items"]}
+        hairs, extras = [], []
+        for e in s.get("lv") or []:
+            t = e.get("lv_item_type")
+            if t == 11:
+                hid = hair_items.get((g, str(e.get("lv_item_id"))))
+                if hid and "Hr" not in used:
+                    hairs.append(hid)
+                    used.add("Hr")
+            elif t == 10:
+                iid = str(e.get("lv_item_id"))
+                key = (g, iid)
+                if key not in folder_code:
+                    continue
+                aid = f"{g}_{folder_code[key]}_{iid}"
+                it = by_id.get(aid)
+                if it and it["code"] not in used:
+                    extras.append(aid)
+                    used.add(it["code"])
+        if hairs or extras:
+            s["items"] = hairs + s["items"] + extras
+            s["total"] = len(s["items"])
+            ncfg += len(hairs) + len(extras)
+    print(f"套装配置补挂 {ncfg} 件(发型/面饰)")
+    # 异色套装自己没有"发型发色"配置,沿用同性别基础套装的发型
+    base_hair = {}
+    for s in suits:
+        if s["name"].startswith("异色"):
+            continue
+        for i in s["items"]:
+            if code_of.get(i) == "Hr":
+                base_hair[(s["gender"], s["name"])] = i
+                break
+    nhi = 0
+    for s in suits:
+        if not s["name"].startswith("异色"):
+            continue
+        hid = base_hair.get((s["gender"], s["name"][2:]))
+        if hid and "Hr" not in {code_of.get(i) for i in s["items"]}:
+            s["items"] = [hid] + s["items"]
+            s["total"] = len(s["items"])
+            nhi += 1
+    print(f"异色套装沿用基础发型 {nhi} 套")
+    for s in suits:
+        key = s["name"][2:] if s["name"].startswith("异色") else s["name"]
+        used = {code_of.get(i) for i in s["items"]}
+        # 每个部位只补一件:异色套装借基础同名配饰时,不会把基础套装的整套件再塞一遍
+        add = [i for i in extra_by.get((key, s["gender"]), []) if code_of.get(i) not in used]
+        if add:
+            s["items"].extend(add)
+            s["total"] = len(s["items"])
+            nadd += len(add)
+    print(f"套装补挂同名饰品 {nadd} 件")
+    for s in suits:
+        s.pop("lv", None)
     body = {}
     for g, mats in body_mats.items():
         textures = {}
