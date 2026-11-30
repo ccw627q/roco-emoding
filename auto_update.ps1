@@ -1,8 +1,9 @@
 ﻿# RocoTools 全自动数据更新脚本
 # 一键完成: 解包 pak → 解码 .bytes → 转换为 RocoTools 格式
 # 用法: E:\rocom-capture\auto_update.ps1
-#   -WithWardrobe    额外更新 3D 衣柜资产(清路径缓存 + gen_wardrobe.py, 冷跑 15-25 分钟)
+#   -WithWardrobe    额外更新时装图标 + 3D 衣柜资产(清路径缓存, 冷跑 15-25 分钟)
 # 增量模式: 只导出更新的文件, 首次运行或游戏更新后自动全量导出
+# 不带 -WithWardrobe 只刷 Bin 配置: fashion.json 会更新, 但套装图标 png 与 3D 衣柜不会
 #
 # V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto)
 #   - V11 PAK (strategy 0x00): AES-256 自定义变体 ✓ 完全支持
@@ -28,6 +29,10 @@ $CONVERT_SCRIPT = "E:\rocom-capture\roco-decode\convert_to_rocotools.py"
 $ROCOTOOLS_DATA = "E:\rocom-capture\RocoTools\src\assets\data"
 $NRCUNPACK_DIR = "E:\rocom-capture\NrcUnpack"
 $CUE4PARSE_SRC = "E:\rocom-capture\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码
+$SCRIPTS_DIR = "E:\rocom-capture\scripts"
+$NRCUNPACK_EXE = "$NRCUNPACK_DIR\bin\Release\net10.0\NrcUnpack.exe"
+# 套装/单品图标的源图(Suits 小图、SuitsPose 立绘、Icon 单品图),gen_fashion 从这里取
+$APPEAR_RAW = "NRC/Content/NewRoco/Modules/System/Appearance/Raw"
 
 # ==================== 环境路径修正 ====================
 # Node.js/npm (TRAE 内部路径，可能不在系统 PATH 中)
@@ -40,14 +45,10 @@ $DOTNET_DIR = "$env:USERPROFILE\AppData\Roaming\TRAE SOLO CN\ModularData\ai-agen
 if ((Test-Path "$DOTNET_DIR\dotnet.exe") -and -not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     $env:Path += ";$DOTNET_DIR"
 }
-# python: 优先使用 TRAE 内部或独立安装的 Python，跳过 Windows Store 的 stub
-$TRADE_PY = "$env:USERPROFILE\AppData\Roaming\TRAE SOLO CN\ModularData\ai-agent\vm\tools\python\python.exe"
-$E_PY = "E:\python\python.exe"
-if (Test-Path $TRADE_PY) {
-    $env:Path = "$TRADE_PY" + ";" + (($env:Path -split ';' | Where-Object { $_ -notlike '*WindowsApps*' }) -join ';')
-} elseif (Test-Path $E_PY) {
-    $env:Path = "E:\python" + ";" + (($env:Path -split ';' | Where-Object { $_ -notlike '*WindowsApps*' }) -join ';')
-}
+# python: 一律用项目 .venv(AGENTS.md 口径:依赖由 uv 管理)。
+# 衣柜贴图依赖 Pillow 的具体行为(11+ 的 resize 按 alpha 预乘,alpha=0 的 _D 会被抹黑),
+# 用系统 Python 会随环境漂移,而且不会报错、只会悄悄产出坏贴图,所以这里宁可硬失败。
+$VENV_PY = "E:\rocom-capture\.venv\Scripts\python.exe"
 
 # ==================== 辅助函数 ====================
 function Write-Step {
@@ -99,9 +100,14 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Write-Err "找不到 dotnet，请确保 .NET SDK 已安装"
     exit 1
 }
-# 检查 python
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Err "找不到 python，请确保 Python 已安装"
+# 检查 python:项目 .venv + Pillow(衣柜/图标生成器都靠它)
+if (-not (Test-Path $VENV_PY)) {
+    Write-Err "缺少项目虚拟环境: $VENV_PY，请先在 E:\rocom-capture 跑 uv sync"
+    exit 1
+}
+& $VENV_PY -c "import PIL" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Err ".venv 里没有 Pillow，请先在 E:\rocom-capture 跑 uv sync"
     exit 1
 }
 Write-OK
@@ -154,13 +160,12 @@ if (-not (Test-Path $BIN_DIR)) {
     Write-Err "Bin 目录不存在: $BIN_DIR"
     exit 1
 }
-$pyCmd = Get-Command python -ErrorAction SilentlyContinue
-Write-Host "  Python: $($pyCmd.Source)" -ForegroundColor Gray
+Write-Host "  Python: $VENV_PY" -ForegroundColor Gray
 $prevEAP = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-$decodeOutput = & python $DECODE_SCRIPT $BIN_DIR 2>&1
+$decodeOutput = & $VENV_PY $DECODE_SCRIPT $BIN_DIR 2>&1
 $ErrorActionPreference = $prevEAP
-Write-Host $decodeOutput
+Write-Host ($decodeOutput | Out-String)
 # 解码允许部分失败(非核心文件), 只要 exit code 是 0 就继续
 if ($LASTEXITCODE -ne 0) {
     Write-Err "解码失败 (exit code: $LASTEXITCODE)"
@@ -174,9 +179,9 @@ $fetchEggScript = "E:\rocom-capture\roco-decode\fetch_egg_groups.py"
 if (Test-Path $fetchEggScript) {
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    $eggOutput = & python $fetchEggScript 2>&1
+    $eggOutput = & $VENV_PY $fetchEggScript 2>&1
     $ErrorActionPreference = $prevEAP
-    Write-Host $eggOutput
+    Write-Host ($eggOutput | Out-String)
     if ($LASTEXITCODE -ne 0) {
         Write-Warn "蛋组数据抓取失败, 将使用上次的缓存"
     }
@@ -188,26 +193,61 @@ if (Test-Path $fetchEggScript) {
 Write-Step 4 4 "转换为 RocoTools 格式..."
 $prevEAP = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-$convertOutput = & python $CONVERT_SCRIPT $BIN_DIR $ROCOTOOLS_DATA 2>&1
+$convertOutput = & $VENV_PY $CONVERT_SCRIPT $BIN_DIR $ROCOTOOLS_DATA 2>&1
 $ErrorActionPreference = $prevEAP
-Write-Host $convertOutput
+Write-Host ($convertOutput | Out-String)
 if ($LASTEXITCODE -ne 0) {
     Write-Err "转换失败 (exit code: $LASTEXITCODE)"
     exit 1
 }
 Write-OK "转换完成"
 
-# 可选 Step: 3D 衣柜资产(网格/贴图/wardrobe.json)
+# Step 5: 时装表 fashion.json(品阶/上新日期/图标名) —— 时装页与衣柜卡片的元数据都靠它
+# 不带 -WithWardrobe 时只刷表:图标源图在 Appearance/Raw 下,Step 2 只导了 Bin,不会更新
+Write-Host ""
+Write-Host "[5] 更新时装数据 (gen_fashion.py)..." -ForegroundColor Yellow
+$GEN_FASHION = "$SCRIPTS_DIR\gen_fashion.py"
+if (-not (Test-Path $GEN_FASHION)) {
+    Write-Warn "生成器不存在: $GEN_FASHION"
+} else {
+    if ($WithWardrobe) {
+        # 衣柜跑的时候顺带增量导图标源图(Suits 小图 / SuitsPose 立绘 / Icon 单品图)
+        if (Test-Path $NRCUNPACK_EXE) {
+            Write-Host "  导出图标源图: $APPEAR_RAW/{Suits,SuitsPose,Icon}" -ForegroundColor Gray
+            $iconOut = & $NRCUNPACK_EXE --paks $PAKS_DIR --aes $AES_KEY --out $PARSED_DIR `
+                --filter "$APPEAR_RAW/Suits" --filter "$APPEAR_RAW/SuitsPose" --filter "$APPEAR_RAW/Icon" 2>&1
+            Write-Host ($iconOut | Out-String)
+            if ($LASTEXITCODE -eq 1) {
+                Write-Warn "图标源图导出失败, 套装图标沿用上一次"
+            }
+        } else {
+            Write-Warn "NrcUnpack 未构建, 跳过图标源图导出: $NRCUNPACK_EXE"
+        }
+    }
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $fashionOutput = & $VENV_PY $GEN_FASHION 2>&1
+    $ErrorActionPreference = $prevEAP
+    Write-Host ($fashionOutput | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "时装数据生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
+    } else {
+        Write-OK "时装数据完成"
+    }
+}
+
+# Step 6: 3D 衣柜资产(网格/贴图/wardrobe.json)
 # 默认不跑: 冷跑 15-25 分钟且产出约 300MB, 只有游戏新增时装/套装时才需要
 if ($WithWardrobe) {
     Write-Host ""
-    Write-Host "[可选] 更新 3D 衣柜资产..." -ForegroundColor Yellow
+    Write-Host "[6] 更新 3D 衣柜资产..." -ForegroundColor Yellow
     $WARDROBE_ROOT = "E:\rocom-capture\RocoTools\public\wardrobe"
-    $GEN_WARDROBE = "E:\rocom-capture\scripts\gen_wardrobe.py"
+    $GEN_WARDROBE = "$SCRIPTS_DIR\gen_wardrobe.py"
     if (-not (Test-Path $GEN_WARDROBE)) {
         Write-Warn "生成器不存在: $GEN_WARDROBE"
     } else {
         # 路径缓存必须清掉, 否则游戏新增的模型/贴图扫不到
+        # (老资源的变更不靠这里:导出清单全量递给 NrcUnpack,由它按 pak mtime 决定重导)
         foreach ($cache in @("$WARDROBE_ROOT\.avatar_list.txt", "$WARDROBE_ROOT\.index.txt")) {
             if (Test-Path $cache) {
                 Remove-Item -LiteralPath $cache -Force
@@ -216,9 +256,9 @@ if ($WithWardrobe) {
         }
         $prevEAP = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
-        $wardrobeOutput = & python $GEN_WARDROBE 2>&1
+        $wardrobeOutput = & $VENV_PY $GEN_WARDROBE 2>&1
         $ErrorActionPreference = $prevEAP
-        Write-Host $wardrobeOutput
+        Write-Host ($wardrobeOutput | Out-String)
         if ($LASTEXITCODE -ne 0) {
             Write-Warn "衣柜资产生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
         } else {

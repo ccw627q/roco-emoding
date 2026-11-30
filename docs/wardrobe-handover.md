@@ -76,12 +76,15 @@ MatID 合成器（§5 的公式）会把**正常 diffuse 的 MatID 区域也刷�
 ## 4. 跑法速查
 
 ```bash
-python scripts/gen_wardrobe.py            # 增量；清 _C 就用这条
+python scripts/gen_wardrobe.py            # 增量：贴图/材质清单**全量**递给 NrcUnpack，由它按 pak mtime 跳过未变项；
+                                          # webp 再按「.raw 原图 mtime > webp mtime」决定重编 → 游戏改了老单品美术也会刷新
 WARDROBE_MATID=1 python scripts/gen_wardrobe.py   # 开合成器（当前已知会刷白正常件，别默认开）
+rm -rf RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
+                                          # **改了 to_webp 本身**时：png 和 webp 的 mtime 都没动，mtime 判据不会触发，
+                                          # 必须删掉 webp（或 --force）才会重编；.raw 是好的就不用删
 rm -rf RocoTools/public/wardrobe/.raw RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
-                                          # 换过解码逻辑后必须全量重导：.raw 里旧 png 会让导出器"已存在跳过"，坏解码会传染
-                                          # 但如果只坏在 webp（.raw 原图是好的，比如 alpha 预乘那次），
-                                          # 不用重挂 pak：从 .raw 同名 png 走 to_webp 重编，再跑一次生成器重建 sat/masked 清单
+                                          # 连 .raw 也坏过时的彻底重来（冷跑 15-25 分钟）
+                                          # 网格仍是「glb 存在就跳过」，没做 mtime（glb 不是 pak 产物，没法直接比）
 cd RocoTools && npm run build             # 前端 sanity（Wardrobe 懒加载块 ~601KB）
 ```
 浏览器验证：`http://127.0.0.1:5173/#/wardrobe`；改过 hooks 依赖或 import 后 HMR 不生效，**整页 reload**。

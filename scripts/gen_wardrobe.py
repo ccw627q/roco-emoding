@@ -138,6 +138,20 @@ def raw_png(virtual):
     return os.path.join(RAW, virtual[:-7] + ".png")  # .uasset -> .png,保留 NRC/Content 前缀
 
 
+def stale(dst, src):
+    """产物是否需要重做:缺失,或源比产物新。
+
+    只按"存在就跳过"会让游戏更新改掉老资源时静默不刷新(pak 重导后的 .raw 原图更新了,
+    webp 还是旧的)。NrcUnpack 自己按产物 mtime vs pak mtime 跳过,所以导出的清单
+    要全量递过去,由它决定重导哪些;这里再按 mtime 决定重编哪些。
+    """
+    if FORCE:
+        return True
+    if not os.path.exists(src):
+        return False
+    return not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst)
+
+
 def to_webp(src, dst):
     im = Image.open(src)
     if dst.endswith("_D.webp"):
@@ -369,8 +383,9 @@ def main():
                 os.replace(os.path.join(root, f), os.path.join(MESH, f))
 
     # 1.5) 服装材质 JSON:MI 的 BaseTex 才是权威 diffuse(夹里还有 _Im_ 内衬等约定匹配不到的贴图)
+    # 同样全量递过去,由 NrcUnpack 按 mtime 跳过未变项
     mi_all = [p for fd in folders for p in blocks[(fd["gender"], fd["code"], fd["item"])]
-              if "/Mat/MI_" in p and (FORCE or not os.path.exists(os.path.join(RAW, p[:-7] + ".json")))]
+              if "/Mat/MI_" in p]
     print(f"[1.5] 服装材质 JSON 待导 {len(mi_all)}")
     export(mi_all, RAW)
 
@@ -384,7 +399,7 @@ def main():
     mi = []
     for mats in body_mats.values():
         for m in mats:
-            if m in index and (FORCE or not os.path.exists(os.path.join(RAW, index[m][:-7] + ".json"))):
+            if m in index:
                 mi.append(index[m])
                 mi_virtual[m] = index[m]
     print(f"[2/4] 身体材质 JSON 待导 {len(mi)}")
@@ -457,25 +472,22 @@ def main():
                     want[fm] = f"body_{g}_{fm}"
                     body_fm[(g, m)] = fm
                     body_face[(g, m)] = body_pick.get((g, m))
-    todo = [index[n] for n in want
-            if n in index and (FORCE or not os.path.exists(os.path.join(TEX, want[n] + ".webp")))]
-    print(f"[3/4] 贴图待导 {len(todo)}(唯一 {len(want)})")
+    # 清单全量递给 NrcUnpack:它按"产物 mtime < pak mtime"跳过未变项,
+    # 我们再按 .raw 原图 mtime 决定重编哪些 webp(只挑缺失的导会漏掉老资源的变更)
+    todo = [index[n] for n in want if n in index]
+    print(f"[3/4] 贴图待导 {len(todo)}(唯一 {len(want)},未变项由 NrcUnpack 按 mtime 跳过)")
     export(todo, RAW)
 
     # 4) 本地转 webp + 写清单
     for n, dstn in want.items():
         dst = os.path.join(TEX, dstn + ".webp")
-        if n in index and not os.path.exists(dst):
-            png = raw_png(index[n])
-            if os.path.exists(png):
-                to_webp(png, dst)
+        if n in index and stale(dst, raw_png(index[n])):
+            to_webp(raw_png(index[n]), dst)
     # 眼睛等贴图男女共用同一张,want 只能记一个目标名,这里按 (性别,材质) 再补一遍
     for (g, m), n in body_pick.items():
         dst = os.path.join(TEX, f"body_{g}_{n}.webp")
-        if n in index and not os.path.exists(dst):
-            png = raw_png(index[n])
-            if os.path.exists(png):
-                to_webp(png, dst)
+        if n in index and stale(dst, raw_png(index[n])):
+            to_webp(raw_png(index[n]), dst)
     # 4.1) 脸部阴影:FaceTex(FM) 暗部(眼窝/鼻影/嘴)轻微压暗脸贴图,补回卡通材质丢掉的面部层次;
     # 从原始 png 重新合成,重复运行不会越来越黑
     for (g, m), fm in body_fm.items():
