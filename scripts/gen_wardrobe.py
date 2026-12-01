@@ -197,21 +197,22 @@ def mask_like(path):
 
 
 def mi_base(jf):
-    """MI 属性 JSON 里 TextureParameterValues 的 BaseTex = 权威 diffuse 贴图名。"""
+    """返回材质 BaseTex 的贴图名与包路径。"""
     try:
         d = json.load(open(jf, encoding="utf-8", errors="replace"))
     except Exception:
-        return ""
+        return "", ""
     for o in (d if isinstance(d, list) else [d]):
         for t in ((o or {}).get("Properties") or {}).get("TextureParameterValues") or []:
             if t.get("ParameterInfo", {}).get("Name") == "BaseTex":
                 pv = t.get("ParameterValue") or {}
                 raw = pv.get("ObjectName") or ""
-                q = re.search(r"'([^']+)'", raw)          # Texture2D'/Game/.../T_x.T_x' 形式
+                q = re.search(r"'([^']+)'", raw)
                 nm = (q.group(1) if q else raw).split("/")[-1].split(".")[0]
                 if nm:
-                    return nm
-    return ""
+                    path = (pv.get("ObjectPath") or "").rpartition(".")[0]
+                    return nm, path + ".uasset" if path else ""
+    return "", ""
 
 
 def glb_json(path):
@@ -295,11 +296,9 @@ def main():
                 hair_tex_folder.setdefault((g, m.group(1)), fid)
 
     def hair_folder(g, icon_id):
-        f = hair_tex_folder.get((g, icon_id))
-        if f:
-            return f
+        # 个别贴图同名但内容不同，优先选编号对应的发型夹。
         cand = icon_id[:-2] + "01" if len(icon_id) > 2 else ""
-        return cand if (g, cand) in hr_folders else None
+        return cand if (g, cand) in hr_folders else hair_tex_folder.get((g, icon_id))
 
     index = {}
     for line in cached(INDEX_CACHE, lambda: unpack("--no-exclude", "--list",
@@ -308,6 +307,18 @@ def main():
         if p.endswith(".uasset"):
             index.setdefault(os.path.basename(p)[:-7], p)
     print(f"索引 {len(index)} 个资产")
+    hair_tex_alias = {}
+    for (_, code, fid), paths in blocks.items():
+        if code != "Hr":
+            continue
+        for path in paths:
+            if not path.endswith("_D.uasset"):
+                continue
+            name = os.path.basename(path)[:-7]
+            if name in index and index[name] != path:
+                alias = f"hr_{fid}_{name}"
+                index[alias] = path
+                hair_tex_alias[path] = alias
 
     # 名字/类型:FASHION_ITEM_CONF.id 就是 Avatar 夹编号,switch_id 是异性变体夹
     conf = {}
@@ -364,6 +375,7 @@ def main():
                 suits.append({"id": r.get("id"), "name": r.get("name") or f"套装{r.get('id')}",
                               "gender": g, "items": ids,
                               "total": len(r.get("item_id") or []),
+                              "original_id": r.get("suits_original_id"),
                               "lv": r.get("lv_up_closet") or []})
     print(f"套装 {len(suits)} 套(至少 2 件有网格),变体件 {len(variant_need)} 个")
 
@@ -417,7 +429,8 @@ def main():
             b = os.path.basename(p)[:-7]
             if not b.startswith("MI_"):
                 continue
-            base = mi_base(os.path.join(RAW, p[:-7] + ".json"))
+            base, base_path = mi_base(os.path.join(RAW, p[:-7] + ".json"))
+            base = hair_tex_alias.get(base_path, base)
             if not base or base not in index:
                 continue
             mats[b] = base
@@ -445,9 +458,9 @@ def main():
         fd["mats"], fd["ncw"], fd["layers"] = mats, ncw, layers
         if not mats:  # 材质 JSON 全缺时退回夹内约定
             for p in blocks[key]:
-                b = os.path.basename(p)
-                if b.endswith("_D.uasset"):
-                    want[b[:-7]] = b[:-7]
+                if p.endswith("_D.uasset"):
+                    name = hair_tex_alias.get(p, os.path.basename(p)[:-7])
+                    want[name] = name
     for g, mats in body_mats.items():
         for m in mats:
             virt = mi_virtual.get(m) or index.get(m)
@@ -540,9 +553,9 @@ def main():
         glb = os.path.join(MESH, fd["skm"] + ".glb")
         if not os.path.exists(glb):
             continue
-        names = sorted({os.path.basename(p)[:-7]
-                        for p in blocks[(fd["gender"], fd["code"], fd["item"])]
-                        if os.path.basename(p).endswith("_D.uasset")})
+        paths = blocks[(fd["gender"], fd["code"], fd["item"])]
+        names = list(dict.fromkeys(hair_tex_alias.get(p, os.path.basename(p)[:-7])
+                                  for p in sorted(paths, key=os.path.basename) if p.endswith("_D.uasset")))
         tex, sat, masked = [], [], []
         for n in names:
             p = os.path.join(TEX, n + ".webp")
@@ -556,6 +569,12 @@ def main():
             fd["mats"] = {k: v for k, v in fd.get("mats", {}).items()
                           if f"tex/{v[:-2] if v.endswith('_C') else v}.webp" not in mk}
         nm, tn = conf.get(fd["item"], ("", ""))
+        mi = f"MI_{fd['gender']}_{fd['code']}_{fd['item']}"
+        base = fd["mats"].get(mi, "").removesuffix("_C")
+        original_tex = f"tex/{base}.webp"
+        # 低饱和度的原色可能本来就是白色，只有找不到编号对应材质时才按饱和度回退。
+        default = tex.index(original_tex) if original_tex in tex else (
+            0 if sat and sat[0] > 0.05 else max(range(len(sat)), key=sat.__getitem__, default=0))
         yb, bb = glb_bounds(glb)
         item = {
             "id": f"{fd['gender']}_{fd['code']}_{fd['item']}",
@@ -567,8 +586,7 @@ def main():
             "mats": {mi: f"tex/{n}.webp" for mi, n in fd.get("mats", {}).items()
                      if os.path.exists(os.path.join(TEX, n + ".webp"))},
             "ncw": fd.get("ncw", 1),
-            # 默认配色用 1 号(游戏内默认);1 号是白模时才退到最艳那套
-            "default": 0 if sat and sat[0] > 0.05 else (max(range(len(sat)), key=lambda i: sat[i]) if sat else 0),
+            "default": default,
         }
         if fd["skm"].startswith("SM_"):
             item["static"] = True   # 静态网格(无骨骼),前端按插槽件摆放
@@ -601,7 +619,7 @@ def main():
     nhr = 0
     for s in suits:
         g = s["gender"]
-        for e in s.get("lv") or []:
+        for e in s["lv"]:
             if e.get("lv_item_type") != 11:
                 continue
             sr = salon_for(g, e.get("lv_item_id"))
@@ -612,7 +630,7 @@ def main():
             src = base_items.get((g, fid)) if fid else None
             if not src:
                 continue
-            cw = max(0, min(int(q.group(1)[-2:]) - 1, len(src["tex"]) - 1 if src["tex"] else 0))
+            cw = max(0, min(int(q.group(1)[-2:]) - 1, len(src["tex"]) - 1))
             hid = hair_by_key.get((g, fid, cw))
             if not hid:
                 hid = f"{g}_Hr_{sr.get('id')}"
@@ -665,7 +683,7 @@ def main():
         g = s["gender"]
         used = {code_of.get(i) for i in s["items"]}
         hairs, extras = [], []
-        for e in s.get("lv") or []:
+        for e in s["lv"]:
             t = e.get("lv_item_type")
             if t == 11:
                 hid = hair_items.get((g, str(e.get("lv_item_id"))))
@@ -687,25 +705,22 @@ def main():
             s["total"] = len(s["items"])
             ncfg += len(hairs) + len(extras)
     print(f"套装配置补挂 {ncfg} 件(发型/面饰)")
-    # 异色套装自己没有"发型发色"配置,沿用同性别基础套装的发型
-    base_hair = {}
+    # 发型先穿，后穿的头套仍按装备互斥规则覆盖它。
+    suit_parts = {(s["gender"], s["id"]): {code_of.get(i): i for i in s["items"]} for s in suits}
+    nhi = nfi = 0
     for s in suits:
-        if s["name"].startswith("异色"):
-            continue
-        for i in s["items"]:
-            if code_of.get(i) == "Hr":
-                base_hair[(s["gender"], s["name"])] = i
-                break
-    nhi = 0
-    for s in suits:
-        if not s["name"].startswith("异色"):
-            continue
-        hid = base_hair.get((s["gender"], s["name"][2:]))
-        if hid and "Hr" not in {code_of.get(i) for i in s["items"]}:
-            s["items"] = [hid] + s["items"]
+        original = suit_parts.get((s["gender"], s.pop("original_id")), {})
+        hid = original.get("Hr")
+        if hid and hid not in s["items"]:
+            s["items"] = [hid] + [i for i in s["items"] if code_of.get(i) != "Hr"]
             s["total"] = len(s["items"])
             nhi += 1
-    print(f"异色套装沿用基础发型 {nhi} 套")
+        fid = original.get("Fi")
+        if fid and "Fi" not in suit_parts[(s["gender"], s["id"])]:
+            s["items"].append(fid)
+            s["total"] = len(s["items"])
+            nfi += 1
+    print(f"异色套装沿用原版发型 {nhi} 套、面饰 {nfi} 套")
     for s in suits:
         key = s["name"][2:] if s["name"].startswith("异色") else s["name"]
         used = {code_of.get(i) for i in s["items"]}
@@ -717,7 +732,7 @@ def main():
             nadd += len(add)
     print(f"套装补挂同名饰品 {nadd} 件")
     for s in suits:
-        s.pop("lv", None)
+        s.pop("lv")
     body = {}
     for g, mats in body_mats.items():
         textures = {}
