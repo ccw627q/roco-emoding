@@ -25,5 +25,7 @@ Write-Host "启动后请用浏览器打开: http://127.0.0.1:5173/" -ForegroundC
 Write-Host "按 Ctrl+C 停止服务" -ForegroundColor Gray
 Write-Host ""
 
-Set-Location "E:\rocom-capture\RocoTools"
+# RocoTools 已拆成独立项目, 默认在仓库同级的 E:\RocoTools
+$ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
+Set-Location $ROCOTOOLS_HOME
 npm run dev

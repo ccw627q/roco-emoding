@@ -23,11 +23,12 @@ from collections import OrderedDict
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
 FORCE = "--force" in sys.argv[1:]
 IMG = os.path.join(ROOT, "internal", "gamedata", "data", "img")
-PETS_JSON = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "pets.json")
-SKILLS_JSON = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "skills.json")
-OUT = os.path.join(ROOT, "RocoTools", "public", "icons")
+PETS_JSON = os.path.join(TOOLS, "src", "assets", "data", "pets.json")
+SKILLS_JSON = os.path.join(TOOLS, "src", "assets", "data", "skills.json")
+OUT = os.path.join(TOOLS, "public", "icons")
 
 
 def texname(ref: str) -> str:

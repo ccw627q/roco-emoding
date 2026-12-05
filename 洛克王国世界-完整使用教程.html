@@ -264,7 +264,7 @@ E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin\
     │
     ▼ convert_to_rocotools.py (多表合并)
     │
-E:\rocom-capture\RocoTools\src\assets\data\
+E:\RocoTools\src\assets\data\
 ├── pets.json (1136 条)      ← 合并 PETBASE + PET_INFO + LEVEL_SKILL + SKILL + EVOLUTION + ...
 ├── skills.json (1918 条)    ← SKILL_CONF + 本地化文本
 ├── features.json (70 条)    ← OWL_FEATURE_CONF
@@ -310,7 +310,7 @@ E:\rocom-capture\RocoTools\src\assets\data\
     <td>原始 JSON → RocoTools JSON，合并多表</td>
   </tr>
   <tr>
-    <td><code>E:\rocom-capture\RocoTools\</code></td>
+    <td><code>E:\RocoTools\</code></td>
     <td>Web 查询工具</td>
     <td>React 19 + Vite</td>
   </tr>
@@ -320,7 +320,7 @@ E:\rocom-capture\RocoTools\src\assets\data\
     <td>从 pak 导出的原始数据</td>
   </tr>
   <tr>
-    <td><code>E:\rocom-capture\RocoTools\src\assets\data\</code></td>
+    <td><code>E:\RocoTools\src\assets\data\</code></td>
     <td>RocoTools 数据目录</td>
     <td>转换后的最终 JSON 文件</td>
   </tr>
@@ -410,7 +410,7 @@ E:\rocom-capture\RocoTools\src\assets\data\
 <pre><code>E:\rocom-capture\start_rocotools.ps1</code></pre>
 <p><strong>方法二：</strong>手动添加路径后再运行：</p>
 <pre><code>$env:Path += ";$env:USERPROFILE\AppData\Roaming\TRAE SOLO CN\ModularData\ai-agent\vm\tools\node"
-cd E:\rocom-capture\RocoTools
+cd E:\RocoTools
 npm run dev</code></pre>
 </div>
 
@@ -443,7 +443,7 @@ dotnet run -c Release -- --filter "NRC/Content/ScriptC/Data/Bin" --force</code><
 <div class="card">
 <p>在 RocoTools 页面搜索栏输入宠物名字。或直接查看原始 JSON：</p>
 <pre><code># 转换后的数据
-E:\rocom-capture\RocoTools\src\assets\data\pets.json
+E:\RocoTools\src\assets\data\pets.json
 
 # 原始解码数据（更详细，含所有字段）
 E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin\BinDataCompressed\PETBASE_CONF.json</code></pre>

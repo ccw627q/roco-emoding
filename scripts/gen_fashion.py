@@ -1,9 +1,10 @@
 """从解包 FASHION_*_CONF 生成 RocoTools 时装数据 src/assets/data/fashion.json。
 
 数据源(解包 Bin):
-  - FASHION_SUITS_CONF  套装:id/name/gender/grade_name/suit_grade/flavor_text/item_id/display_suit
-  - FASHION_ITEM_CONF   单品:id/name/type_name/gender/suits_id/item_quality/display_item
-  - FASHION_TAB_CONF    分类页签:id/icon/rank_value(use_FashionLabelType)
+  - FASHION_SUITS_CONF    套装:id/name/gender/grade_name/suit_grade/flavor_text/item_id/display_suit
+  - FASHION_ITEM_CONF     单品:id/name/type_name/gender/suits_id/item_quality/display_item
+  - FASHION_TAB_CONF      分类页签:id/icon/rank_value(use_FashionLabelType)
+  - FASHION_PACKAGE_CONF  时装包(海报):id/name/gender/kv_big/kv_activity
 只收 display 为真的展示项(隐藏/占位/未上线不导出)。图标是 Appearance 贴图,当前未导出,
 故本 json 不带图标(前端按名展示);需要图标时另做 Appearance/Raw 抽取。
 
@@ -14,16 +15,26 @@
 import json
 import os
 import re
+import subprocess
 
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
 PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
 BIN_DIR = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "Bin", "BinDataCompressed")
 APPEAR = os.path.join(PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "Appearance", "Raw")
-OUT = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "fashion.json")
-ICON_OUT = os.path.join(ROOT, "RocoTools", "public", "icons", "fashion")
+OUT = os.path.join(TOOLS, "src", "assets", "data", "fashion.json")
+ICON_OUT = os.path.join(TOOLS, "public", "icons", "fashion")
+POSTER_OUT = os.path.join(TOOLS, "public", "fashion_posters")
 FORCE = "--force" in __import__("sys").argv[1:]
+
+# 海报源图(CostumeBg 贴图)缺了就用 NrcUnpack 现导,路径口径与 auto_update.ps1 Step 5 一致
+PAKS_DIR = os.environ.get("ROCOM_PAKS", r"E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks")
+AES_KEY = "0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
+NRCUNPACK_DIR = os.path.join(ROOT, "NrcUnpack")
+NRCUNPACK_EXE = os.path.join(NRCUNPACK_DIR, "bin", "Release", "net10.0", "NrcUnpack.exe")
+COSTUMEBG = "NRC/Content/NewRoco/Modules/System/Appearance/Raw/CostumeBg"
 
 
 def rows(table):
@@ -49,6 +60,52 @@ def copy_icon(src_dir, name, dst_name, max_side):
         return False
     im = Image.open(src).convert("RGBA")
     im.thumbnail((max_side, max_side))
+    im.save(dst, "PNG", optimize=True)
+    return True
+
+
+def poster_src(tex):
+    """在 parsed 里找海报源图 png,Big 大图优先,退而求其次用 Activity。找不到返回 None。"""
+    for sub in ("Big", "Activity"):
+        p = os.path.join(APPEAR, "CostumeBg", sub, tex + ".png")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def unpack_poster_src():
+    """海报源图缺失时调 NrcUnpack 增量导出 CostumeBg/Big 与 CostumeBg/Activity(同 auto_update Step 5 口径)。"""
+    if not os.path.isdir(PAKS_DIR):
+        print(f"海报: 游戏 pak 目录不存在, 跳过源图导出: {PAKS_DIR}")
+        return
+    if os.path.exists(NRCUNPACK_EXE):
+        cmd = [NRCUNPACK_EXE]
+    else:
+        cmd = ["dotnet", "run", "-c", "Release", "--no-build", "--"]
+    cmd += ["--paks", PAKS_DIR, "--aes", AES_KEY, "--out", PARSED,
+            "--filter", COSTUMEBG + "/Big", "--filter", COSTUMEBG + "/Activity"]
+    print(f"海报: 导出源图 CostumeBg/{{Big,Activity}} -> {APPEAR}")
+    try:
+        r = subprocess.run(cmd, cwd=NRCUNPACK_DIR, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=900)
+        if r.returncode == 1:
+            print("海报: NrcUnpack 导出失败, 沿用已有源图")
+            tail = (r.stdout or "") + (r.stderr or "")
+            print("\n".join(tail.strip().splitlines()[-5:]))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"海报: NrcUnpack 调用异常, 沿用已有源图 ({e})")
+
+
+def copy_poster(tex, num):
+    """把海报源图缩放为 fashion_posters/<编号>.png(幂等,--force 重编)。"""
+    dst = os.path.join(POSTER_OUT, num + ".png")
+    if os.path.exists(dst) and not FORCE:
+        return True
+    src = poster_src(tex)
+    if not src:
+        return False
+    im = Image.open(src).convert("RGBA")
+    im.thumbnail((1024, 1024))
     im.save(dst, "PNG", optimize=True)
     return True
 
@@ -173,6 +230,42 @@ def main():
             i_miss += 1
     print(f"图标: 套装 {s_ok}(缺 {s_miss}) 立绘 {b_ok} 单品 {i_ok}(缺 {i_miss}) -> {ICON_OUT}")
 
+    # ---- 海报:FASHION_PACKAGE_CONF 每期男女各一条(id 尾号 01/02),贴图编号=贴图名末段 ----
+    pkg_rows = rows("FASHION_PACKAGE_CONF")
+    # 期次上新日期:复用套装日期(suit_rows 按 package_id=conf id 挂套装),取期内最早一次
+    period_dates = {}
+    for r in pkg_rows.values():
+        per = r["id"] // 100
+        for sid in suit_rows.get(r["id"], []):
+            d = dates.get(sid)
+            if d and (per not in period_dates or d < period_dates[per]):
+                period_dates[per] = d
+    texs = {texname(r.get("kv_big")) or texname(r.get("kv_activity")) for r in pkg_rows.values()}
+    texs.discard("")
+    if any(not poster_src(t) for t in texs):
+        unpack_poster_src()
+    os.makedirs(POSTER_OUT, exist_ok=True)
+    posters = []
+    p_miss = []
+    for r in sorted(pkg_rows.values(), key=lambda x: x["id"]):
+        # 优先 Big 大图海报,缺了退用 Activity;早期期次(101~104)无海报字段,直接不收
+        tex = texname(r.get("kv_big")) or texname(r.get("kv_activity"))
+        if not tex:
+            continue
+        num = tex.rsplit("_", 1)[-1]
+        if not copy_poster(tex, num):
+            p_miss.append(r["id"])  # 贴图尚未进包(如 12501/12502),不写入清单
+            continue
+        posters.append({
+            "id": r["id"],
+            "package_id": r["id"] // 100,
+            "name": r.get("name", ""),
+            "gender": r.get("gender", 0),
+            "img": f"/fashion_posters/{num}.png",
+            "date": period_dates.get(r["id"] // 100, ""),
+        })
+    print(f"海报: {len(posters)} 条" + (f"(缺图 {p_miss})" if p_miss else "") + f" -> {POSTER_OUT}")
+
     data = {
         # 最新上新在前;无日期的(活动/赠送获取,货架里没有窗口)按 id 倒序接在后面。
         # 同一天里本色套装排在异色前面,再按 id 倒序。
@@ -181,11 +274,12 @@ def main():
         "tabs": sorted(tabs, key=lambda x: x["rank"]),
         "types": [{"name": k, "count": v} for k, v in sorted(types.items(), key=lambda kv: -kv[1])],
         "grades": grades,
+        "posters": posters,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"fashion.json: 套装 {len(suits_out)}  单品 {len(items_out)}  分类 {len(tabs)}  类型 {len(types)} -> {OUT}")
+    print(f"fashion.json: 套装 {len(suits_out)}  单品 {len(items_out)}  分类 {len(tabs)}  类型 {len(types)}  海报 {len(posters)} -> {OUT}")
 
 
 if __name__ == "__main__":

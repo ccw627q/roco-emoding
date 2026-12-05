@@ -7,7 +7,8 @@ $ErrorActionPreference = "Stop"
 $BIN_DIR = "E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin"
 $DECODE_SCRIPT = "E:\rocom-capture\roco-decode\bin2json.py"
 $CONVERT_SCRIPT = "E:\rocom-capture\roco-decode\convert_to_rocotools.py"
-$ROCOTOOLS_DATA = "E:\rocom-capture\RocoTools\src\assets\data"
+$ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
+$ROCOTOOLS_DATA = "$ROCOTOOLS_HOME\src\assets\data"
 
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "  RocoTools 数据更新" -ForegroundColor Cyan

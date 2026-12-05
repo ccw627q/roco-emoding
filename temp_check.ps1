@@ -1,4 +1,5 @@
-$pets = Get-Content 'E:\rocom-capture\RocoTools\src\assets\data\pets.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+$ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
+$pets = Get-Content "$ROCOTOOLS_HOME\src\assets\data\pets.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 
 # Find the target pets and their evolution chains
 $targets = @('足尖元件', '离心舞者', '加尔', '加灵', '加益', '黑化加尔', '咬咬小子', '胡桃王子')

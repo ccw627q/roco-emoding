@@ -688,4 +688,4 @@
 
 - Windows 构建：`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui"`（无控制台窗口，双击不卡死），图标资源用 go-winres patch。
 - 前端 `npm run build` 产物输出到 `internal/server/web`（go:embed 目录），必须先重建前端再编译 exe。
-- 二进制（*.exe/*.dll）、抓包产物、解包大目录（parsed/RocoTools 等）不入库，见 .gitignore。
+- 二进制（*.exe/*.dll）、抓包产物、解包大目录（parsed 等）不入库，见 .gitignore。RocoTools 站点已拆到 `E:\RocoTools` 独立仓库（2026-12-05），本仓库通过 `ROCO_TOOLS_HOME` 引用它。

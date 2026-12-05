@@ -3,7 +3,7 @@ import json
 with open(r'E:\rocom-capture\roco-decode\official_egg_groups.json', 'r', encoding='utf-8') as f:
     official = json.load(f)
 
-with open(r'E:\rocom-capture\RocoTools\src\assets\data\pets.json', 'r', encoding='utf-8') as f:
+with open(r'E:\RocoTools\src\assets\data\pets.json', 'r', encoding='utf-8') as f:
     pets = json.load(f)
 
 check_names = ['霹雳迪迪', '火羽', '飞飞钥', '森豆丁', '迪莫', '喵喵', '火花', '帕尔萨斯', '绒绒']

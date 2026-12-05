@@ -22,14 +22,15 @@ import tempfile
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
 PAKS = r"E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks"
 AES = "0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
 UNPACK = os.path.join(ROOT, "NrcUnpack", "bin", "Release", "net10.0", "NrcUnpack.exe")
-OUT = os.path.join(ROOT, "RocoTools", "public", "wardrobe")
+OUT = os.path.join(TOOLS, "public", "wardrobe")
 MESH = os.path.join(OUT, "mesh")
 TEX = os.path.join(OUT, "tex")
 RAW = os.path.join(OUT, ".raw")
-MANIFEST = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "wardrobe.json")
+MANIFEST = os.path.join(TOOLS, "src", "assets", "data", "wardrobe.json")
 LIST_CACHE = os.path.join(OUT, ".avatar_list.txt")
 INDEX_CACHE = os.path.join(OUT, ".index.txt")
 FORCE = "--force" in sys.argv[1:]

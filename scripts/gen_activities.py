@@ -22,12 +22,12 @@ import sys
 
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
 PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
 NRC = os.path.join(PARSED, "NRC")
 BIN_DIR = os.path.join(NRC, "Content", "ScriptC", "Data", "Bin", "BinDataCompressed")
-OUT = os.path.join(ROOT, "RocoTools", "src", "assets", "data", "activities.json")
-ICON_OUT = os.path.join(ROOT, "RocoTools", "public", "icons", "activities")
+OUT = os.path.join(TOOLS, "src", "assets", "data", "activities.json")
+ICON_OUT = os.path.join(TOOLS, "public", "icons", "activities")
 FORCE = "--force" in sys.argv[1:]
 
 BG_MAX_SIDE = 960  # 主视觉只用于卡片缩略图/弹层,960 足够清晰且 43 张约 3MB

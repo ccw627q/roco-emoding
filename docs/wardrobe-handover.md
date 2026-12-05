@@ -9,9 +9,11 @@ RocoTools 的 `#/wardrobe` 能换装 2189 件散件 / 304 套套装（toon 着�
 
 ## 1. 资产与代码位置
 
-- 生成器 `scripts/gen_wardrobe.py`（已入库）：pak → `RocoTools/public/wardrobe/{mesh,tex}` + `RocoTools/src/assets/data/wardrobe.json`。
+- **RocoTools 已于 2026-12-05 从本仓库拆出**，独立项目在 `E:\RocoTools`（独立 git 仓库，origin =
+  `git@github.com:ccw627q/RocoTools.git`）。本仓库只留生成器，靠 `ROCO_TOOLS_HOME`（默认 `E:\RocoTools`）定位站点目录。
+- 生成器 `scripts/gen_wardrobe.py`（已入库）：pak → `E:\RocoTools\public\wardrobe\{mesh,tex}` + `E:\RocoTools\src\assets\data\wardrobe.json`。
   冷跑 15–25 分钟 / ~460MB，**不挂 update_game.ps1**，手工跑。增量：glb/webp/MI json 存在即跳过。
-- 前端 `RocoTools/src/pages/Wardrobe.jsx`（RocoTools 整体不进 git）：懒加载路由 `#/wardrobe`，导航第 8 项。
+- 前端 `E:\RocoTools\src\pages\Wardrobe.jsx`：懒加载路由 `#/wardrobe`，导航第 8 项。
 - 解包器 `NrcUnpack/`（gitignore）：`--mesh`/`--paths-from`/`--inspect` 是这套流程的依赖。
 - CUE4Parse fork `CUE4Parse_src/`（gitignore）：补丁入库在 `scripts/unpack/patches/`，其中
   `0003-umi-rkw-dynamicswitch-salvage.patch` = Roco 的 DynamicSwitch 尾部读崩时只丢尾部、保住 MI 属性块。
@@ -80,13 +82,13 @@ MatID 合成器（§5 的公式）会把**正常 diffuse 的 MatID 区域也刷�
 python scripts/gen_wardrobe.py            # 增量：贴图/材质清单**全量**递给 NrcUnpack，由它按 pak mtime 跳过未变项；
                                           # webp 再按「.raw 原图 mtime > webp mtime」决定重编 → 游戏改了老单品美术也会刷新
 WARDROBE_MATID=1 python scripts/gen_wardrobe.py   # 开合成器（当前已知会刷白正常件，别默认开）
-rm -rf RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
+rm -rf /e/RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
                                           # **改了 to_webp 本身**时：png 和 webp 的 mtime 都没动，mtime 判据不会触发，
                                           # 必须删掉 webp（或 --force）才会重编；.raw 是好的就不用删
-rm -rf RocoTools/public/wardrobe/.raw RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
+rm -rf /e/RocoTools/public/wardrobe/.raw /e/RocoTools/public/wardrobe/tex && python scripts/gen_wardrobe.py
                                           # 连 .raw 也坏过时的彻底重来（冷跑 15-25 分钟）
                                           # 网格仍是「glb 存在就跳过」，没做 mtime（glb 不是 pak 产物，没法直接比）
-cd RocoTools && npm run build             # 前端 sanity（Wardrobe 懒加载块 ~601KB）
+cd /e/RocoTools && npm run build          # 前端 sanity（Wardrobe 懒加载块 ~601KB）
 ```
 浏览器验证：`http://127.0.0.1:5173/#/wardrobe`；改过 hooks 依赖或 import 后 HMR 不生效，**整页 reload**。
 
@@ -114,4 +116,7 @@ cd RocoTools && npm run build             # 前端 sanity（Wardrobe 懒加载�
 - 已推：`… ad0a318..8075d24`（衣柜接手文档、套装发型/脸部修复、`auto_update.ps1` 的 `-WithWardrobe` 开关）。
   上面曾列的"本地未推"`114148d`/`4caed5d`/`3598ae9` 已随 `80024e4` 一并上去。
 - 本轮：`to_webp` 对 `_D` 先转 RGB 再缩放（修黑块/灰模）+ 本文 §2/§5 的结论更正。
+- 2026-12-05：RocoTools 整体搬出本仓库到 `E:\RocoTools`（独立仓库、独立对话维护），本仓库侧只把
+  `auto_update.ps1` / `update_data.ps1` / `start_rocotools.ps1` / `scripts/gen_*.py` 的站点路径改成
+  `ROCO_TOOLS_HOME`（默认 `E:\RocoTools`），并删掉 `.gitignore` 里的 `/RocoTools/`。
 - 推送前照例确认 `恶魔叮.exe` 相关改动是否需要同步（衣柜纯 RocoTools，不涉及 exe）。

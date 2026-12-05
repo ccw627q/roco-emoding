@@ -2,6 +2,8 @@
 # 一键完成: 解包 pak → 解码 .bytes → 转换为 RocoTools 格式
 # 用法: E:\rocom-capture\auto_update.ps1
 #   -WithWardrobe    额外更新时装图标 + 3D 衣柜资产(清路径缓存, 冷跑 15-25 分钟)
+#   -WithPets        额外更新 3D 精灵资产(网格/贴图/petmodels.json)
+#   -WithWardrobe -WithPets  一次更新全部 3D 资产(精灵复用衣柜刚重建的新索引, 不重复扫包)
 # 增量模式: 只导出更新的文件, 首次运行或游戏更新后自动全量导出
 # 不带 -WithWardrobe 只刷 Bin 配置: fashion.json 会更新, 但套装图标 png 与 3D 衣柜不会
 #
@@ -14,10 +16,19 @@
 #     • 全部 V11/V12 PAK 挂载成功
 
 param(
-    [switch]$WithWardrobe
+    [switch]$WithWardrobe,
+    [switch]$WithPets
 )
 
 $ErrorActionPreference = "Stop"
+
+# ==================== 控制台编码 ====================
+# Python/NrcUnpack 的中文输出是 UTF-8, PowerShell 5 默认按 GBK 解码会变成"锟斤拷"乱码
+chcp 65001 | Out-Null
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PYTHONIOENCODING = "utf-8"
+$env:PYTHONUTF8 = "1"
 
 # ==================== 配置 ====================
 $PAKS_DIR = "E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks"
@@ -26,7 +37,11 @@ $PARSED_DIR = "E:\rocom-capture\parsed"
 $BIN_DIR = "$PARSED_DIR\NRC\Content\ScriptC\Data\Bin"
 $DECODE_SCRIPT = "E:\rocom-capture\scripts\bin2json.py"  # 用新版(支持 BinDataCompressed_ROW 子目录的 schema 查找)
 $CONVERT_SCRIPT = "E:\rocom-capture\roco-decode\convert_to_rocotools.py"
-$ROCOTOOLS_DATA = "E:\rocom-capture\RocoTools\src\assets\data"
+# RocoTools 已拆成独立项目(默认在仓库同级的 E:\RocoTools), 设了 ROCO_TOOLS_HOME 就按它走,
+# 并回灌给子进程, 让 scripts/gen_*.py 用同一个目录。
+$ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
+$env:ROCO_TOOLS_HOME = $ROCOTOOLS_HOME
+$ROCOTOOLS_DATA = "$ROCOTOOLS_HOME\src\assets\data"
 $NRCUNPACK_DIR = "E:\rocom-capture\NrcUnpack"
 $CUE4PARSE_SRC = "E:\rocom-capture\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码
 $SCRIPTS_DIR = "E:\rocom-capture\scripts"
@@ -238,10 +253,11 @@ if (-not (Test-Path $GEN_FASHION)) {
 
 # Step 6: 3D 衣柜资产(网格/贴图/wardrobe.json)
 # 默认不跑: 冷跑 15-25 分钟且产出约 300MB, 只有游戏新增时装/套装时才需要
+$wardrobeOk = $false
 if ($WithWardrobe) {
     Write-Host ""
     Write-Host "[6] 更新 3D 衣柜资产..." -ForegroundColor Yellow
-    $WARDROBE_ROOT = "E:\rocom-capture\RocoTools\public\wardrobe"
+    $WARDROBE_ROOT = "$ROCOTOOLS_HOME\public\wardrobe"
     $GEN_WARDROBE = "$SCRIPTS_DIR\gen_wardrobe.py"
     if (-not (Test-Path $GEN_WARDROBE)) {
         Write-Warn "生成器不存在: $GEN_WARDROBE"
@@ -263,6 +279,46 @@ if ($WithWardrobe) {
             Write-Warn "衣柜资产生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
         } else {
             Write-OK "衣柜资产完成"
+            $wardrobeOk = $true
+        }
+    }
+}
+
+# Step 7: 3D 精灵资产(网格/贴图/petmodels.json)
+# 组合 -WithWardrobe 时放在衣柜之后: 衣柜已删并重建 .index.txt, 这里直接复用新索引
+$petsOk = $false
+if ($WithPets) {
+    Write-Host ""
+    Write-Host "[7] 更新 3D 精灵资产..." -ForegroundColor Yellow
+    $PETS_ROOT = "$ROCOTOOLS_HOME\public\petmodels"
+    $GEN_PETS = "$SCRIPTS_DIR\gen_petmodels.py"
+    if (-not (Test-Path $GEN_PETS)) {
+        Write-Warn "生成器不存在: $GEN_PETS"
+    } else {
+        # 索引缓存不删的话, 游戏新增的精灵永远扫不到
+        $petsCache = "$PETS_ROOT\.pets_index.txt"
+        if (Test-Path $petsCache) {
+            Remove-Item -LiteralPath $petsCache -Force
+            Write-Host "  已清缓存: $petsCache" -ForegroundColor Gray
+        }
+        if (-not $WithWardrobe) {
+            # 没跑衣柜时它那份索引可能是旧的, 精灵脚本会优先复用它, 这里一并清掉让精灵自建
+            $wardrobeIndex = "$ROCOTOOLS_HOME\public\wardrobe\.index.txt"
+            if (Test-Path $wardrobeIndex) {
+                Remove-Item -LiteralPath $wardrobeIndex -Force
+                Write-Host "  已清旧索引: $wardrobeIndex" -ForegroundColor Gray
+            }
+        }
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $petsOutput = & $VENV_PY $GEN_PETS 2>&1
+        $ErrorActionPreference = $prevEAP
+        Write-Host ($petsOutput | Out-String)
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn "精灵资产生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
+        } else {
+            Write-OK "精灵资产完成"
+            $petsOk = $true
         }
     }
 }
@@ -277,8 +333,11 @@ Write-Host "数据文件已更新到: $ROCOTOOLS_DATA" -ForegroundColor Gray
 Write-Host ""
 Write-Host "下一步:" -ForegroundColor White
 Write-Host "  - 如果 dev server 在运行, 页面已自动刷新" -ForegroundColor Gray
-if ($WithWardrobe) {
+if ($wardrobeOk) {
     Write-Host "  - 3D 衣柜资产已更新 (RocoTools\public\wardrobe)" -ForegroundColor Gray
+}
+if ($petsOk) {
+    Write-Host "  - 3D 精灵资产已更新 (RocoTools\public\petmodels)" -ForegroundColor Gray
 }
 Write-Host "  - 如未启动, 运行: E:\rocom-capture\start_rocotools.ps1" -ForegroundColor Gray
 Write-Host "  - 然后浏览器打开: http://127.0.0.1:5173/" -ForegroundColor Gray
