@@ -17,41 +17,6 @@ import { usePiP } from './usePiP'
 import { PetDetailModal } from '../../components/PetDetailModal'
 import LayerPanel from './LayerPanel'
 import { useStoredFlag, useStoredState } from '../../hooks/useStoredState'
-import routeRaw from './route11.txt?raw'
-
-// 跑图航线(PAOTU/PT.exe 内嵌的 route11.txt):每行「u,v,圈号」,u/v 是底图的百分比坐标。
-// 该文件的换算基准 (x-510000)/408000*100+50 与本地图 10003 的投影完全一致
-// (OX=306000, OY=408000, Side=408000),故 u/100、v/100 就是底图归一化坐标,无需再标定。
-const ROUTE_RES = 10003 // 卡洛西亚大陆(唯一一张 408000 见方的大世界底图)
-const ROUTE = (() => {
-  const pts = []
-  for (const line of routeRaw.split('\n')) {
-    const s = line.trim()
-    if (!s || s[0] === '#') continue
-    const [a, b, c] = s.split(',')
-    const u = Number(a)
-    const v = Number(b)
-    if (!Number.isFinite(u) || !Number.isFinite(v)) continue
-    pts.push({ u: u / 100, v: v / 100, c: Number(c) || 11 })
-  }
-  return pts
-})()
-
-// 按圈分组成 11 条折线:外圈(11)偏红、内圈(1)偏紫,一眼能看出由外到内的顺序。
-const ROUTE_CIRCLES = (() => {
-  const byCircle = new Map()
-  for (const p of ROUTE) {
-    if (!byCircle.has(p.c)) byCircle.set(p.c, [])
-    byCircle.get(p.c).push(p)
-  }
-  return [...byCircle.entries()]
-    .sort((a, b) => b[0] - a[0])
-    .map(([c, ps]) => ({
-      c,
-      color: `hsl(${(11 - c) * 28} 85% 62%)`,
-      d: ps.map((p, i) => `${i ? 'L' : 'M'}${(p.u * 1000).toFixed(2)} ${(p.v * 1000).toFixed(2)}`).join(''),
-    }))
-})()
 
 // 实时地图页(OpenSeadragon 版):
 // 底图用 OpenSeadragon 的 simpleImage 模式渲染(原生缩放/平移/捏合)。
@@ -102,7 +67,6 @@ export default function MapPage({ embedded = false }) {
   const [imgError, setImgError] = useState(false)
   const [layerError, setLayerError] = useState(false)
   const [collapsed, setCollapsed] = useStoredFlag(localStorage, 'mapCollapsed', false)
-  const [routeOn, setRouteOn] = useStoredFlag(localStorage, 'map.route.v1', true)
   const [meteorSeason, setMeteorSeason] = useStoredState(
     localStorage, 'map.meteor.season.v2',
     (s) => (s === METEOR_OFF || METEOR_SEASONS.some((x) => x.id === s) ? s : METEOR_DEFAULT_SEASON),
@@ -535,53 +499,6 @@ export default function MapPage({ embedded = false }) {
     }
   }, [pos?.layer, layerError, hasMap, viewerRef])
 
-  // 跑图航线 overlay:只在卡洛西亚大陆(10003)显示,按圈画 11 条折线。
-  // 整张 SVG 以归一化矩形 (0,0,1,1) 铺满底图,viewBox 用 0..1000 方便写坐标;
-  // 线宽靠 non-scaling-stroke,缩放时始终是屏幕上的细线(与涂地描边同一套做法)。
-  const routeElRef = useRef(null)
-  useEffect(() => {
-    const viewer = viewerRef.current
-    if (!viewer) return
-    const show = routeOn && hasMap && pos?.sceneResId === ROUTE_RES
-    if (!show) {
-      if (routeElRef.current) viewer.removeOverlay(routeElRef.current)
-      return
-    }
-    if (!routeElRef.current) {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('class', 'map-route')
-      svg.setAttribute('viewBox', '0 0 1000 1000')
-      svg.setAttribute('preserveAspectRatio', 'none')
-      svg.style.position = 'absolute'
-      svg.style.pointerEvents = 'none'
-      svg.style.overflow = 'visible'
-      for (const c of ROUTE_CIRCLES) {
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-        path.setAttribute('d', c.d)
-        path.setAttribute('fill', 'none')
-        path.setAttribute('stroke', c.color)
-        path.setAttribute('stroke-width', '1.4')
-        path.setAttribute('stroke-linejoin', 'round')
-        path.setAttribute('stroke-linecap', 'round')
-        path.setAttribute('vector-effect', 'non-scaling-stroke')
-        path.setAttribute('opacity', '0.9')
-        svg.appendChild(path)
-      }
-      routeElRef.current = svg
-    }
-    const add = () => {
-      const el = routeElRef.current
-      viewer.addOverlay(el, new OpenSeadragon.Rect(0, 0, 1, 1), OpenSeadragon.Placement.TOP_LEFT)
-      // 压到标记层下面:插到 overlay 容器最前面,避免细线盖住精灵头像与玩家箭头
-      if (el.parentNode && el.parentNode.firstChild !== el) el.parentNode.insertBefore(el, el.parentNode.firstChild)
-    }
-    if (!routeElRef.current.isConnected) add()
-    // 换场景时 viewer.open() 会清空 overlay,重新挂上(同涂地层)
-    const onOpen = () => { if (!routeElRef.current.isConnected) add() }
-    viewer.addHandler('open', onOpen)
-    return () => viewer.removeHandler('open', onOpen)
-  }, [routeOn, hasMap, pos?.sceneResId, viewerRef])
-
   const applyPos = useCallback((p) => {
     if (p.layerOnly) {
       const li = p.layer ? p.layer.img : ''
@@ -640,7 +557,6 @@ export default function MapPage({ embedded = false }) {
       <div className="map-layout">
         {!embedded && (
           <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} paint={paint} collapsed={collapsed}
-            route={{ on: routeOn, toggle: () => setRouteOn((v) => !v), count: ROUTE.length, available: pos?.sceneResId === ROUTE_RES }}
             meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
             onClose={() => setCollapsed(true)} />
         )}
