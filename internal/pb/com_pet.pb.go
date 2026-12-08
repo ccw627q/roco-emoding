@@ -2383,6 +2383,7 @@ type PvpPetBond_RankOrder struct {
 	OrderType     *uint32                `protobuf:"varint,1,opt,name=order_type,json=orderType" json:"order_type,omitempty"`
 	Order         *uint32                `protobuf:"varint,2,opt,name=order" json:"order,omitempty"`
 	GainTime      *uint64                `protobuf:"varint,3,opt,name=gain_time,json=gainTime" json:"gain_time,omitempty"`
+	IsNewGain     *bool                  `protobuf:"varint,4,opt,name=is_new_gain,json=isNewGain" json:"is_new_gain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2436,6 +2437,13 @@ func (x *PvpPetBond_RankOrder) GetGainTime() uint64 {
 		return *x.GainTime
 	}
 	return 0
+}
+
+func (x *PvpPetBond_RankOrder) GetIsNewGain() bool {
+	if x != nil && x.IsNewGain != nil {
+		return *x.IsNewGain
+	}
+	return false
 }
 
 type BattleRankOrderInfo struct {
@@ -7627,12 +7635,13 @@ const file_com_pet_proto_rawDesc = "" +
 	"\x12can_trig_bond_none\x18\x05 \x01(\b:\x04trueR\x0fcanTrigBondNone\x12%\n" +
 	"\x0einteract_count\x18\x06 \x01(\x05R\rinteractCount\x12?\n" +
 	"\x0ellm_nature_tag\x18\a \x01(\v2\x19.Next.PetLLMNatureTagInfoR\fllmNatureTag\x12<\n" +
-	"\x1btoughness_cd_start_time_sec\x18\b \x01(\x03R\x17toughnessCdStartTimeSec\"h\n" +
+	"\x1btoughness_cd_start_time_sec\x18\b \x01(\x03R\x17toughnessCdStartTimeSec\"\x88\x01\n" +
 	"\x14PvpPetBond_RankOrder\x12\x1d\n" +
 	"\n" +
 	"order_type\x18\x01 \x01(\rR\torderType\x12\x14\n" +
 	"\x05order\x18\x02 \x01(\rR\x05order\x12\x1b\n" +
-	"\tgain_time\x18\x03 \x01(\x04R\bgainTime\"l\n" +
+	"\tgain_time\x18\x03 \x01(\x04R\bgainTime\x12\x1e\n" +
+	"\vis_new_gain\x18\x04 \x01(\bR\tisNewGain\"l\n" +
 	"\x13BattleRankOrderInfo\x12#\n" +
 	"\rsettle_adcode\x18\x01 \x01(\rR\fsettleAdcode\x120\n" +
 	"\x05order\x18\x02 \x01(\v2\x1a.Next.PvpPetBond_RankOrderR\x05order\"\x9e\x1f\n" +

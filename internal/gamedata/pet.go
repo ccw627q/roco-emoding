@@ -142,6 +142,18 @@ func (db *DB) PetBase(petbaseID uint32) (PetBaseInfo, bool) {
 	return v, ok
 }
 
+// PetBaseByBattleCfg 用 BATTLE_CONF id 反查内精灵 petbase。龙棋士(9006)进战包的
+// init_info.battle_cfg_id 直接指向 BATTLE_CONF,再经 MONSTER_CONF.base_id 落到
+// petbase,破壳前即可确定身份;查不到(多单位战斗/新配置)返回 ok=false,调用方回退体型候选。
+func (db *DB) PetBaseByBattleCfg(cfgID uint32) (uint32, PetBaseInfo, bool) {
+	pid, ok := db.battleCfg[cfgID]
+	if !ok {
+		return 0, PetBaseInfo{}, false
+	}
+	info, ok := db.petbase[pid]
+	return pid, info, ok
+}
+
 // PetBaseCandidate 是由体型反查出的疑似内精灵形态。
 type PetBaseCandidate struct {
 	ID    uint32  `json:"id"`

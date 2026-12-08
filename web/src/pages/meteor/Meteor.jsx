@@ -98,8 +98,11 @@ function MeteorCard({ data, compact, medalIcons }) {
   const rawName = data?.enemy || data?.star || ''
   const candidates = data?.candidates || []
   const sole = candidates.length === 1 ? candidates[0] : null
-  const petName = rawName === '龙棋士' ? (sole?.name || '') : (rawName || sole?.name || '')
-  const petImg = data?.img || sole?.img || ''
+  // shellPet:进战包 init_info.battle_cfg_id 锁定的内精灵身份(破壳前即确定),
+  // 优先于按体型筛出的候选;有它就不再显示"疑似内精灵"。
+  const shellPet = data?.shellPet || null
+  const petName = shellPet?.name || (rawName === '龙棋士' ? (sole?.name || '') : (rawName || sole?.name || ''))
+  const petImg = shellPet?.img || data?.img || sole?.img || ''
 
   return (
     <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
@@ -119,7 +122,7 @@ function MeteorCard({ data, compact, medalIcons }) {
           : <span className="meteor-card-name">{data?.enemy || '野生精灵'}{data?.lv > 0 ? ` Lv.${data.lv}` : ''}</span>}
       </div>
 
-      {meteor && candidates.length > 1 && (
+      {meteor && !shellPet && candidates.length > 1 && (
         <div className="meteor-candidates">
           <div className="meteor-candidates-title">疑似内精灵 <span>按体型筛选</span></div>
           <div className="meteor-candidate-list">
@@ -202,9 +205,6 @@ function MeteorCard({ data, compact, medalIcons }) {
         </div>
       </div>
 
-      <div className={'meteor-card-status' + (active ? ' on' : '')}>
-        {active ? <><span className="meteor-dot" /> {meteor ? '打击中' : '战斗中'}</> : '等待击破结果'}
-      </div>
     </div>
   )
 }

@@ -79,6 +79,7 @@ type DB struct {
 	images           map[string]imageEntry     // petbase_id -> 文件名
 	imageBase        map[string]string         // conf_id -> petbase_id(base==自身者不入表)
 	petbase          map[uint32]PetBaseInfo    // petbase_id -> 形态元数据
+	battleCfg        map[uint32]uint32         // BATTLE_CONF id -> 内精灵 petbase_id(龙棋士进战定身份)
 	dragonKnightHP   map[uint32][3]shellHPBand // petbase_id -> 31/36/41 档外壳血量(+HP性格)
 	eggGroup         map[uint32]EggGroup       // 蛋组id(1-15) -> 社区名/描述
 	npcPets          map[uint32]uint32         // 野生宠 NPC_CONF id -> petbase_id(取名称/头像,见 3.5)
@@ -171,6 +172,7 @@ func Load() (*DB, error) {
 			WL uint32   `json:"wl"`
 			WH uint32   `json:"wh"`
 		} `json:"petbase"`
+		BattleCfg       map[string]uint32   `json:"battle_cfg"`
 		Scenes          map[string]string   `json:"scenes"`
 		SceneDefaultRes map[string]int32    `json:"scene_default_res"`
 		SceneRes        map[string]sceneRes `json:"scene_res"`
@@ -236,6 +238,12 @@ func Load() (*DB, error) {
 		}
 		if v.E != 0 {
 			evoIndex[v.E] = append(evoIndex[v.E], uint32(id))
+		}
+	}
+	battleCfg := make(map[uint32]uint32, len(raw.BattleCfg))
+	for k, v := range raw.BattleCfg {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			battleCfg[uint32(id)] = v
 		}
 	}
 	npcPets := make(map[uint32]uint32, len(raw.NpcPets))
@@ -392,6 +400,7 @@ func Load() (*DB, error) {
 		images:           raw.Images,
 		imageBase:        imageBase,
 		petbase:          petbase,
+		battleCfg:        battleCfg,
 		dragonKnightHP:   dragonKnightHP,
 		eggGroup:         eggGroup,
 		npcPets:          npcPets,

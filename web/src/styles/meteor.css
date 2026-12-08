@@ -201,7 +201,10 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-card-pip .meteor-candidate img, .meteor-card-pip .meteor-candidate-fallback { width: 20px; height: 20px; }
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 3px; }
-.meteor-card-pip .meteor-feat { padding: 4px 6px; font-size: 11px; }
+.meteor-card-pip .meteor-feat { padding: 4px 6px; font-size: 11px; gap: 4px; }
+/* 小窗数值不换行: 百分比和"kg"等单位都不再被挤到下一行
+   (flex-wrap 只管子项换行,文本节点仍会折行,所以再加 white-space) */
+.meteor-card-pip .meteor-feat b { flex-wrap: nowrap; white-space: nowrap; }
 /* 紧凑化:标签和值靠左挨着,不再被 space-between 推到两端拉开距离。 */
 .meteor-card-pip .meteor-card-top { margin-bottom: 4px; }
 .meteor-card-pip .meteor-card-prob { margin-bottom: 8px; }
@@ -210,8 +213,10 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 .meteor-card-pip .meteor-feat { justify-content: flex-start; }
 .meteor-card-pip .meteor-feat > span { flex: none; width: 2em; }
 .meteor-card-pip .meteor-feat b { justify-content: flex-start; }
-/* 小窗特征 6 行改左 3 右 3 两列(iOS 捕获源与安卓小窗/悬浮窗通用),卡片更矮 */
-.meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+/* 小窗特征 6 行改左 3 右 3 两列(iOS 捕获源与安卓小窗/悬浮窗通用),卡片更矮。
+   minmax(0,..): 1fr 自带 min-content 下限,长数值(如"12.972 kg")会把列顶宽、
+   整卡超出小窗被裁掉;归零下限后列随窗口收缩。 */
+.meteor-card-pip .meteor-feat-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 6px; }
 
 /* Android 原生画中画:整页只剩卡片,高度铺满小窗 */
 .meteor-pip-only { padding: 6px; height: 100vh; box-sizing: border-box; overflow-y: auto; }
@@ -219,37 +224,8 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
 /* 竖屏小窗只有 ~126dp 宽,标题别被挤成竖排文字 */
 .meteor-card-pip .meteor-card-label { flex: none; white-space: nowrap; }
 
-/* 横屏小窗(16:9):左右两栏,左栏龙棋士/概率/状态,右栏特征两列,一屏显示全部。
-   只作用于安卓原生画中画整页(.meteor-pip-only);iOS/iPad 的离屏捕获卡
-   不受视口横屏影响,始终用上面的竖排紧凑布局,否则 iPad 横屏会把
-   捕获源也套成两栏,小窗出现空列。 */
-@media (min-aspect-ratio: 1/1) {
-  .meteor-pip-only { overflow: hidden; }
-  .meteor-pip-only .meteor-card-pip {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    grid-template-areas:
-      'top feats'
-      'cands feats'
-      'prob feats'
-      'status feats';
-    grid-template-rows: auto auto auto 1fr;
-    column-gap: 12px;
-    align-content: start;
-    padding: 10px;
-  }
-  .meteor-pip-only .meteor-card-pip .meteor-card-top { grid-area: top; margin-bottom: 0; }
-  .meteor-pip-only .meteor-card-pip .meteor-candidates { grid-area: cands; margin: 4px 0 0; }
-  .meteor-pip-only .meteor-card-pip .meteor-card-prob { grid-area: prob; margin: 6px 0 0; flex-direction: column; align-items: flex-start; gap: 2px; }
-  .meteor-pip-only .meteor-card-pip .meteor-prob-wrap { align-items: flex-start; }
-  .meteor-pip-only .meteor-card-pip .meteor-prob { font-size: 22px; line-height: 1.1; }
-  .meteor-pip-only .meteor-card-pip .meteor-card-feat { grid-area: feats; }
-  .meteor-pip-only .meteor-card-pip .meteor-feat-grid { grid-template-columns: 1fr 1fr; gap: 4px 6px; }
-  .meteor-pip-only .meteor-card-pip .meteor-feat { padding: 4px 7px; font-size: 11px; }
-  .meteor-pip-only .meteor-card-pip .meteor-card-status { grid-area: status; margin-top: 6px; }
-  .meteor-pip-only .meteor-card-pip .meteor-candidate-list { gap: 4px; }
-  .meteor-pip-only .meteor-card-pip .meteor-candidate { font-size: 10px; padding: 2px 6px 2px 2px; }
-}
+/* 横屏小窗两栏布局已废弃:左栏太空、右栏易裁。
+   横竖屏统一用上面的竖排单栏紧凑布局,窗口尺寸由原生固定为竖版规格。 */
 
 /* —— 桌面画中画小窗:上半部地图、下半部棋子信息 —— */
 .meteor-docpip {

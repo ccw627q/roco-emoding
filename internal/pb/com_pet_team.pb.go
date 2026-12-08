@@ -168,6 +168,7 @@ type PetTeam struct {
 	AiTrialMagicId               *uint32                `protobuf:"varint,16,opt,name=ai_trial_magic_id,json=aiTrialMagicId" json:"ai_trial_magic_id,omitempty"`
 	ParkedSpecialGids            []uint32               `protobuf:"varint,17,rep,name=parked_special_gids,json=parkedSpecialGids" json:"parked_special_gids,omitempty"`
 	ParkedFakeMagic              *bool                  `protobuf:"varint,19,opt,name=parked_fake_magic,json=parkedFakeMagic" json:"parked_fake_magic,omitempty"`
+	FromRecommend                *bool                  `protobuf:"varint,18,opt,name=from_recommend,json=fromRecommend" json:"from_recommend,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
@@ -317,6 +318,13 @@ func (x *PetTeam) GetParkedSpecialGids() []uint32 {
 func (x *PetTeam) GetParkedFakeMagic() bool {
 	if x != nil && x.ParkedFakeMagic != nil {
 		return *x.ParkedFakeMagic
+	}
+	return false
+}
+
+func (x *PetTeam) GetFromRecommend() bool {
+	if x != nil && x.FromRecommend != nil {
+		return *x.FromRecommend
 	}
 	return false
 }
@@ -1148,7 +1156,7 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\fis_trial_pet\x18\x03 \x01(\bR\n" +
 	"isTrialPet\x12%\n" +
 	"\x04type\x18\x04 \x01(\v2\x11.Next.PetTypeInfoR\x04type\x12\x1e\n" +
-	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\xea\x05\n" +
+	"\vraw_pet_gid\x18\x05 \x01(\rR\trawPetGid\"\x91\x06\n" +
 	"\aPetTeam\x122\n" +
 	"\tpet_infos\x18\x02 \x03(\v2\x15.Next.PetTeam_PetInfoR\bpetInfos\x12\x1b\n" +
 	"\tteam_name\x18\x03 \x01(\tR\bteamName\x12$\n" +
@@ -1167,7 +1175,8 @@ const file_com_pet_team_proto_rawDesc = "" +
 	"\x17ai_trial_boss_evo_items\x18\x0f \x03(\rR\x13aiTrialBossEvoItems\x12)\n" +
 	"\x11ai_trial_magic_id\x18\x10 \x01(\rR\x0eaiTrialMagicId\x12.\n" +
 	"\x13parked_special_gids\x18\x11 \x03(\rR\x11parkedSpecialGids\x12*\n" +
-	"\x11parked_fake_magic\x18\x13 \x01(\bR\x0fparkedFakeMagic\"=\n" +
+	"\x11parked_fake_magic\x18\x13 \x01(\bR\x0fparkedFakeMagic\x12%\n" +
+	"\x0efrom_recommend\x18\x12 \x01(\bR\rfromRecommend\"=\n" +
 	"\x0fPetSynchronInfo\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\rR\x04type\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\rR\x06number\"\xa6\x01\n" +

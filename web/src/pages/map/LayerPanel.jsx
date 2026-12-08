@@ -16,7 +16,7 @@ import { useStoredFlag } from '../../hooks/useStoredState'
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
+export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint, route, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   const [speciesOpen, setSpeciesOpen] = useState(false)
   const [speciesQ, setSpeciesQ] = useState('')
@@ -52,6 +52,18 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint
               )}
             </div>
           ))}
+        </div>
+        <div className="filter-group">
+          <label>跑图航线</label>
+          <div className="map-layer-row">
+            <button className={'map-layer-btn' + (route?.on ? ' on' : '')}
+              onClick={route?.toggle}
+              title={route?.available ? '11 圈自动跑图航线(外圈红 → 内圈紫)' : '仅卡洛西亚大陆底图显示这条航线'}>
+              <span className="map-wild-swatch" style={{ borderColor: '#f0883e' }} />
+              <span className="map-layer-name">11 圈航线</span>
+              <span className="muted">{route?.count || 0} 点</span>
+            </button>
+          </div>
         </div>
         <div className="filter-group">
           <label>采集物</label>

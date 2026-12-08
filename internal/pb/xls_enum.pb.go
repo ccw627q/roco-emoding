@@ -35121,6 +35121,7 @@ const (
 	FunctionEntrance_FE_AI_COACH_MagicHandbook_Match         FunctionEntrance = 81120000
 	FunctionEntrance_FE_AI_COACH_GROUP_SHARE                 FunctionEntrance = 81130000
 	FunctionEntrance_FE_AI_COACH_GROUP_TRIAL                 FunctionEntrance = 81140000
+	FunctionEntrance_FE_AI_COACH_PVP_GROUP_RECOMMEND         FunctionEntrance = 81170000
 	FunctionEntrance_FE_RANKBOARD_FETCH_DB                   FunctionEntrance = 89010000
 	FunctionEntrance_FE_BATTLE_GET_BALL                      FunctionEntrance = 90000001
 	FunctionEntrance_FE_FASHION_CHANGE_RENAME                FunctionEntrance = 18010000
@@ -35385,6 +35386,7 @@ var (
 		81120000: "FE_AI_COACH_MagicHandbook_Match",
 		81130000: "FE_AI_COACH_GROUP_SHARE",
 		81140000: "FE_AI_COACH_GROUP_TRIAL",
+		81170000: "FE_AI_COACH_PVP_GROUP_RECOMMEND",
 		89010000: "FE_RANKBOARD_FETCH_DB",
 		90000001: "FE_BATTLE_GET_BALL",
 		18010000: "FE_FASHION_CHANGE_RENAME",
@@ -35646,6 +35648,7 @@ var (
 		"FE_AI_COACH_MagicHandbook_Match":         81120000,
 		"FE_AI_COACH_GROUP_SHARE":                 81130000,
 		"FE_AI_COACH_GROUP_TRIAL":                 81140000,
+		"FE_AI_COACH_PVP_GROUP_RECOMMEND":         81170000,
 		"FE_RANKBOARD_FETCH_DB":                   89010000,
 		"FE_BATTLE_GET_BALL":                      90000001,
 		"FE_FASHION_CHANGE_RENAME":                18010000,
@@ -37034,6 +37037,7 @@ const (
 	RedPointReason_RPR_PET_EGG_HATCH_SLOT_NEW                 RedPointReason = 232
 	RedPointReason_RPR_VARIANT_PET_PREVIEW_REWARD             RedPointReason = 233
 	RedPointReason_RPR_HALLOWEEN_NOTICE                       RedPointReason = 235
+	RedPointReason_RPR_PVP_RANK_SEASON_RULE                   RedPointReason = 239
 	RedPointReason_RPR_NONE                                   RedPointReason = 999
 )
 
@@ -37240,6 +37244,7 @@ var (
 		232: "RPR_PET_EGG_HATCH_SLOT_NEW",
 		233: "RPR_VARIANT_PET_PREVIEW_REWARD",
 		235: "RPR_HALLOWEEN_NOTICE",
+		239: "RPR_PVP_RANK_SEASON_RULE",
 		999: "RPR_NONE",
 	}
 	RedPointReason_value = map[string]int32{
@@ -37443,6 +37448,7 @@ var (
 		"RPR_PET_EGG_HATCH_SLOT_NEW":                 232,
 		"RPR_VARIANT_PET_PREVIEW_REWARD":             233,
 		"RPR_HALLOWEEN_NOTICE":                       235,
+		"RPR_PVP_RANK_SEASON_RULE":                   239,
 		"RPR_NONE":                                   999,
 	}
 )
@@ -62232,6 +62238,7 @@ const (
 	AIcoachSceneType_AST_Match_Team_Edit     AIcoachSceneType = 10
 	AIcoachSceneType_AST_MagicHandbook_Match AIcoachSceneType = 11
 	AIcoachSceneType_AST_Group_Share         AIcoachSceneType = 12
+	AIcoachSceneType_AST_PVP_Group_Recommend AIcoachSceneType = 14
 )
 
 // Enum value maps for AIcoachSceneType.
@@ -62249,6 +62256,7 @@ var (
 		10: "AST_Match_Team_Edit",
 		11: "AST_MagicHandbook_Match",
 		12: "AST_Group_Share",
+		14: "AST_PVP_Group_Recommend",
 	}
 	AIcoachSceneType_value = map[string]int32{
 		"AST_Match_Prepare":       1,
@@ -62263,6 +62271,7 @@ var (
 		"AST_Match_Team_Edit":     10,
 		"AST_MagicHandbook_Match": 11,
 		"AST_Group_Share":         12,
+		"AST_PVP_Group_Recommend": 14,
 	}
 )
 
@@ -74807,7 +74816,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x12\x0e\n" +
 	"\n" +
 	"WH_FALLING\x10\v\x12\x11\n" +
-	"\rWH_DRILL_IMME\x10\f*\xf42\n" +
+	"\rWH_DRILL_IMME\x10\f*\x9c3\n" +
 	"\x10FunctionEntrance\x12\n" +
 	"\n" +
 	"\x06FE_PET\x10\x01\x12\n" +
@@ -75068,7 +75077,8 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x15FE_AI_COACH_Team_Edit\x10\xf0\xc7\xd6&\x12&\n" +
 	"\x1fFE_AI_COACH_MagicHandbook_Match\x10\x80\x96\xd7&\x12\x1e\n" +
 	"\x17FE_AI_COACH_GROUP_SHARE\x10\x90\xe4\xd7&\x12\x1e\n" +
-	"\x17FE_AI_COACH_GROUP_TRIAL\x10\xa0\xb2\xd8&\x12\x1c\n" +
+	"\x17FE_AI_COACH_GROUP_TRIAL\x10\xa0\xb2\xd8&\x12&\n" +
+	"\x1fFE_AI_COACH_PVP_GROUP_RECOMMEND\x10М\xda&\x12\x1c\n" +
 	"\x15FE_RANKBOARD_FETCH_DB\x10\xd0\u07b8*\x12\x19\n" +
 	"\x12FE_BATTLE_GET_BALL\x10\x81\x95\xf5*\x12\x1f\n" +
 	"\x18FE_FASHION_CHANGE_RENAME\x10\x90\x9f\xcb\b\x12\x1a\n" +
@@ -75217,7 +75227,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x06PT_ADD\x10\x01\x12\x0f\n" +
 	"\vPT_DISCOUNT\x10\x02\x12\r\n" +
 	"\tPT_RETURN\x10\x03\x12\f\n" +
-	"\bPT_SUPER\x10\x04*\xec/\n" +
+	"\bPT_SUPER\x10\x04*\x8b0\n" +
 	"\x0eRedPointReason\x12\x0f\n" +
 	"\vRPR_NEW_PET\x10\x01\x12\x15\n" +
 	"\x11RPR_PET_NEW_SKILL\x10\x02\x12\x13\n" +
@@ -75419,7 +75429,8 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x11RPR_GENDER_SWITCH\x10\xe6\x01\x12\x1f\n" +
 	"\x1aRPR_PET_EGG_HATCH_SLOT_NEW\x10\xe8\x01\x12#\n" +
 	"\x1eRPR_VARIANT_PET_PREVIEW_REWARD\x10\xe9\x01\x12\x19\n" +
-	"\x14RPR_HALLOWEEN_NOTICE\x10\xeb\x01\x12\r\n" +
+	"\x14RPR_HALLOWEEN_NOTICE\x10\xeb\x01\x12\x1d\n" +
+	"\x18RPR_PVP_RANK_SEASON_RULE\x10\xef\x01\x12\r\n" +
 	"\bRPR_NONE\x10\xe7\a*d\n" +
 	"\fRedPointType\x12\x0e\n" +
 	"\n" +
@@ -78232,7 +78243,7 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x11NpcSizeChangeType\x12\x12\n" +
 	"\x0eNSCT_TO_TARGET\x10\x00\x12\f\n" +
 	"\bNSCT_ADD\x10\x01\x12\x11\n" +
-	"\rNSCT_MULTIPLY\x10\x02*\xac\x02\n" +
+	"\rNSCT_MULTIPLY\x10\x02*\xc9\x02\n" +
 	"\x10AIcoachSceneType\x12\x15\n" +
 	"\x11AST_Match_Prepare\x10\x01\x12\x14\n" +
 	"\x10AST_Match_Battle\x10\x02\x12\x18\n" +
@@ -78246,7 +78257,8 @@ const file_xls_enum_proto_rawDesc = "" +
 	"\x13AST_Match_Team_Edit\x10\n" +
 	"\x12\x1b\n" +
 	"\x17AST_MagicHandbook_Match\x10\v\x12\x13\n" +
-	"\x0fAST_Group_Share\x10\f*v\n" +
+	"\x0fAST_Group_Share\x10\f\x12\x1b\n" +
+	"\x17AST_PVP_Group_Recommend\x10\x0e*v\n" +
 	"\x10EnumHeadWearType\x12\x11\n" +
 	"\rEHWT_HeadWear\x10\x00\x12\x11\n" +
 	"\rEHWT_SideWear\x10\x01\x12\x12\n" +

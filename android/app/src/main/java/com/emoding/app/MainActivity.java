@@ -20,7 +20,6 @@ import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -69,6 +68,9 @@ public class MainActivity extends Activity {
     private volatile float cardR = 1f;
     private volatile float cardB = 1f;
     private volatile boolean cardRectKnown;
+    // 卡片实际底边(未缩放 CSS px,页面 JS 上报):窗口高度收紧到卡片大小,
+    // 卡片下方不再留"按上去点不动游戏"的透明死区。0 = 还没报上来。
+    private volatile float cardH;
     // 屏幕尺寸缓存:拖动时不能每帧去问 Display(要走系统 IPC,是丢帧的主因)。
     private int screenW;
     private int screenH;
@@ -252,6 +254,16 @@ public class MainActivity extends Activity {
             cardRectKnown = true;
         }
 
+        /** 卡片底边高度变化时收紧窗口高度,消掉卡片下方的死区。 */
+        @JavascriptInterface
+        public void setCardHeight(float h) {
+            if (h <= 0 || Math.abs(h - cardH) < 0.5f) {
+                return;
+            }
+            cardH = h;
+            runOnUiThread(MainActivity.this::applyOverlaySize);
+        }
+
         /** B 设备接入用的 SOCKS5 地址(如 192.168.43.1:1080);未启动时为空。 */
         @JavascriptInterface
         public String socksAddr() {
@@ -433,11 +445,6 @@ public class MainActivity extends Activity {
         return getWindowManager().getDefaultDisplay().getRotation();
     }
 
-    private boolean landscapeNow() {
-        int r = currentRotation();
-        return r == Surface.ROTATION_90 || r == Surface.ROTATION_270;
-    }
-
     /** 悬浮窗缩放(百分比),顶部「－/＋」或卡片上双指捏合调整。 */
     private int overlayScale() {
         if (pinchScale > 0) {
@@ -469,15 +476,15 @@ public class MainActivity extends Activity {
         screenH = s[1];
     }
 
-    /** 悬浮窗尺寸:竖屏窄长给卡片,横屏(游戏)给宽矮两栏。 */
+    /** 悬浮窗尺寸:横竖屏统一竖版单栏卡片(横屏两栏左栏太空,已废弃)。 */
     private int overlayWidth() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
         if (screenW <= 0) {
             updateScreenSize();
         }
-        int want = (int) ((landscapeNow() ? 460 : 300) * d * overlayScale() / 100f);
-        return Math.min(want, (int) (screenW * (landscapeNow() ? 0.62 : 0.8)));
+        int want = (int) (340 * d * overlayScale() / 100f);
+        return Math.min(want, (int) (screenW * 0.8));
     }
 
     private int overlayHeight() {
@@ -487,7 +494,8 @@ public class MainActivity extends Activity {
             updateScreenSize();
         }
         // 已经没有顶部控制条,窗口高度就是卡片区,跟着缩放比例变。
-        int content = landscapeNow() ? 160 : 315;
+        // 优先用页面实测的卡片高度(JS 上报,已除回缩放),没报到前用 315 兜底。
+        float content = cardH > 0 ? cardH : 315f;
         int want = (int) (content * overlayScale() / 100f * d);
         return Math.min(want, (int) (screenH * 0.75));
     }
@@ -516,6 +524,8 @@ public class MainActivity extends Activity {
             + "var r=el.getBoundingClientRect(),"
             + "vw=window.innerWidth||1,vh=window.innerHeight||1;"
             + "var l=r.left/vw,t=r.top/vh,rr=r.right/vw,b=r.bottom/vh;"
+            + "var z=parseFloat(document.body.style.zoom)||1;"
+            + "try{EmoNative.setCardHeight(r.bottom/z+6);}catch(e){}"
             + "var s=[l,t,rr,b].map(function(x){return x.toFixed(3);}).join(',');"
             + "if(s===last)return;last=s;"
             + "try{EmoNative.setCardRect(l,t,rr,b);}catch(e){}}"

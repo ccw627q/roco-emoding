@@ -108,6 +108,9 @@ type meteorState struct {
 	enemyVoice  int32
 	enemyNature int32
 	enemyTypes  []int32 // 外壳 skill_dam_type,破壳前用于收窄内精灵候选
+	// 进战包 init_info.battle_cfg_id(repeated,取首个):BATTLE_CONF -> MONSTER_CONF.base_id
+	// 直接落到内精灵 petbase,是破壳前的确定身份(龙棋士外壳 9006 时有效)。
+	battleCfg int32
 	// 外壳单位的 battle_attr 直读:内精灵生命上限与外壳护盾上限。
 	// 护盾/生命 = 2 普通、= 3 异色,和物种/性格/等级无关,是破壳前的实锤依据。
 	shellInner  int32
@@ -161,6 +164,7 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.enemyNature = 0
 	st.enemyTypes = st.enemyTypes[:0]
 	st.shellInner, st.shellShield = 0, 0
+	st.battleCfg = 0
 	st.starName = ""
 	st.starNature = 0
 	st.starPetID = 0
@@ -179,6 +183,8 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	}
 	fillBattleUnits(st, pd)
 	if st.isMeteor {
+		// 龙棋士外壳进战包带 init_info.battle_cfg_id,直接锁定内精灵身份。
+		st.battleCfg = firstInt(pd, "battle_cfg_id")
 		p.meteorLogEntry(st, pd)
 	}
 	p.pushMeteor(st, m.Time, acc, "inbattle")
@@ -932,13 +938,21 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 	// 破壳前只有外壳(9006)。首选直读外壳单位的 battle_attr:[1] 是内精灵生命上限、
 	// [96] 是外壳护盾上限,倍率 3=异色、2=普通(实测,且道具改异色后下一次进战立刻生效),
 	// 与物种/性格/等级无关。读不到时才退回「体型候选 + 生命表倍率」的估算。
+	// 龙棋士(9006)外壳:进战包的 init_info.battle_cfg_id 指向 BATTLE_CONF,再经
+	// MONSTER_CONF.base_id 落到 petbase,这是破壳前的确定身份(不再猜体型候选)。
+	var shellPetID uint32
+	var shellPet gamedata.PetBaseInfo
+	var shellPetOK bool
+	if st.isMeteor && st.enemyBase == 0 && st.battleCfg > 0 {
+		shellPetID, shellPet, shellPetOK = p.db.PetBaseByBattleCfg(uint32(st.battleCfg))
+	}
 	var candidates []gamedata.PetBaseCandidate
 	var shinyRatio float64
 	var shinyNormal int32
 	var shinyState string
 	var shinySpecies string
 	var shinyExact bool
-	if st.isMeteor && st.enemyBase == 0 && st.enemyH > 0 && st.enemyW > 0 {
+	if st.isMeteor && st.enemyBase == 0 && !shellPetOK && st.enemyH > 0 && st.enemyW > 0 {
 		candidates = p.db.PetShellCandidates(st.enemyH, st.enemyW, st.enemyTypes, 6)
 	}
 	if st.isMeteor && st.enemyBase == 0 && st.shellInner > 0 && st.shellShield > 0 {
@@ -1017,6 +1031,20 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 		"hp":       st.hp,
 		"max":      st.maxHP,
 		"prob":     prob,
+	}
+	if shellPetOK {
+		// 破壳前由 battle_cfg_id 锁定的内精灵身份:名字/头像直接给前端,
+		// 不再显示"疑似内精灵"候选。破壳后统一走 enemyBase 的 img。
+		sp := map[string]any{"id": shellPetID, "name": shellPet.Name}
+		// 异色已由护盾倍率实锤(shinyState=shiny)时直接给异色头像(缺图自动回退普通)。
+		if img := p.db.PetImageByBase(shellPetID, st.enemyMut == 1 || shinyState == "shiny").Head; img != "" {
+			sp["img"] = img
+		}
+		payload["shellPet"] = sp
+		// 破壳后与真身回比,继续记命中率日志。
+		if st.preBreakTop1 == "" {
+			st.preBreakTop1 = shellPet.Name
+		}
 	}
 	if len(candidates) > 0 {
 		payload["candidates"] = candidates

@@ -880,6 +880,24 @@ MEDAL_COND_PERCENTILE = 3
 egg_conf, egg_items, egg_types, nest_furniture = _egg_tables()
 size_medals = _size_medals()
 
+# 龙棋士(外壳 9006)进战包的 battle_common_pet_info 只是外壳占位,真实内精灵由
+# init_info.battle_cfg_id 决定:BATTLE_CONF.npc_battle_list[*].posN_Mst[*]
+# -> MONSTER_CONF.base_id -> petbase。一个战斗配置解析出多个不同 petbase 时
+# (多单位战斗)视为不确定,不入表,调用方回退体型候选。
+_monster_base = {k: str(v.get("base_id"))
+                 for k, v in rows("MONSTER_CONF.json").items() if v.get("base_id")}
+battle_cfg = {}
+for _cid, _v in rows("BATTLE_CONF.json").items():
+    _ids = set()
+    for _nb in _v.get("npc_battle_list") or []:
+        for _pos, _lst in _nb.items():
+            for _mid in (_lst if isinstance(_lst, list) else [_lst]):
+                _b = _monster_base.get(str(_mid))
+                if _b and _b in petbase:
+                    _ids.add(_b)
+    if len(_ids) == 1:
+        battle_cfg[str(_cid)] = int(_ids.pop())
+
 data = {
     "species": species,
     # 蛋组: id -> {name:社区流行名, desc:官方描述}。petbase[].eg 引用这些 id。
@@ -934,6 +952,9 @@ data = {
     "image_base": image_base,
     # petbase 形态元数据(名称/图鉴号/形态名/阶段/进化链分组),按 base_conf_id 取当前形态。
     "petbase": petbase,
+    # 龙棋士战斗配置 -> 内精灵 petbase_id:进战包 init_info.battle_cfg_id 直接定身份,
+    # 不必等破壳,也不受同名形态(棋棋白子/黑子)干扰。
+    "battle_cfg": battle_cfg,
     # 图鉴技能数据: petbase_id -> {ls:[等级技能], ms:[技能石技能], bs:[血脉技能]}
     "petbase_skills": petbase_skills,
     # 特性名(OWL_FEATURE_CONF): id -> 名称
