@@ -218,8 +218,10 @@ html[data-bg-light="1"] .meteor-nat { background: rgba(0, 0, 0, .55); border-col
    整卡超出小窗被裁掉;归零下限后列随窗口收缩。 */
 .meteor-card-pip .meteor-feat-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 6px; }
 
-/* Android 原生画中画:整页只剩卡片,高度铺满小窗 */
-.meteor-pip-only { padding: 6px; height: 100vh; box-sizing: border-box; overflow-y: auto; }
+/* Android 原生画中画:整页只剩卡片,高度铺满小窗。
+   容器在 body{zoom:z} 里,100vh 会被再乘一次 z(缩小 z<1 时容器只剩窗口的 z 倍高,卡片下半截被裁掉),
+   所以除以原生写入的 --ov-zoom 还原成视口高度;没有该变量时按 1 处理(桌面/其它场景不受影响)。 */
+.meteor-pip-only { padding: 6px; height: calc(100vh / var(--ov-zoom, 1)); box-sizing: border-box; overflow-y: auto; }
 
 /* 竖屏小窗只有 ~126dp 宽,标题别被挤成竖排文字 */
 .meteor-card-pip .meteor-card-label { flex: none; white-space: nowrap; }

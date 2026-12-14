@@ -505,8 +505,11 @@ public class MainActivity extends Activity {
         if (overlayWeb == null) {
             return;
         }
+        float z = overlayScale() / 100f;
+        // --ov-zoom 给页面把 100vh 换算回真实视口高度(body 的 zoom 会把 vh 再缩一次,见 meteor.css)
         overlayWeb.evaluateJavascript(
-                "document.body.style.zoom='" + (overlayScale() / 100f) + "'", null);
+                "document.documentElement.style.setProperty('--ov-zoom','" + z + "');"
+                        + "document.body.style.zoom='" + z + "'", null);
     }
 
     /** 悬浮窗卡片透明度:控制条已去掉,固定用最透的一档(40% 不透明)。 */
