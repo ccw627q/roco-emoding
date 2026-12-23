@@ -59,6 +59,15 @@ function useOverlaySync(viewerRef, marks, buildEl, updateEl, key = 'id', visible
   return elsRef
 }
 
+const EMBED_ZOOM_KEY = 'rocom_pip_zoom_v2'
+const MAIN_ZOOM_KEY = 'rocom_map_zoom_v1'
+function readSavedZoom(key) {
+  try {
+    const v = parseFloat(localStorage.getItem(key))
+    return v >= 1 && v <= 100 ? v : 0
+  } catch { return 0 }
+}
+
 // embedded:嵌到别处(龙棋士画中画小窗)时用——不画图层侧栏与它的小窗按钮,
 // 但图层开关仍读同一份 localStorage,所以显示内容与地图页控制面板一致。
 export default function MapPage({ embedded = false }) {
@@ -81,8 +90,13 @@ export default function MapPage({ embedded = false }) {
     if (gid) { setDetailGid(Number(gid)); return }
   }, [])
 
+  const zoomKey = embedded ? EMBED_ZOOM_KEY : MAIN_ZOOM_KEY
+  const saveZoom = useCallback((z) => {
+    try { localStorage.setItem(zoomKey, z.toFixed(2)) } catch { /* ignore */ }
+  }, [zoomKey])
+
   const hasMap = !!(pos && pos.u != null && pos.img && !imgError)
-  const view = useOSD(!!pos, onTap)
+  const view = useOSD(!!pos, onTap, saveZoom)
   const { focusRef, stRef, viewerRef, programmaticPanRef, goToPlayer } = view
   const openedSceneRef = useRef(null)
   const userZoomedRef = useRef(false) // 用户是否手动调整过缩放
@@ -103,12 +117,13 @@ export default function MapPage({ embedded = false }) {
   })
 
   useEffect(() => {
-    view.setZoomKeepFollow(pip.pipOpen)
-  }, [pip.pipOpen, view.setZoomKeepFollow])
+    view.setZoomKeepFollow(embedded || pip.pipOpen)
+  }, [embedded, pip.pipOpen, view.setZoomKeepFollow])
 
   const anchorRef = useRef(null)
   const dispRef = useRef(null)
   const arrowElRef = useRef(null) // 箭头 DOM 元素(由 effect 创建)
+  const lastDrawRef = useRef({ u: NaN, v: NaN, h: NaN, follow: false, hasMap: false })
 
   // RAF 外推:每帧算玩家位置 → panTo(跟随) + updateOverlay(箭头)
   const applyFrame = useCallback(() => {
@@ -122,29 +137,39 @@ export default function MapPage({ embedded = false }) {
     const w = p.v + a.cv * decay
     const heading = a.heading + a.dh * decay
     dispRef.current = { u, v: w, heading }
-    if (stRef.current.follow) {
+    const follow = stRef.current.follow
+    const arrow = arrowElRef.current
+    const prev = lastDrawRef.current
+    // 静止且位置/朝向/跟随态未变时跳过每帧 panTo 与 DOM 写入，降低挂机 CPU/GPU 占用。
+    if ((!arrow || !hasMap || arrow.isConnected)
+        && prev.follow === follow && prev.hasMap === hasMap
+        && Math.abs(u - prev.u) < 1e-7 && Math.abs(w - prev.v) < 1e-7
+        && Math.abs(heading - prev.h) < 0.05) {
+      return
+    }
+    lastDrawRef.current = { u, v: w, h: heading, follow, hasMap }
+    if (follow) {
       focusRef.current = { u, v: w }
       programmaticPanRef.current = true
       viewer.viewport.panTo(new OpenSeadragon.Point(u, w), true)
       programmaticPanRef.current = false
     }
-    if (arrowElRef.current) {
+    if (arrow) {
       // 无地图时隐藏箭头
-      arrowElRef.current.style.display = hasMap ? '' : 'none'
+      arrow.style.display = hasMap ? '' : 'none'
       if (hasMap) {
         // 换图后 overlay 可能被 viewer.open() 清掉,重新添加
-        if (!arrowElRef.current.isConnected) {
-          viewer.addOverlay(arrowElRef.current, new OpenSeadragon.Point(u, w), OpenSeadragon.Placement.CENTER)
+        if (!arrow.isConnected) {
+          viewer.addOverlay(arrow, new OpenSeadragon.Point(u, w), OpenSeadragon.Placement.CENTER)
         } else {
-          viewer.updateOverlay(arrowElRef.current, new OpenSeadragon.Point(u, w), OpenSeadragon.Placement.CENTER)
+          viewer.updateOverlay(arrow, new OpenSeadragon.Point(u, w), OpenSeadragon.Placement.CENTER)
         }
         // 内层做旋转,外层由 OpenSeadragon 定位(不覆盖外层 transform)
-        const inner = arrowElRef.current.firstElementChild
+        const inner = arrow.firstElementChild
         if (inner) inner.style.transform = `rotate(${heading + 90}deg)`
         // 确保箭头在所有 overlay 最上层,不被野生精灵等遮挡
-        if (arrowElRef.current.parentNode &&
-            arrowElRef.current.parentNode.lastChild !== arrowElRef.current) {
-          arrowElRef.current.parentNode.appendChild(arrowElRef.current)
+        if (arrow.parentNode && arrow.parentNode.lastChild !== arrow) {
+          arrow.parentNode.appendChild(arrow)
         }
       }
     }
@@ -165,7 +190,8 @@ export default function MapPage({ embedded = false }) {
     const url = imgURL(`bigmap/${pos.img}.webp`)
     if (openedSceneRef.current === pos.img) return
     openedSceneRef.current = pos.img
-    view.openScene(url, defaultZoom(pos))
+    const initZoom = readSavedZoom(zoomKey) || defaultZoom(pos)
+    view.openScene(url, initZoom)
     view.setFollow(true)
   }, [pos?.img, hasMap, viewerRef]) // eslint-disable-line react-hooks/exhaustive-deps
 

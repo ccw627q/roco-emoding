@@ -81,13 +81,17 @@ export function usePaint(account, res, layer, paintable) {
   const [ver, setVer] = useState(0) // 整张换了(重取/重置)时递增,触发全量重画
 
   const gridRef = useRef({ w: 0, h: 0 }) // 格子数(= canvas 像素尺寸 = SVG viewBox)
+  const imgRef = useRef(null) // 复用 ImageData 缓冲，避免每次重绘分配 ~1MB 像素数组
   const rafRef = useRef(0)
+  const timerRef = useRef(0)
+  const lastDrawAtRef = useRef(0)
   const [edge, setEdge] = useState('') // 边界的 SVG 路径(见 edgePath)
 
   // draw 按位图整张重画:canvas 铺淡填充,顺带把边界拼成 SVG 路径交给 React 渲染。
   // 不做「只画新来那几格」的增量——新格子会改变周围的边界走向,局部补画要连带擦掉旧描边,
   // 得不偿失;整张重画本身是几趟按格扫描,几毫秒,而且只在真有新格子时跑一次(见 schedule)。
   const draw = useCallback(() => {
+    lastDrawAtRef.current = performance.now()
     const cv = canvasRef.current
     const bits = bitsRef.current
     const { w, h } = gridRef.current
@@ -95,8 +99,14 @@ export function usePaint(account, res, layer, paintable) {
     if (cv) {
       const ctx = cv.getContext('2d')
       if (ctx) {
-        // 淡填充:几万次 fillRect 太慢,直接按像素写一张 w*h 的 ImageData 铺上去。
-        const img = ctx.createImageData(w, h)
+        // 淡填充:几万次 fillRect 太慢,复用同一块 w*h ImageData 按像素铺上去。
+        let img = imgRef.current
+        if (!img || img.width !== w || img.height !== h) {
+          img = ctx.createImageData(w, h)
+          imgRef.current = img
+        } else {
+          img.data.fill(0)
+        }
         const d = img.data
         for (let b = 0, n = bits.length; b < n; b++) {
           if (bits[b] === 0) continue // 整字节没涂(绝大多数):8 格一起跳过
@@ -112,10 +122,18 @@ export function usePaint(account, res, layer, paintable) {
     setEdge(edgePath(bits, w, h))
   }, [])
 
-  // schedule 把重画并到下一帧:一批增量(几十格)只重画一次。
+  // schedule 对高频增量做 180ms 节流合并，飞行跑图时不每帧全图重扫。
   const schedule = useCallback(() => {
-    if (rafRef.current) return
-    rafRef.current = requestAnimationFrame(() => { rafRef.current = 0; draw() })
+    if (rafRef.current || timerRef.current) return
+    const wait = Math.max(0, 180 - (performance.now() - lastDrawAtRef.current))
+    if (wait === 0) {
+      rafRef.current = requestAnimationFrame(() => { rafRef.current = 0; draw() })
+      return
+    }
+    timerRef.current = setTimeout(() => {
+      timerRef.current = 0
+      rafRef.current = requestAnimationFrame(() => { rafRef.current = 0; draw() })
+    }, wait)
   }, [draw])
 
   // 画布挂载(开图层/换场景/换层)时重画一次:canvas 的 width/height 一变内容就被清空。
@@ -158,7 +176,10 @@ export function usePaint(account, res, layer, paintable) {
   }), [account, res, layer, schedule])
 
   useEffect(() => { draw() }, [ver, on, draw]) // 整张换了/图层刚打开:重画
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []) // 卸载时别留下待执行的重画
+  useEffect(() => () => {
+    cancelAnimationFrame(rafRef.current)
+    clearTimeout(timerRef.current)
+  }, []) // 卸载时别留下待执行的重画
 
   const toggle = () => setOn((v) => {
     localStorage.setItem(LS_KEY, v ? '0' : '1')

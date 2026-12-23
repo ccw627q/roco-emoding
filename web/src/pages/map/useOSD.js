@@ -10,7 +10,7 @@ import { ZOOM_MIN, ZOOM_MAX, ZOOM_FALLBACK, clamp } from './motion'
 // - onTap:点击检测(canvas-click 事件)
 // follow 跟随:每帧由 MapPage 的 RAF 循环调 panTo;拖动时监听 pan 事件取消跟随。
 
-export function useOSD(active, onTap) {
+export function useOSD(active, onTap, onUserZoom) {
   const containerRef = useRef(null) // 外层容器(React 管理,设置 className/style)
   const viewerRef = useRef(null)
   const [vp, setVp] = useState({ w: 0, h: 0 })
@@ -26,9 +26,13 @@ export function useOSD(active, onTap) {
   const programmaticPanRef = useRef(false)
   // 程序性 zoom 标记:openScene/goToPlayer 等设缩放时设 true,避免被当作用户手动缩放
   const programmaticZoomRef = useRef(false)
+  // 场景初始缩放就绪标记:viewer.open() 内部会先触发一次归位 zoom=1,就绪前不计为用户缩放
+  const sceneReadyRef = useRef(false)
   const userZoomedRef = useRef(false)
   const tapCb = useRef(onTap)
   tapCb.current = onTap
+  const userZoomCb = useRef(onUserZoom)
+  userZoomCb.current = onUserZoom
 
   // 初始化 viewer
   useEffect(() => {
@@ -80,13 +84,15 @@ export function useOSD(active, onTap) {
     // 缩放事件:只在动画结束时更新 React 状态,避免每帧重渲染
     let zoomRaf = 0
     viewer.addHandler('zoom', () => {
-      if (!zoomKeepFollowRef.current) setFollow(false)
-      if (!programmaticZoomRef.current) userZoomedRef.current = true
+      const isUser = sceneReadyRef.current && !programmaticZoomRef.current
+      if (isUser && !zoomKeepFollowRef.current) setFollow(false)
+      if (isUser) userZoomedRef.current = true
       if (zoomRaf) return
       zoomRaf = requestAnimationFrame(() => {
         zoomRaf = 0
         const z = viewer.viewport.getZoom(true)
         setZoom(z)
+        if (isUser) userZoomCb.current?.(z)
       })
     })
 
@@ -145,7 +151,10 @@ export function useOSD(active, onTap) {
     if (!viewer) return
     // 在 open 之前记住当前缩放——open() 会重置视口,之后就读不到原来的值了
     let savedZoom = 0
-    try { savedZoom = viewer.viewport.getZoom(true) } catch (e) {}
+    if (sceneReadyRef.current) {
+      try { savedZoom = viewer.viewport.getZoom(true) } catch (e) {}
+    }
+    sceneReadyRef.current = false
     // 先注册 handler 再调用 open,避免图片缓存时 open 事件先触发导致漏掉
     const applyZoom = () => {
       try {
@@ -156,10 +165,15 @@ export function useOSD(active, onTap) {
           : (defaultZoomLevel || savedZoom || 1)
         programmaticZoomRef.current = true
         viewer.viewport.zoomTo(targetZoom, null, true)
-        programmaticZoomRef.current = false
         const f = focusRef.current
         if (f) viewer.viewport.panTo(new OpenSeadragon.Point(f.u, f.v), true)
-      } catch (e) { /* ignore */ }
+        programmaticZoomRef.current = false
+        sceneReadyRef.current = true
+        setZoom(targetZoom)
+      } catch (e) {
+        programmaticZoomRef.current = false
+        sceneReadyRef.current = true
+      }
     }
     function handler() {
       applyZoom()

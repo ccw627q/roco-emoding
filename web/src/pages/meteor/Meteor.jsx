@@ -103,23 +103,33 @@ function MeteorCard({ data, compact, medalIcons }) {
   const shellPet = data?.shellPet || null
   const petName = shellPet?.name || (rawName === '龙棋士' ? (sole?.name || '') : (rawName || sole?.name || ''))
   const petImg = shellPet?.img || data?.img || sole?.img || ''
+  const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
+  const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
+  const isShiny = mut.label === '异色' || shinyState === 'shiny'
+  const hasMedal = !!(wTag || vTag)
+  const hpPct = max > 0 && hp != null ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0
 
   return (
-    <div className={'meteor-card' + (compact ? ' meteor-card-pip' : '') + (active ? ' meteor-card-on' : '')}>
+    <div className={
+      'meteor-card'
+      + (compact ? ' meteor-card-pip' : '')
+      + (active ? ' meteor-card-on' : '')
+      + (isShiny ? ' meteor-card-shiny' : hasMedal ? ' meteor-card-medal' : '')
+    }>
       <div className="meteor-card-top">
-        <span className="meteor-card-label">{meteor ? '当前龙棋士' : '当前战斗'}</span>
-        {meteor
-          ? (
-            <span className="meteor-card-pet">
-              {petImg && <img className="meteor-card-avatar" src={imgURL(petImg)} alt={petName} />}
-              {(petName || data?.lv > 0) && (
-                <span className="meteor-card-pet-name">
-                  {petName}{petName && data?.lv > 0 ? ' ' : ''}{data?.lv > 0 ? `Lv.${data.lv}` : ''}
-                </span>
-              )}
-            </span>
-          )
-          : <span className="meteor-card-name">{data?.enemy || '野生精灵'}{data?.lv > 0 ? ` Lv.${data.lv}` : ''}</span>}
+        <div className="meteor-card-pet">
+          {petImg
+            ? <img className="meteor-card-avatar" src={imgURL(petImg)} alt={displayName} />
+            : <span className="meteor-card-avatar meteor-card-avatar-empty" aria-hidden="true">❖</span>}
+          <div className="meteor-card-title">
+            <span className="meteor-card-pet-name">{displayName}</span>
+            {data?.lv > 0 && <span className="meteor-card-lv">Lv.{data.lv}</span>}
+          </div>
+        </div>
+        <span className={'meteor-card-badge' + (active ? ' on' : '')}>
+          {active && <i className="meteor-badge-dot" />}
+          {badgeLabel}
+        </span>
       </div>
 
       {meteor && !shellPet && candidates.length > 1 && (
@@ -163,7 +173,6 @@ function MeteorCard({ data, compact, medalIcons }) {
       )}
 
       <div className="meteor-card-feat">
-        <div className="meteor-feat-title">{meteor ? '龙棋士特征' : '野生精灵特征'}</div>
         <div className="meteor-feat-grid">
           <div className="meteor-feat"><span>性格</span>
             <b className="meteor-nature">
@@ -172,7 +181,7 @@ function MeteorCard({ data, compact, medalIcons }) {
               {natNeg > 0 && <NatStat id={natNeg} />}
             </b>
           </div>
-          <div className="meteor-feat"><span>类型</span>
+          <div className={'meteor-feat' + (isShiny ? ' hot-shiny' : '')}><span>类型</span>
             <b
               className="meteor-type"
               style={{ color: mut.color }}
@@ -186,16 +195,21 @@ function MeteorCard({ data, compact, medalIcons }) {
                 <em className="meteor-blood-name">{data.bloodName}</em>}
             </b>
           </div>
-          <div className="meteor-feat"><span>血量</span><b>{max ? `${hp ?? '?'} / ${max}` : '—'}</b></div>
+          <div className="meteor-feat meteor-feat-hp"><span>血量</span>
+            <b>{max ? `${hp ?? '?'} / ${max}` : '—'}</b>
+            {max > 0 && (
+              <div className="meteor-hp-bar"><i style={{ width: `${hpPct}%` }} /></div>
+            )}
+          </div>
           <div className="meteor-feat"><span>身高</span><b>{h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}</b></div>
-          <div className="meteor-feat"><span>体重</span><b className={pctHot(wPct)}>
+          <div className={'meteor-feat' + (wTag ? ' hot-medal' : '')}><span>体重</span><b className={pctHot(wPct)}>
             {w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'}
             {wTag && (wTagIcon
               ? <InlineIcon src={wTagIcon} className="meteor-medal-ic" alt={wTag} />
               : <em className={'meteor-feat-tag ' + (pctHot(wPct) || '')}>{wTag}</em>)}
             {wPct != null && <em className="meteor-feat-pct">{wPct.toFixed(1)}%</em>}
           </b></div>
-          <div className="meteor-feat"><span>声音</span><b className={vKnown ? voiceHot(v) : undefined}>
+          <div className={'meteor-feat' + (vTag ? ' hot-medal' : '')}><span>声音</span><b className={vKnown ? voiceHot(v) : undefined}>
             {vKnown ? `${v}` : '—'}
             {vTag && (vTagIcon
               ? <InlineIcon src={vTagIcon} className="meteor-medal-ic" alt={vTag} />
@@ -390,7 +404,7 @@ function useMeteorPip() {
       try { startCanvasPip() } catch (e) { alert('画中画启动失败: ' + (e?.message || e)) }
       return
     }
-    const pip = await documentPictureInPicture.requestWindow({ width: 400, height: 800 })
+    const pip = await documentPictureInPicture.requestWindow({ width: 370, height: 540 })
     winRef.current = pip
     // 复制当前页样式到小窗,复用 meteor.css 的全部样式
     ;[...document.styleSheets].forEach((sheet) => {
