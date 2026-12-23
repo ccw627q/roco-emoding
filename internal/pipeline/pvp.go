@@ -1284,6 +1284,9 @@ func (p *Pipeline) pvpRound(st *pvpState, m capture.Message, acc string) {
 	// perform_info.data_update.pet 是回合内真正的增量(技能/buff/属性),
 	// 所有 state_type 都要处理;按 data_update.uin 归属,避免双方 pet_id 重号串队。
 	pvpMergeDataUpdates(st, pd)
+	// 传动换位(BPT_SKILL_POS_CHANGE)会下发完整技能位(含敌方未用技能与取念复制技):
+	// 对尚未拿到 skill_round_data 的宠(主要是敌方)补齐 4 槽技能与精确号位。
+	pvpMergeSkillPosChanges(st, pd)
 	p.pvpTrackEvilDragon(st)
 	st.round = firstInt(pd, "round")
 	if w := firstInt(pd, "weather_id"); w != 0 {
@@ -1401,6 +1404,73 @@ func pvpMergeDataUpdates(st *pvpState, pd protoreflect.Message) {
 		}
 		return true
 	}, "data_update")
+}
+
+// pvpMergeSkillPosChanges 处理 BPT_SKILL_POS_CHANGE(38) 里的 skill_pos_change:
+// 机械系传动换位时,服务器会把该宠当前全部技能与 new_pos(1~4) 下发(包括敌方尚未释放的技能)。
+// 若同一 new_pos 出现多条(如取念本体 + 取念本回合复制的技能),后者直接覆盖前者并记入
+// SkillCopiedFrom,保持 4 槽不挤占界面,且每回合重新复制时自动刷新。
+// 已拿到本回合权威 skill_round_data(SkillPosFresh=true,主要是我方)的宠直接跳过。
+func pvpMergeSkillPosChanges(st *pvpState, pd protoreflect.Message) bool {
+	updated := false
+	walkMessage(pd, 0, true, func(_ protoreflect.Name, spc protoreflect.Message) bool {
+		pid, ok := pvpInt32Value(spc, "pet_id")
+		if !ok || pid == 0 {
+			return true
+		}
+		d := findPvpPet(st.me, pid)
+		if d == nil {
+			d = findPvpPet(st.foe, pid)
+		}
+		if d == nil || d.SkillPosFresh {
+			return true
+		}
+		f := spc.Descriptor().Fields().ByName("skill_pos_infos")
+		if f == nil || !spc.Has(f) {
+			return true
+		}
+		var slots [5]int32 // 1..4 号位
+		var copiedFrom map[int32]int32
+		l := spc.Get(f).List()
+		for i := 0; i < l.Len(); i++ {
+			em := l.Get(i).Message()
+			rawID, ok1 := pvpInt32Value(em, "skill_id")
+			newPos, ok2 := pvpInt32Value(em, "new_pos")
+			if !ok1 || !ok2 || rawID <= 0 || newPos < 1 || newPos > 4 {
+				continue
+			}
+			sid := rawID
+			if sid >= 100_000_000 {
+				sid /= 100
+			}
+			if prev := slots[newPos]; prev != 0 && prev != sid {
+				if copiedFrom == nil {
+					copiedFrom = map[int32]int32{}
+				}
+				copiedFrom[sid] = prev
+			}
+			slots[newPos] = sid
+		}
+		skills := make([]int32, 0, 4)
+		posMap := make(map[int32]int32, 4)
+		for pos := int32(1); pos <= 4; pos++ {
+			if sid := slots[pos]; sid != 0 {
+				skills = append(skills, sid)
+				posMap[sid] = pos
+			}
+		}
+		if len(skills) == 0 {
+			return true
+		}
+		d.Skills = skills
+		d.SkillsFull = true
+		d.SkillCopiedFrom = copiedFrom
+		d.SkillPos = posMap
+		d.SkillPosFresh = true
+		updated = true
+		return true
+	}, "skill_pos_change")
+	return updated
 }
 
 // mergePvpSkillDamage 把服务器下发的伤害预览(damage_param)并入指定宠的技能表(非零覆盖)。
@@ -1780,6 +1850,9 @@ func (p *Pipeline) pvpPerform(st *pvpState, m capture.Message, acc string) {
 		deadNow[d.target] = true
 	}
 	if pvpMergePetInfos(st, pd, false) {
+		changed = true
+	}
+	if pvpMergeSkillPosChanges(st, pd) {
 		changed = true
 	}
 	// CHANGE 先于 CAST:换宠消息带 owner+名字是权威归属,须先把新宠入到正确一侧;
