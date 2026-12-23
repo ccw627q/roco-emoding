@@ -44,7 +44,15 @@ import (
 	"github.com/whoisnian/rocom-capture/internal/store"
 )
 
-const gamePort = 8195
+const (
+	gamePort       = 8195
+	udpIdleTimeout = 60 * time.Second
+)
+
+var (
+	tcpBufPool = sync.Pool{New: func() any { b := make([]byte, 32*1024); return &b }}
+	udpBufPool = sync.Pool{New: func() any { b := make([]byte, 64*1024); return &b }}
+)
 
 var (
 	mu      sync.Mutex
@@ -329,13 +337,19 @@ func closeTunFD(fd int) {
 	}
 }
 
+type closeWriter interface {
+	CloseWrite() error
+}
+
 // relayTCP 在设备侧 conn 与真实服务器 up 之间双向搬运,tee 非空时按方向喂给解析引擎。
 func relayTCP(dev, up net.Conn, tee *capture.Engine, connID string) {
 	var wg sync.WaitGroup
 	wg.Add(2)
-	pipe := func(dst io.Writer, src io.Reader, dir gcp.Direction) {
+	pipe := func(dst, src net.Conn, dir gcp.Direction) {
 		defer wg.Done()
-		buf := make([]byte, 32*1024)
+		bp := tcpBufPool.Get().(*[]byte)
+		defer tcpBufPool.Put(bp)
+		buf := *bp
 		for {
 			n, err := src.Read(buf)
 			if n > 0 {
@@ -343,10 +357,19 @@ func relayTCP(dev, up net.Conn, tee *capture.Engine, connID string) {
 					tee.Consume(connID, dir, buf[:n], time.Now())
 				}
 				if _, werr := dst.Write(buf[:n]); werr != nil {
+					_ = dst.Close()
+					_ = src.Close()
 					return
 				}
 			}
 			if err != nil {
+				if err == io.EOF {
+					if cw, ok := dst.(closeWriter); ok {
+						_ = cw.CloseWrite()
+						return
+					}
+				}
+				_ = dst.Close()
 				return
 			}
 		}
@@ -361,7 +384,7 @@ func relayTCP(dev, up net.Conn, tee *capture.Engine, connID string) {
 	}
 }
 
-// relayUDP 把 UDP 报文双向转发到真实服务器。设备侧是已连接的 gonet 端点。
+// relayUDP 把 UDP 报文双向转发到真实服务器,带空闲超时避免 goroutine 和 socket 长期堆积。
 func relayUDP(dev net.Conn, dst string) {
 	defer dev.Close()
 	addr, err := net.ResolveUDPAddr("udp", dst)
@@ -373,11 +396,40 @@ func relayUDP(dev net.Conn, dst string) {
 		return
 	}
 	defer up.Close()
-	go func() {
-		_, _ = io.Copy(up, dev)
+
+	refresh := func() {
+		dl := time.Now().Add(udpIdleTimeout)
+		_ = dev.SetDeadline(dl)
+		_ = up.SetDeadline(dl)
+	}
+	refresh()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	pump := func(dstConn, srcConn net.Conn) {
+		defer wg.Done()
+		bp := udpBufPool.Get().(*[]byte)
+		defer udpBufPool.Put(bp)
+		buf := *bp
+		for {
+			n, rerr := srcConn.Read(buf)
+			if n > 0 {
+				refresh()
+				if _, werr := dstConn.Write(buf[:n]); werr != nil {
+					break
+				}
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		// 任一方向超时或报错,立刻唤醒另一方向退出,避免 goroutine 泄漏。
+		_ = dev.Close()
 		_ = up.Close()
-	}()
-	_, _ = io.Copy(dev, up)
+	}
+	go pump(up, dev)
+	go pump(dev, up)
+	wg.Wait()
 }
 
 // hostPort 把 netstack 的地址+端口拼成 "ip:port"(IPv6 会自动加方括号)。

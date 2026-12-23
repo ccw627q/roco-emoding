@@ -44,6 +44,8 @@ func (e *Engine) RunLive(iface string) error {
 	// (Wi-Fi Direct),流量不会被 SNAT 成主机 IP 后从同一网卡再发一遍,
 	// 因此也不需要去重。
 
+	defer close(e.Out)
+
 	handle, err := openPcapHandle(iface, e.Port)
 	if err != nil {
 		return err
@@ -52,7 +54,6 @@ func (e *Engine) RunLive(iface string) error {
 	defer func() {
 		handle.Close()
 		e.clearStopFn()
-		close(e.Out)
 	}()
 
 	src := gopacket.NewPacketSource(handle, handle.LinkType())
@@ -91,8 +92,28 @@ func openPcapHandle(iface string, port int) (*pcap.Handle, error) {
 }
 
 func openLive(dev pcap.Interface, port int) (*pcap.Handle, error) {
-	// snapshot length 65535，适配变长协议；promiscuous=true 混杂模式；超时 1 秒。
-	handle, err := pcap.OpenLive(dev.Name, 65535, true, time.Second)
+	// 使用 InactiveHandle 配置 ImmediateMode + 50ms 超时，避免低频单包在内核缓冲里等满 1 秒才上报。
+	ih, err := pcap.NewInactiveHandle(dev.Name)
+	if err != nil {
+		return nil, fmt.Errorf("准备网卡 %s 失败: %w", dev.Name, err)
+	}
+	defer ih.CleanUp()
+
+	if err := ih.SetSnapLen(65535); err != nil {
+		return nil, fmt.Errorf("设置 SnapLen 失败: %w", err)
+	}
+	if err := ih.SetPromisc(true); err != nil {
+		return nil, fmt.Errorf("设置混杂模式失败: %w", err)
+	}
+	if err := ih.SetTimeout(50 * time.Millisecond); err != nil {
+		return nil, fmt.Errorf("设置抓包超时失败: %w", err)
+	}
+	if err := ih.SetImmediateMode(true); err != nil {
+		// 旧版 WinPcap 可能不支持 ImmediateMode，回退到 50ms 超时继续运行。
+		log.Printf("网卡 %s 不支持 ImmediateMode，使用 50ms 超时: %v", dev.Name, err)
+	}
+
+	handle, err := ih.Activate()
 	if err != nil {
 		return nil, fmt.Errorf("打开网卡 %s 失败: %w", dev.Name, err)
 	}

@@ -22,40 +22,66 @@ type streamMsg struct {
 
 // Hub 管理 SSE 订阅者并广播实时消息。
 type Hub struct {
-	mu   sync.Mutex
-	subs map[chan streamMsg]struct{}
+	mu        sync.Mutex
+	subs      map[chan streamMsg]bool // value = 是否订阅 debug/scan 调试流
+	debugSubs int
 }
 
 // NewHub 创建广播中心。
 func NewHub() *Hub {
-	return &Hub{subs: make(map[chan streamMsg]struct{})}
+	return &Hub{subs: make(map[chan streamMsg]bool)}
 }
 
 func (h *Hub) subscribe() chan streamMsg {
+	return h.subscribeWithDebug(false)
+}
+
+func (h *Hub) subscribeWithDebug(wantDebug bool) chan streamMsg {
 	ch := make(chan streamMsg, 64)
 	h.mu.Lock()
-	h.subs[ch] = struct{}{}
+	h.subs[ch] = wantDebug
+	if wantDebug {
+		h.debugSubs++
+	}
 	h.mu.Unlock()
 	return ch
 }
 
 func (h *Hub) unsubscribe(ch chan streamMsg) {
 	h.mu.Lock()
-	if _, ok := h.subs[ch]; ok {
+	if wantDebug, ok := h.subs[ch]; ok {
 		delete(h.subs, ch)
+		if wantDebug {
+			h.debugSubs--
+		}
 		close(ch)
 	}
 	h.mu.Unlock()
 }
 
+// Close 关闭所有当前 SSE 订阅通道，用于服务停止时立即释放长连接。
+func (h *Hub) Close() {
+	h.mu.Lock()
+	for ch := range h.subs {
+		delete(h.subs, ch)
+		close(ch)
+	}
+	h.debugSubs = 0
+	h.mu.Unlock()
+}
+
 // Broadcast 把一条消息广播给所有订阅者(满则丢弃，避免阻塞)。account 为消息所属账号,
 // 传 "" 表示全局消息(所有连接都收);订阅端按 account/type 决定是否转发(见 handleStream)。
-// 无订阅者(没有页面连着)时直接返回,省去 json.Marshal——实时抓包对每条消息都发 debug 广播、
-// 页同步时每只宠物再发一次,常态下无人订阅,这层早退把该开销清零。
+// 无订阅者(没有页面连着)时直接返回,省去 json.Marshal；高频的 debug/scan 消息在无人打开
+// 调试页时同样直接跳过序列化，避免其它页面在线时白耗 CPU/GC。
 func (h *Hub) Broadcast(typ, account string, data any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.subs) == 0 {
+		return
+	}
+	isDebug := typ == "debug" || typ == "scan"
+	if isDebug && h.debugSubs == 0 {
 		return
 	}
 	msg, err := json.Marshal(envelope{Type: typ, Account: account, Data: data})
@@ -63,7 +89,10 @@ func (h *Hub) Broadcast(typ, account string, data any) {
 		return
 	}
 	m := streamMsg{typ: typ, account: account, data: msg}
-	for ch := range h.subs {
+	for ch, wantDebug := range h.subs {
+		if isDebug && !wantDebug {
+			continue
+		}
 		select {
 		case ch <- m:
 		default:

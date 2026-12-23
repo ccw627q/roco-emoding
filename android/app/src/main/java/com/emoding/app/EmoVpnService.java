@@ -18,6 +18,7 @@ import android.util.Log;
  */
 public class EmoVpnService extends VpnService {
     private static final String TAG = "EmoVpnTunnel";
+    private static final String GAME_PACKAGE = "com.tencent.nrc";
     private static final int MTU = 1500;
 
     private final IVpnTunnel.Stub binder = new IVpnTunnel.Stub() {
@@ -72,11 +73,23 @@ public class EmoVpnService extends VpnService {
         b.addRoute("0.0.0.0", 0);
         b.addDnsServer("223.5.5.5");
         b.addDnsServer("119.29.29.29");
+        // 优先仅接管游戏包名（分应用代理），避免整机其他 App 流量都走用户态 netstack 导致发热耗电。
+        // addAllowedApplication 与 addDisallowedApplication 互斥；仅当未安装游戏包名时回退全局并排除自身。
+        boolean scoped = false;
         try {
-            // 自己的 socket 不进 VPN：核心直接连真实服务器，无需 protect。
-            b.addDisallowedApplication(getPackageName());
+            b.addAllowedApplication(GAME_PACKAGE);
+            scoped = true;
+            Log.i(TAG, "VPN 仅接管游戏: " + GAME_PACKAGE);
         } catch (Exception e) {
-            Log.w(TAG, "addDisallowedApplication 失败", e);
+            Log.w(TAG, "addAllowedApplication 失败，回退全局代理: " + e.getMessage());
+        }
+        if (!scoped) {
+            try {
+                // 自己的 socket 不进 VPN：核心直接连真实服务器，无需 protect。
+                b.addDisallowedApplication(getPackageName());
+            } catch (Exception e) {
+                Log.w(TAG, "addDisallowedApplication 失败", e);
+            }
         }
 
         tun = b.establish();

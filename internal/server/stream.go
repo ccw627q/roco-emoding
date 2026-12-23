@@ -24,7 +24,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	// 高频的 debug(逐条 opcode)流量默认不推送,仅调试页显式 ?debug=1 时才发,避免其它页面白拉。
 	wantDebug := r.URL.Query().Get("debug") == "1"
 
-	ch := s.hub.subscribe()
+	ch := s.hub.subscribeWithDebug(wantDebug)
 	defer s.hub.unsubscribe(ch)
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()

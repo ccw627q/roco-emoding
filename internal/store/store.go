@@ -58,7 +58,11 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 }
 
 // Close 关闭底层连接,释放 SQLite 文件句柄(测试收尾/进程退出用)。
-func (s *Store) Close() error { return s.db.Close() }
+// 关闭前执行一次 WAL TRUNCATE checkpoint，避免 rocom.db-wal 长期挂机持续膨胀。
+func (s *Store) Close() error {
+	_, _ = s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	return s.db.Close()
+}
 
 func (s *Store) migrate() error {
 	_, err := s.db.Exec(`

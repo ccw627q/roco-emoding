@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/google/gopacket/pcap"
@@ -228,8 +229,12 @@ type guiState struct {
 	running bool
 	logPath string
 
+	db      *gamedata.DB // 静态游戏数据表全局只加载一次，启停复用
+	svcMu   sync.Mutex
 	eng     *capture.Engine
 	httpSrv *http.Server
+	hub     *server.Hub
+	st      *store.Store
 }
 
 var gs *guiState
@@ -624,6 +629,7 @@ func guiWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		}
 	case WM_CLOSE:
+		stopServices()
 		pDestroyWindow.Call(hwnd)
 	case WM_DESTROY:
 		pPostQuitMessage.Call(0)
@@ -696,9 +702,10 @@ func onApply() {
 		return
 	}
 
-	iface := gs.devs[idx].Description
-	if iface == "" {
-		iface = gs.devs[idx].Name
+	ifaceName := gs.devs[idx].Name
+	ifaceDesc := gs.devs[idx].Description
+	if ifaceDesc == "" {
+		ifaceDesc = ifaceName
 	}
 
 	addr := getText(gs.addrEdit)
@@ -733,13 +740,18 @@ func onApply() {
 			}
 		}()
 
-		db, err := gamedata.Load()
-		if err != nil {
-			statusMu.Lock()
-			statusMsg = fmt.Sprintf("加载名称库失败: %v", err)
-			statusMu.Unlock()
-			pPostMessageW.Call(gs.hwnd, uintptr(WM_APP_STATUS), 1, 0)
-			return
+		db := gs.db
+		if db == nil {
+			var err error
+			db, err = gamedata.Load()
+			if err != nil {
+				statusMu.Lock()
+				statusMsg = fmt.Sprintf("加载名称库失败: %v", err)
+				statusMu.Unlock()
+				pPostMessageW.Call(gs.hwnd, uintptr(WM_APP_STATUS), 1, 0)
+				return
+			}
+			gs.db = db
 		}
 
 		st, err := store.New(gs.dbPath, db)
@@ -751,7 +763,8 @@ func onApply() {
 			return
 		}
 
-		srv := server.New(st, server.NewHub(), db)
+		hub := server.NewHub()
+		srv := server.New(st, hub, db)
 		eng := capture.NewEngine(gs.port)
 		eng.Keys = st
 		srv.SetStatusFn(func() bool { return eng.ActiveConns() > 0 }) // 页面上的连接指示灯(GUI 模式此前漏注入)
@@ -760,10 +773,10 @@ func onApply() {
 		}
 		pl := pipeline.New(st, db, srv)
 
-		go pl.Run(eng)
-		gs.eng = eng
-		gs.httpSrv, err = serveWeb(listenAddr, srv.Handler(), useTLS, gs.certPath, gs.keyPath)
+		httpSrv, err := serveWeb(listenAddr, srv.Handler(), useTLS, gs.certPath, gs.keyPath)
 		if err != nil {
+			hub.Close()
+			_ = st.Close()
 			statusMu.Lock()
 			statusMsg = err.Error()
 			statusMu.Unlock()
@@ -771,13 +784,32 @@ func onApply() {
 			return
 		}
 
+		gs.svcMu.Lock()
+		gs.eng = eng
+		gs.httpSrv = httpSrv
+		gs.hub = hub
+		gs.st = st
+		gs.svcMu.Unlock()
+
+		plDone := make(chan struct{})
+		go func() {
+			defer close(plDone)
+			pl.Run(eng)
+		}()
+
 		// Notify GUI thread that initialization is complete
 		pPostMessageW.Call(gs.hwnd, uintptr(WM_APP_APPLIED), 0, 0)
 
-		log.Printf("实时抓包: 网卡=%s 端口=%d", iface, gs.port)
-		if err := eng.RunLive(iface); err != nil {
+		log.Printf("实时抓包: 网卡=%s (%s) 端口=%d", ifaceDesc, ifaceName, gs.port)
+		runErr := eng.RunLive(ifaceName)
+		// RunLive 退出后会关闭 eng.Out，等待 pipeline 排空再清理 HTTP/SSE/SQLite，
+		// 避免启停或抓包失败后残留连接和端口占用。
+		<-plDone
+		cleanupServices(eng, httpSrv, hub, st)
+
+		if runErr != nil {
 			statusMu.Lock()
-			statusMsg = err.Error()
+			statusMsg = runErr.Error()
 			statusMu.Unlock()
 			pPostMessageW.Call(gs.hwnd, uintptr(WM_APP_STATUS), 1, 0)
 		} else {
@@ -786,17 +818,64 @@ func onApply() {
 	}()
 }
 
+// stopServices 主动触发停止：先关抓包和 SSE 长连接，再限时关闭 HTTP 服务。
+func stopServices() {
+	gs.svcMu.Lock()
+	eng := gs.eng
+	httpSrv := gs.httpSrv
+	hub := gs.hub
+	gs.svcMu.Unlock()
+
+	if eng != nil {
+		eng.Stop()
+	}
+	if hub != nil {
+		hub.Close()
+	}
+	if httpSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(ctx); err != nil {
+			_ = httpSrv.Close()
+		}
+	}
+}
+
+// cleanupServices 在抓包与 pipeline 退出后统一回收 HTTP、SSE 与 SQLite 句柄。
+func cleanupServices(eng *capture.Engine, httpSrv *http.Server, hub *server.Hub, st *store.Store) {
+	if hub != nil {
+		hub.Close()
+	}
+	if httpSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(ctx); err != nil {
+			_ = httpSrv.Close()
+		}
+	}
+	if st != nil {
+		_ = st.Close()
+	}
+	gs.svcMu.Lock()
+	if gs.eng == eng {
+		gs.eng = nil
+	}
+	if gs.httpSrv == httpSrv {
+		gs.httpSrv = nil
+	}
+	if gs.hub == hub {
+		gs.hub = nil
+	}
+	if gs.st == st {
+		gs.st = nil
+	}
+	gs.svcMu.Unlock()
+}
+
 func onStop() {
 	setText(gs.statusVal, "停止中...")
 	enableCtl(gs.applyBtn, false)
-	go func() {
-		if gs.eng != nil {
-			gs.eng.Stop()
-		}
-		if gs.httpSrv != nil {
-			gs.httpSrv.Shutdown(context.Background())
-		}
-	}()
+	go stopServices()
 }
 
 func onOpenWeb() {
