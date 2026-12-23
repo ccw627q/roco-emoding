@@ -21,7 +21,7 @@ func TestPvpElectrifiedPreview(t *testing.T) {
 	}
 	if shock["s"] != int32(1) || shock["per"] != int32(200) ||
 		shock["dmg"] != int32(0) || shock["next"] != int32(200) ||
-		shock["mult"] != 2.0 || shock["immune"] != false {
+		shock["mult"] != float32(2.0) || shock["immune"] != false {
 		t.Fatalf("shock 1 stack = %+v", shock)
 	}
 	// 2 层且当前生命低于引爆伤害 → 斩杀。
@@ -44,7 +44,7 @@ func TestPvpElectrifiedPreview(t *testing.T) {
 	resist := &pvpPet{PetID: 2, Base: 3001, Hp: 400, Buffs: []pvpBuff{{ID: 20011586, Stack: 2}}}
 	brief = p.pvpPetBrief(resist, map[int32]int32{2: 400})
 	shock = brief["shock"].(map[string]any)
-	if shock["mult"] != 0.5 || shock["dmg"] != int32(50) {
+	if shock["mult"] != float32(0.5) || shock["dmg"] != int32(50) {
 		t.Fatalf("shock resistance = %+v", shock)
 	}
 

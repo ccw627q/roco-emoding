@@ -5,7 +5,8 @@
 #   -WithPets        额外更新 3D 精灵资产(网格/贴图/petmodels.json)
 #   -WithWardrobe -WithPets  一次更新全部 3D 资产(精灵复用衣柜刚重建的新索引, 不重复扫包)
 # 增量模式: 只导出更新的文件, 首次运行或游戏更新后自动全量导出
-# 不带 -WithWardrobe 只刷 Bin 配置: fashion.json 会更新, 但套装图标 png 与 3D 衣柜不会
+# 不带 -WithWardrobe 也会更新: Bin 数据 + 精灵/技能/活动/时装图标与表 + activities.json;
+# 但 3D 衣柜不会重建(新增时装的 3D 网格需要 -WithWardrobe 才会导出)
 #
 # V12 PAK 支持: 使用本地修改版 CUE4Parse (FConfigurableCrypto)
 #   - V11 PAK (strategy 0x00): AES-256 自定义变体 ✓ 完全支持
@@ -19,6 +20,28 @@ param(
     [switch]$WithWardrobe,
     [switch]$WithPets
 )
+
+# ==================== 启动自检 ====================
+# 2026-12-10 踩坑:文件头部出现双 BOM 时,param 块失效,开关静默变成 $false,
+# 表现是 Step 5 跳过时装图标导出、Step 6/7 整段不跑,但日志仍显示"更新完成"。
+try {
+    $raw = [System.IO.File]::ReadAllBytes($PSCommandPath)
+    if ($raw.Length -ge 6 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF -and
+        $raw[3] -eq 0xEF -and $raw[4] -eq 0xBB -and $raw[5] -eq 0xBF) {
+        Write-Host "[FATAL] auto_update.ps1 头部是双 BOM:param 块会失效,-WithWardrobe/-WithPets 会静默变成 false。" -ForegroundColor Red
+        Write-Host "        修复:删掉开头多余的 EF BB BF,用 UTF-8(单 BOM) 保存后重试。" -ForegroundColor Red
+        exit 1
+    }
+} catch {
+    # 读不到自身文件时不阻断,继续执行原有流程
+}
+if ($args.Count -gt 0) {
+    $unbound = $args | Where-Object { "$_" -match '^-With' }
+    if ($unbound) {
+        Write-Host ("[FATAL] 开关未绑定到 param: " + ($unbound -join ' ') + "。通常是文件头部 BOM 异常导致 param 块失效,按上面的方法修复后重试。") -ForegroundColor Red
+        exit 1
+    }
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -169,6 +192,26 @@ if ($unpackExit -eq 2) {
 }
 Write-OK "解包完成"
 
+# Step 2.5: 导出图标/活动/时装源图(Bin 解包不含这些资产,新精灵/技能/活动/时装图标靠这里补)
+# 全部增量导出(已存在跳过), 实测只导新增文件仅 2~5 秒
+Write-Step 2.5 4 "导出图标/活动/时装源图..."
+if (Test-Path $NRCUNPACK_EXE) {
+    $iconOut = & $NRCUNPACK_EXE --paks $PAKS_DIR --aes $AES_KEY --out $PARSED_DIR `
+        --filter "NRC/Content/NewRoco/Modules/System/Common/Icon/Pet256" `
+        --filter "NRC/Content/NewRoco/Modules/System/BattleUI/Raw/Atlas/SkillIcon" `
+        --filter "NRC/Content/NewRoco/Modules/System/BattleUI/Raw/Atlas/FeatureIcon" `
+        --filter "NRC/Content/NewRoco/Modules/System/Activity/Raw" `
+        --filter "$APPEAR_RAW/Suits" --filter "$APPEAR_RAW/SuitsPose" --filter "$APPEAR_RAW/Icon" 2>&1
+    Write-Host ($iconOut | Out-String)
+    if ($LASTEXITCODE -eq 1) {
+        Write-Warn "源图导出失败, 新精灵/技能/活动/时装图标可能缺失"
+    } else {
+        Write-OK "源图导出完成"
+    }
+} else {
+    Write-Warn "NrcUnpack 未构建, 跳过源图导出: $NRCUNPACK_EXE"
+}
+
 # Step 3: 解码 .bytes → .json
 Write-Step 3 4 "解码 Bin 配置..."
 if (-not (Test-Path $BIN_DIR)) {
@@ -217,28 +260,59 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-OK "转换完成"
 
+# Step 4.5: 精灵/技能图标(RocoTools public/icons)
+# gen_icons 把新图集裁切/转码进主工程 img/skill 等;gen_rocotools_icons 再按 pets/skills 数据转 png
+Write-Step 4.5 4 "更新 RocoTools 图标..."
+$GEN_ICONS = "$SCRIPTS_DIR\gen_icons.py"
+$GEN_TOOLS_ICONS = "$SCRIPTS_DIR\gen_rocotools_icons.py"
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+if (Test-Path $GEN_ICONS) {
+    $iconsOut = & $VENV_PY $GEN_ICONS 2>&1
+    Write-Host (($iconsOut | Select-Object -Last 4) -join "`n")
+    if ($LASTEXITCODE -ne 0) { Write-Warn "gen_icons 失败, 技能图标可能缺失" }
+}
+if (Test-Path $GEN_TOOLS_ICONS) {
+    $toolsIconsOut = & $VENV_PY $GEN_TOOLS_ICONS 2>&1
+    Write-Host ($toolsIconsOut | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "RocoTools 图标生成失败, 其余数据已更新"
+    } else {
+        Write-OK "RocoTools 图标完成"
+    }
+} else {
+    Write-Warn "图标生成器不存在: $GEN_TOOLS_ICONS"
+}
+$ErrorActionPreference = $prevEAP
+
+# Step 4.6: 活动排期 activities.json + 活动图
+# 之前漏了这一步: activities.json 一直停留在旧快照, 新版本活动(如 3400040 生蛋破壳日)进不来
+Write-Host ""
+Write-Host "[4.6] 更新活动数据 (gen_activities.py)..." -ForegroundColor Yellow
+$GEN_ACTIVITIES = "$SCRIPTS_DIR\gen_activities.py"
+if (-not (Test-Path $GEN_ACTIVITIES)) {
+    Write-Warn "生成器不存在: $GEN_ACTIVITIES"
+} else {
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $activitiesOutput = & $VENV_PY $GEN_ACTIVITIES 2>&1
+    $ErrorActionPreference = $prevEAP
+    Write-Host ($activitiesOutput | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "活动数据生成失败 (exit code: $LASTEXITCODE), 其余数据已更新"
+    } else {
+        Write-OK "活动数据完成"
+    }
+}
+
 # Step 5: 时装表 fashion.json(品阶/上新日期/图标名) —— 时装页与衣柜卡片的元数据都靠它
-# 不带 -WithWardrobe 时只刷表:图标源图在 Appearance/Raw 下,Step 2 只导了 Bin,不会更新
+# 图标源图(Suits/SuitsPose/Icon)已在 Step 2.5 导出, 这里不再重复导
 Write-Host ""
 Write-Host "[5] 更新时装数据 (gen_fashion.py)..." -ForegroundColor Yellow
 $GEN_FASHION = "$SCRIPTS_DIR\gen_fashion.py"
 if (-not (Test-Path $GEN_FASHION)) {
     Write-Warn "生成器不存在: $GEN_FASHION"
 } else {
-    if ($WithWardrobe) {
-        # 衣柜跑的时候顺带增量导图标源图(Suits 小图 / SuitsPose 立绘 / Icon 单品图)
-        if (Test-Path $NRCUNPACK_EXE) {
-            Write-Host "  导出图标源图: $APPEAR_RAW/{Suits,SuitsPose,Icon}" -ForegroundColor Gray
-            $iconOut = & $NRCUNPACK_EXE --paks $PAKS_DIR --aes $AES_KEY --out $PARSED_DIR `
-                --filter "$APPEAR_RAW/Suits" --filter "$APPEAR_RAW/SuitsPose" --filter "$APPEAR_RAW/Icon" 2>&1
-            Write-Host ($iconOut | Out-String)
-            if ($LASTEXITCODE -eq 1) {
-                Write-Warn "图标源图导出失败, 套装图标沿用上一次"
-            }
-        } else {
-            Write-Warn "NrcUnpack 未构建, 跳过图标源图导出: $NRCUNPACK_EXE"
-        }
-    }
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     $fashionOutput = & $VENV_PY $GEN_FASHION 2>&1

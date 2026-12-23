@@ -42,6 +42,15 @@ CODE2TYPE = {"Cup": "上衣", "Ps": "下装", "Se": "鞋子", "So": "袜子", "B
 TEX_SIDE = 512
 RAMP = "T_AllDebugRamp"
 RAMP_PATH = "NRC/Content/ArtRes/AnimSequence/Human/CommonTex/CommonRampTex/T_AllDebugRamp.uasset"
+# 炫彩母材质(M_C_Object 的 GlassySwitch 分支)默认用的噪声/星星贴图,单品不覆盖时就是这两张
+GLASS_NOISE = "Tex_PetGlassy_007_D"
+GLASS_STAR = "Tex_PetGlassyStar_004"
+# 色卡缩略图用的游戏自带素材:波浪分界遮罩 + 隐藏炫彩烘焙好的成品色卡(图集精灵,按基色认领)
+SWATCH_MASK = "img_Dazzling"
+TILE_ATLAS = "NRC/Content/NewRoco/Modules/System/PetUI/PetUIStatic/Textures/PetUIStatic.uasset"
+TILE_DIR = "NRC/Content/NewRoco/Modules/System/PetUI/PetUIStatic/Frames/"
+TILE_SPRITES = {1: "img_dazzling_Bg7_png", 2: "img_dazzling_Bg9_png", 3: "img_dazzling_Bg11_png",
+                4: "img_dazzling_Bg12_png", 5: "img_dazzling_Bg13_png", 1000: "img_dazzling_Bg8_png"}
 # 部分静态头饰(HEADWEAR_TYPE_CONF.HeadWearType 非 0)是绕自身中心建模的,顶点没像常规件那样
 # 沿头骨局部 +X(世界向上)偏出去;直接套头骨矩阵会落在脖子。按包围盒**下沿**对齐到帽檐高度
 # (局部 0.24 ≈ 世界 1.548,与卷胡等正常帽子一致),否则尖顶帽/宠物件会半个陷进脑袋。
@@ -74,6 +83,15 @@ def vec_hex(props, name):
         if v.get("ParameterInfo", {}).get("Name") == name:
             return (v.get("ParameterValue") or {}).get("Hex") or ""
     return ""
+
+
+def vec_rgb(props, name):
+    """颜色参数原值(HDR,可能 >1),炫彩染料的两个基色要按原值喂给着色器。"""
+    for v in props.get("VectorParameterValues") or []:
+        if v.get("ParameterInfo", {}).get("Name") == name:
+            pv = v.get("ParameterValue") or {}
+            return [round(float(pv.get(c, 0.0)), 4) for c in ("R", "G", "B")]
+    return None
 
 
 def sca_val(props, name):
@@ -214,6 +232,27 @@ def mi_base(jf):
                     path = (pv.get("ObjectPath") or "").rpartition(".")[0]
                     return nm, path + ".uasset" if path else ""
     return "", ""
+
+
+def crop_sprite(jf, dst):
+    """PaperSprite 本身没有像素:读属性 JSON 的 BakedSourceUV/Dimension,从图集 PNG 裁一块存 webp。"""
+    try:
+        d = json.load(open(jf, encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    sp = next((o for o in (d if isinstance(d, list) else [d]) if o.get("Type") == "PaperSprite"), None)
+    if not sp:
+        return False
+    P = sp.get("Properties") or {}
+    uv = P.get("BakedSourceUV") or {"X": 0, "Y": 0}
+    dim = P.get("BakedSourceDimension") or {}
+    atlas = ((P.get("BakedSourceTexture") or {}).get("ObjectPath") or "").rpartition(".")[0]
+    png = os.path.join(RAW, atlas + ".png")
+    if not (atlas and os.path.exists(png)):
+        return False
+    x, y, w, h = int(uv["X"]), int(uv["Y"]), int(dim["X"]), int(dim["Y"])
+    Image.open(png).convert("RGBA").crop((x, y, x + w, y + h)).save(dst, "WEBP", quality=90, method=4)
+    return True
 
 
 def glb_json(path):
@@ -398,7 +437,7 @@ def main():
     # 1.5) 服装材质 JSON:MI 的 BaseTex 才是权威 diffuse(夹里还有 _Im_ 内衬等约定匹配不到的贴图)
     # 同样全量递过去,由 NrcUnpack 按 mtime 跳过未变项
     mi_all = [p for fd in folders for p in blocks[(fd["gender"], fd["code"], fd["item"])]
-              if "/Mat/MI_" in p]
+              if "/Mat/MI_" in p or "/Mat/Glassy/MI_" in p]
     print(f"[1.5] 服装材质 JSON 待导 {len(mi_all)}")
     export(mi_all, RAW)
 
@@ -420,15 +459,109 @@ def main():
 
     # 3) 贴图名单:每件的全部配色 _D + 身体材质解析出的 _D
     want = {}  # 索引名 -> TEX 里文件名
+    # 炫彩母材质的默认噪声/星星贴图,全时装共用一张
+    for n, dstn in ((GLASS_NOISE, "glass_noise"), (GLASS_STAR, "glass_star"),
+                    (SWATCH_MASK, "glass_swatch_mask")):
+        if n in index:
+            want[n] = dstn
+    # 染料(色卡)= 宠物炫彩样式:隐藏炫彩自带噪声/星星贴图和参数,普通炫彩只有颜色对
+    # (噪声/星星走母材质默认);有 fashion_glass_id 的用时装染料那套参数覆盖。
+    # 衣服能不能用某个色卡取决于宠物有没有这个炫彩,所以隐藏炫彩带上 season_pet。
+    bin_dir = os.path.join(ROOT, "parsed", "NRC", "Content", "ScriptC", "Data", "Bin",
+                           "BinDataCompressed")
+
+    def conf_rows(name):
+        p = os.path.join(bin_dir, name + ".json")
+        return json.load(open(p, encoding="utf-8")).get("RocoDataRows", {}) if os.path.exists(p) else {}
+
+    def rgb3(vals):
+        return [round(float(x), 4) for x in (vals or [])[:3]]
+
+    def tname(path):
+        return os.path.basename(path).split(".")[0]
+
+    fashion = {}
+    for r in conf_rows("FASHION_GLASS_CONF").values():
+        fashion[r.get("id")] = (
+            {p.get("fashion_tex_param_name"): p.get("fashion_tex_param_path") or ""
+             for p in r.get("fashion_tex_param") or []},
+            {p.get("fashion_color_param_name"): p.get("fashion_color_param_value") or []
+             for p in r.get("fashion_color_param") or []},
+            {p.get("fashion_param_name"): p.get("fashion_param_value")
+             for p in r.get("fashion_param") or [] if p.get("fashion_param_value") is not None},
+        )
+    dyes = []
+    for r in conf_rows("HIDDEN_GLASS_CONF").values():
+        tp = {p.get("tex_param_name"): p.get("tex_param_path") or "" for p in r.get("tex_param") or []}
+        cp = {p.get("color_param_name"): p.get("color_param_value") or [] for p in r.get("color_param") or []}
+        np_ = {p.get("num_param_name"): p.get("num_param_value")
+               for p in r.get("num_param") or [] if p.get("num_param_value") is not None}
+        if r.get("fashion_glass_id") in fashion:
+            ftp, fcp, fnp = fashion[r["fashion_glass_id"]]
+            tp.update(ftp)
+            cp.update(fcp)
+            np_.update(fnp)
+        noise, star = tname(tp.get("MainTex", "")), tname(tp.get("StarStickTex", ""))
+        if noise not in index or star not in index:
+            continue
+        want[noise] = f"dye{r.get('id')}_noise"
+        want[star] = f"dye{r.get('id')}_star"
+        dyes.append({
+            "key": f"h{r.get('id')}", "id": r.get("id"), "kind": "hidden",
+            "name": re.sub(r"<[^>]*>", "", r.get("name") or "").strip(),
+            "pets": r.get("season_pet") or [],
+            "c1": rgb3(cp.get("RedChannel")), "c2": rgb3(cp.get("GreenChannel")),
+            "stars": [rgb3(cp.get(f"StickRandomColor0{i}")) for i in range(1, 5)
+                      if cp.get(f"StickRandomColor0{i}")],
+            # 噪声/星星的平铺、流动速度、强度、保留多少原贴图细节:各样式一套(没写值的走母材质默认)
+            "tiling": float(np_.get("MainTexTiling", 1.0)),
+            "flowX": float(np_.get("MainTexFlowSpeedX", 0.0)),
+            "flowY": float(np_.get("MainTexFlowSpeedY", 0.0)),
+            "starTiling": float(np_.get("StarTiling", 2.0)),
+            "starIntensity": float(np_.get("StarIntensity", 1.0)),
+            "detail": float(np_.get("BaseColorDetail", 0.0)),
+            "noise": f"tex/dye{r.get('id')}_noise.webp", "star": f"tex/dye{r.get('id')}_star.webp",
+        })
+    for r in conf_rows("COLOR_RANDOM_CONF").values():
+        if not r.get("mat_color_1") or not r.get("mat_color_2"):
+            continue
+        dyes.append({
+            "key": f"c{r.get('id')}", "id": r.get("id"), "kind": "common",
+            "name": r.get("name") or "", "pets": [],
+            "c1": rgb3(r.get("mat_color_1")), "c2": rgb3(r.get("mat_color_2")), "stars": [],
+            "tiling": 1.0, "flowX": 0.1, "flowY": 0.1, "starTiling": 2.0, "starIntensity": 1.0,
+            "detail": 0.0, "noise": "", "star": "",   # 空的表示走母材质默认贴图
+        })
+    # 套装 ↔ 羁绊宠物:衣服能用哪些隐藏炫彩,取决于羁绊宠物有没有
+    bonds = {}
+    for r in conf_rows("FASHION_BOND_CONF").values():
+        for sid in r.get("suits_id") or []:
+            bonds.setdefault(str(sid), []).extend(r.get("petbase_id") or [])
+    print(f"染料 {len(dyes)} 套(隐藏 {sum(1 for d in dyes if d['kind'] == 'hidden')},"
+          f"普通 {sum(1 for d in dyes if d['kind'] == 'common')}),羁绊套装 {len(bonds)} 套")
     body_pick = {}  # (gender, material) -> 索引名
     body_fm = {}    # (gender, material) -> FaceTex/阴影遮罩索引名
     body_face = {}  # (gender, material) -> 该脸材质的 diffuse 索引名
     for fd in folders:
         key = (fd["gender"], fd["code"], fd["item"])
-        mats, ncw, layers = {}, 1, []
+        mats, ncw, layers, glassy = {}, 1, [], {}
         for p in blocks[key]:
             b = os.path.basename(p)[:-7]
             if not b.startswith("MI_"):
+                continue
+            # 炫彩变体:多带一张 GlassyMask(标出炫彩像素),不能当普通材质进 mats。
+            # 基色 RedChannel/GreenChannel 有些单品不覆盖(继承母材质),那种只能配合染料用,照样要收
+            if b.endswith("_Glassy"):
+                gp = mi_props(os.path.join(RAW, p[:-7] + ".json"))
+                mask = tex_param(gp, "GlassyMask")
+                if mask in index:
+                    g = {"mask": mask}
+                    for key, pname in (("c1", "RedChannel"), ("c2", "GreenChannel")):
+                        v = vec_rgb(gp, pname)
+                        if v:
+                            g[key] = v
+                    glassy[b[:-len("_Glassy")]] = g
+                    want[mask] = mask
                 continue
             base, base_path = mi_base(os.path.join(RAW, p[:-7] + ".json"))
             base = hair_tex_alias.get(base_path, base)
@@ -456,7 +589,7 @@ def main():
             stem = re.sub(r"_(Im|Outline)$", "", b)
             if stem[-1].isdigit():
                 ncw = max(ncw, int(stem[-1]))
-        fd["mats"], fd["ncw"], fd["layers"] = mats, ncw, layers
+        fd["mats"], fd["ncw"], fd["layers"], fd["glassy"] = mats, ncw, layers, glassy
         if not mats:  # 材质 JSON 全缺时退回夹内约定
             for p in blocks[key]:
                 if p.endswith("_D.uasset"):
@@ -591,6 +724,17 @@ def main():
         }
         if fd["skm"].startswith("SM_"):
             item["static"] = True   # 静态网格(无骨骼),前端按插槽件摆放
+        gl = {}
+        for mi, g in (fd.get("glassy") or {}).items():
+            if not os.path.exists(os.path.join(TEX, g["mask"] + ".webp")):
+                continue
+            e = {"mask": f"tex/{g['mask']}.webp"}
+            for k in ("c1", "c2"):   # 单品没覆盖基色的不带,前端配合染料用
+                if g.get(k):
+                    e[k] = g[k]
+            gl[mi] = e
+        if gl:
+            item["glassy"] = gl   # 材质名 -> 炫彩遮罩(+可选的两个基色)
         # 绕自身中心建模的件(HEADWEAR_TYPE_CONF.HeadWearType 非 0):把包围盒下沿抬到帽檐高度。
         # 不只 SM_:朔夜伊芙的头饰是 SKM_ 但同样没有共享骨架(自带 Bone_TouShi_* 骨链),
         # 前端走的是同一条头骨矩阵路径,不补就挂在脖子上。表里 SKM 侧非 0 的只有这 2 条。
@@ -743,8 +887,31 @@ def main():
                 textures[m] = f"tex/body_{g}_{n}.webp"
         body[g] = {"glb": f"mesh/SKM_{g}.glb", "textures": textures}
         print(f"身体 {g}: 材质 {len(mats)},贴图 {len(textures)}")
+    glass = {}
+    for key, dstn in (("noise", "glass_noise"), ("star", "glass_star")):
+        if os.path.exists(os.path.join(TEX, dstn + ".webp")):
+            glass[key] = f"tex/{dstn}.webp"
+    for d in dyes:
+        for key, dstn in (("noise", f"dye{d['id']}_noise"), ("star", f"dye{d['id']}_star")):
+            if os.path.exists(os.path.join(TEX, dstn + ".webp")):
+                d[key] = f"tex/{dstn}.webp"
+        if not d["noise"] or not d["star"]:   # 普通炫彩没有自己的贴图,走母材质默认
+            d["noise"], d["star"] = glass.get("noise", ""), glass.get("star", "")
+    # 隐藏炫彩的成品色卡:图集精灵按 BakedSourceUV 裁出来,直接给前端当色卡图用
+    export([TILE_ATLAS] + [TILE_DIR + n + ".uasset" for n in TILE_SPRITES.values()], RAW)
+    for d in dyes:
+        n = TILE_SPRITES.get(d["id"]) if d["kind"] == "hidden" else None
+        if not n:
+            continue
+        dst = os.path.join(TEX, f"dye{d['id']}_tile.webp")
+        if crop_sprite(os.path.join(RAW, TILE_DIR + n + ".json"), dst):
+            d["tile"] = f"tex/dye{d['id']}_tile.webp"
+    if os.path.exists(os.path.join(TEX, "glass_swatch_mask.webp")):
+        glass["mask"] = "tex/glass_swatch_mask.webp"
+    print(f"炫彩: 单品 {sum(1 for it in items if it.get('glassy'))} 件,共用贴图 {list(glass)},染料 {len(dyes)} 套")
     with open(MANIFEST, "w", encoding="utf-8") as f:
-        json.dump({"items": items, "body": body, "suits": suits,
+        json.dump({"items": items, "body": body, "suits": suits, "glass": glass, "dyes": dyes,
+                   "bonds": bonds,
                    "slots": [{"code": c, "type": t} for c, t in CODE2TYPE.items()]},
                   f, ensure_ascii=False)
     print(f"[4/4] -> {MANIFEST}({len(items)} 件)")

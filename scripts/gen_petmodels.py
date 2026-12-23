@@ -101,6 +101,11 @@ def glb_json(path):
     return {}
 
 
+def glb_materials(path):
+    """glb 里实际用到的材质名(前端就是按这些名字查贴图)。"""
+    return [m.get("name") for m in glb_json(path).get("materials", []) if m.get("name")]
+
+
 def glb_bounds(path):
     js = glb_json(path)
     accs = js.get("accessors", [])
@@ -135,6 +140,34 @@ def mat_diffuse(jf):
             if nm.endswith("_D"):
                 return nm
     return ""
+
+
+def is_body_fx(jf):
+    """_Fx 里「半透明且漫反射用精灵自己的贴图」的那些是包在体外的薄膜/水体(如蝶鲨的
+    水体),不是特效壳——前端默认隐藏 _Fx,只有这些要按普通网格渲染。
+
+    用 Effects/ 噪声或 TestRes 遮罩做 BaseTex 的是纯特效,继续隐藏。
+    """
+    try:
+        d = json.load(open(jf, encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    if ((d or {}).get("Parameters") or {}).get("BlendMode") != 2:
+        return False
+    base = ((d or {}).get("Textures") or {}).get("BaseTex") or ""
+    if not isinstance(base, str) or "ArtRes/AnimSequence/Pets/" not in base:
+        return False
+    return not os.path.basename(base).startswith("TestRes")
+
+
+# 体表薄膜默认半透明(能透过壳看见里面的脸/身体),蝶鲨一家的水体官方立绘里是实心的,
+# 按模型目录单独走不透明
+OPAQUE_BODYFX = {
+    "Wat_DieSha1_001", "Wat_DieSha1Ar_001",
+    "Wat_DieSha2_001", "Wat_DieSha2Ar_001",
+    "Wat_DieSha3_001", "Wat_DieSha3Ar_001",
+    "Wat_DieShaBo_001",
+}
 
 
 def to_webp(src, dst):
@@ -214,31 +247,44 @@ def main():
                 pngs.setdefault(f[:-4], os.path.join(root, f))
     print(f"    RAW 内 PNG {len(pngs)} 张")
 
-    tex_done, mat_total = 0, 0
+    # 全量材质 JSON 索引:异色/Bo 形态的 glb 常直接引用基础目录的材质,本目录 Mat/ 里没有,
+    # 只扫本目录会让这些材质变成无贴图的白眼睛/灰模,所以本目录找不到时全局兜底
+    all_mats = {}
+    for root, _, files in os.walk(RAW):
+        for f in files:
+            if f.startswith("MI_") and f.endswith(".json"):
+                all_mats.setdefault(f[:-5].upper(), os.path.join(root, f))
+
+    tex_done, mat_total, body_fx_total = 0, 0, 0
     for d, v in models.items():
         if not os.path.exists(v["glb"]):
             v["skip"] = True
             continue
-        mats = {}
-        if os.path.isdir(v["matdir"]):
-            for f in sorted(os.listdir(v["matdir"])):
-                if not (f.startswith("MI_") and f.endswith(".json")):
-                    continue
-                mat = f[:-5]
-                tname = mat_diffuse(os.path.join(v["matdir"], f))
-                if not tname:
-                    continue
-                src = find_png(tname, pngs)
-                if not src:
-                    continue
-                dst = os.path.join(TEX, tname + ".webp")
-                if FORCE or not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
-                    to_webp(src, dst)
-                    tex_done += 1
-                mats[mat] = f"tex/{tname}.webp"
+        mats, body_fx = {}, []
+        for mat in glb_materials(v["glb"]):
+            jf = os.path.join(v["matdir"], mat + ".json")
+            if not os.path.exists(jf):
+                jf = all_mats.get(mat.upper(), "")
+            if not jf:
+                continue
+            tname = mat_diffuse(jf)
+            if not tname:
+                continue
+            src = find_png(tname, pngs)
+            if not src:
+                continue
+            dst = os.path.join(TEX, tname + ".webp")
+            if FORCE or not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
+                to_webp(src, dst)
+                tex_done += 1
+            mats[mat] = f"tex/{tname}.webp"
+            if re.search(r"_fx$", mat, re.I) and is_body_fx(jf):
+                body_fx.append(mat)
         v["mats"] = mats
+        v["body_fx"] = body_fx
         mat_total += len(mats)
-    print(f"[2/3] 材质映射 {mat_total} 条,新转 webp {tex_done} 张")
+        body_fx_total += len(body_fx)
+    print(f"[2/3] 材质映射 {mat_total} 条(其中体表薄膜 {body_fx_total} 条),新转 webp {tex_done} 张")
 
     # 3) 清单位置/包围盒
     out = {"models": {}, "pets": {}}
@@ -247,11 +293,16 @@ def main():
         if v.get("skip") or not os.path.exists(v["glb"]):
             continue
         y, bb = glb_bounds(v["glb"])
-        out["models"][d] = {
+        entry = {
             "glb": f"mesh/{v['skm']}.glb",
             "mats": v.get("mats") or {},
             "y": y, "bb": bb,
         }
+        if v.get("body_fx"):
+            entry["bodyfx"] = v["body_fx"]
+            if d in OPAQUE_BODYFX:
+                entry["bodyfxOpaque"] = True
+        out["models"][d] = entry
         for pid in dir_pets[d]:
             out["pets"][pid] = d
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)

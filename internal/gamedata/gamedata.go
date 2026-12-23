@@ -121,7 +121,7 @@ type DB struct {
 	// PVP 伤害预估表(见 dmgcalc.go):
 	skillBattle     map[int32]SkillBattle       // 技能id -> 威力/伤害类型/系别
 	typeNames       map[int32]string            // 系别id -> 短名
-	restraint       map[int32]map[int32]float64 // 攻系别 -> {守系别: 倍率}
+	restraint       map[int32]map[int32]float32 // 攻系别 -> {守系别: 倍率}
 	petCombat       map[int32]PetCombat         // petbase_id -> 系别/种族值
 	petFeatureNames map[string]bool             // 所有 pet_feature 名称(识别挂到别处的特性标记)
 	buffEffects     map[int32]BuffEffect        // buff_id(BUFF_CONF id) -> 伤害公式各乘区贡献

@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"math"
 	"testing"
 )
 
@@ -25,7 +24,7 @@ func TestPvpMultiStarHits(t *testing.T) {
 		t.Fatalf("幻系不应引爆星陨: star=%v", c.star)
 	}
 	total, hits, _ := p.pvpEstDamage(&pvpState{}, attacker, 7190260, tgt)
-	if hits != 17 || total != int32(math.Floor(c.per*17)) {
+	if hits != 17 || total != int32(f32Floor(c.per*17)) {
 		t.Fatalf("total=%d hits=%d per=%v", total, hits, c.per)
 	}
 
@@ -193,9 +192,9 @@ func TestPvpStarDetonation(t *testing.T) {
 	n := int32(5)
 	starPower := n*n + 24*n - 24
 	starRestr := p.db.RestrainMulti(20, withStar.types)
-	lf := (60*45/100.0 + 10) / 41
-	starDisp := math.Round(float64(starPower) * starRestr)
-	expStar := int32(math.Floor(math.Round(300*starDisp*lf) / 120))
+	var lf float32 = (60*45/100.0 + 10) / 41
+	starDisp := f32Round(float32(starPower) * starRestr)
+	expStar := int32(f32Floor(f32Round(300*starDisp*lf) / 120))
 	if got := total - baseDmg; got != expStar {
 		t.Fatalf("star damage = %d, want %d (power=%d disp=%v)", got, expStar, starPower, starDisp)
 	}

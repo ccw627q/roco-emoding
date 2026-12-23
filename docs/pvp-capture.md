@@ -74,6 +74,20 @@ tools\bin\pvpdecode.exe -pcap tools\tmp\pvp_live.pcap -db tools\tmp\rocom_snapsh
 - key 在 App 的 `sessions` 表里按连接缓存，24h 内有效；如果缓存过期，需要游戏重连/重登产生新的 `0x1002 ACK`。
 - `pvpdecode` 不做账号归属，只按 opcode 解码，适合离线看树；需要逐击和状态回放时用 `docs/investigation-playbook.md` 里的快照流程。
 
+### 2.3.1 全字段检查（抓完必做）
+
+`pvpfull` 按描述符把 PVP/战斗相关消息的整棵字段树全部打出来，不按 `pvp.go` 已消费字段裁剪；解码失败/未知字段/疑似漏字段会在 SUMMARY 显式标记。
+
+```powershell
+go build -o tools\bin\pvpfull.exe .\cmd\pvpfull
+tools\bin\pvpfull.exe -pcap tools\tmp\pvp_live_xxx.pcap -db tools\tmp\rocom_snapshot.db > tools\tmp\pvp_full.txt
+Select-String -Path tools\tmp\pvp_full.txt -Pattern 'SUMMARY|选中 opcode|需要人工检查|全量解码' -Context 0,5
+```
+
+- 默认选中名字含 `Battle`/`Pvp` 的 opcode，以及 0x1300-0x13ff、0x146d-0x1474、0x1a66-0x1a67 内 `opmsg.json` 未映射的新 opcode；未选中的 opcode 会在汇总里列次数，不会静默丢。
+- 尾部 `tsf4g` 前的随机长度残余是协议校验/填充；工具会把残余按「正常填充」和「疑似描述符外字段」区分并都打 hex，后者会进 CHECK。
+- `-op 0x1316,0x131a` 可只看指定 opcode，`-all` 解全部 opcode，`-limit N` 限每个 opcode 详细打印条数（超出计入 omitted）。
+
 ### 2.4 用 pcap 回放大世界
 
 大世界和 PVP 走同一个 GCP 连接（TCP 8195），只要抓包时人在大世界，pcap 里就有移动、进场景、AOI、野生宠、花种等消息。常用 opcode：

@@ -436,13 +436,25 @@ public class MainActivity extends Activity {
         showOverlay();
     }
 
-    /** 当前屏幕旋转;Activity.getDisplay() 要到 API 30 才有。 */
+    /** 物理默认屏幕（不走 Activity，避免本 App 在后台竖屏时拿到旧的竖屏旋转/尺寸）。 */
     @SuppressWarnings("deprecation")
-    private int currentRotation() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            return getDisplay().getRotation();
+    private Display defaultDisplay() {
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager)
+                getApplicationContext().getSystemService(Context.DISPLAY_SERVICE);
+        if (dm != null) {
+            Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+            if (d != null) {
+                return d;
+            }
         }
-        return getWindowManager().getDefaultDisplay().getRotation();
+        return overlayWm != null
+                ? overlayWm.getDefaultDisplay()
+                : getWindowManager().getDefaultDisplay();
+    }
+
+    /** 当前屏幕旋转（从 DisplayManager 读，不依赖后台 Activity 状态）。 */
+    private int currentRotation() {
+        return defaultDisplay().getRotation();
     }
 
     /** 悬浮窗缩放(百分比),顶部「－/＋」或卡片上双指捏合调整。 */
@@ -456,16 +468,13 @@ public class MainActivity extends Activity {
 
     /**
      * 悬浮窗所在屏幕的真实尺寸。
-     * Activity 的 resources 在「游戏横屏、本 App 停在竖屏」时仍是竖屏宽高,
-     * 拿它做边界会把窗口锁在右半屏(横屏后只能右半屏拖动),所以直接问 Display。
+     * Activity 的 resources/display 在「游戏横屏、本 App 停在竖屏」时仍是竖屏宽高,
+     * 拿它做边界会把窗口锁在右半屏(横屏后只能右半屏拖动),所以直接问 DisplayManager。
      */
     @SuppressWarnings("deprecation")
     private int[] screenSize() {
-        Display display = overlayWm != null
-                ? overlayWm.getDefaultDisplay()
-                : getWindowManager().getDefaultDisplay();
         Point p = new Point();
-        display.getRealSize(p);
+        defaultDisplay().getRealSize(p);
         return new int[]{p.x, p.y};
     }
 
@@ -675,6 +684,12 @@ public class MainActivity extends Activity {
                             overlayPinching = false;
                             return true;
                         }
+                        // 按下时先同步一次屏幕尺寸，避免刚旋转完在 800ms ticker 触发前拖动仍用旧宽高。
+                        int rot = currentRotation();
+                        if (rot != overlayRotation) {
+                            overlayRotation = rot;
+                        }
+                        updateScreenSize();
                         overlayDragging = true;
                         overlayPinching = false;
                         pinchStartSpan = 0;

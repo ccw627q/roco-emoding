@@ -700,9 +700,18 @@ func pvpBurnNextStacks(stacks int32, grow bool) int32 {
 	return n
 }
 
+func f32Round(x float32) float32 { return float32(math.Round(float64(x))) }
+func f32Floor(x float32) float32 { return float32(math.Floor(float64(x))) }
+func f32Abs(x float32) float32 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
 // pvpBurnDamage 灼烧回合末伤害:2% 生命 × 层数 × 火系对目标的克制倍率;火系免疫。
 // 参照伤害模拟器,基数按 min(最大生命, 1000) 计算(PVP 生命低于 1000 时即最大生命)。
-func (p *Pipeline) pvpBurnDamage(maxHp, stacks int32, types []int32) (int32, float64, bool) {
+func (p *Pipeline) pvpBurnDamage(maxHp, stacks int32, types []int32) (int32, float32, bool) {
 	immune := pvpTypeHas(types, 4)
 	if immune || maxHp <= 0 || stacks <= 0 {
 		return 0, 0, immune
@@ -712,7 +721,7 @@ func (p *Pipeline) pvpBurnDamage(maxHp, stacks int32, types []int32) (int32, flo
 	if base > 1000 {
 		base = 1000
 	}
-	return int32(math.Floor(float64(base) * float64(stacks) * 0.02 * mult)), mult, false
+	return int32(f32Floor(float32(base) * float32(stacks) * 0.02 * mult)), mult, false
 }
 
 // pvpParasiteDamage 寄生回合末伤害:2% 生命 × 层数;草系免疫。伤害同时给敌方回血。
@@ -721,7 +730,7 @@ func (p *Pipeline) pvpParasiteDamage(maxHp, stacks int32, types []int32) (int32,
 	if immune || maxHp <= 0 || stacks <= 0 {
 		return 0, immune
 	}
-	return int32(math.Floor(float64(maxHp) * float64(stacks) * 0.02)), false
+	return int32(f32Floor(float32(maxHp) * float32(stacks) * 0.02)), false
 }
 
 // pvpPoisonDamage 中毒+中毒印记的回合末伤害:3% 生命 × 层数 × 毒系克制倍率;
@@ -734,13 +743,13 @@ func (p *Pipeline) pvpPoisonDamage(maxHp, poison, mark int32, types []int32, res
 	mult := p.db.RestrainMulti(12, types)
 	var pdmg, mdmg int32
 	if !immune && poison > 0 {
-		pdmg = int32(math.Floor(float64(maxHp) * float64(poison) * 0.03 * mult))
+		pdmg = int32(f32Floor(float32(maxHp) * float32(poison) * 0.03 * mult))
 		if resist {
 			pdmg /= 2
 		}
 	}
 	if mark > 0 {
-		mdmg = int32(math.Floor(float64(maxHp) * float64(mark) * 0.03 * mult))
+		mdmg = int32(f32Floor(float32(maxHp) * float32(mark) * 0.03 * mult))
 	}
 	return pdmg, mdmg, immune
 }
@@ -2976,7 +2985,7 @@ func racePanel(race int32) int32 {
 
 // racePanelInd 种族值+指定个体→实战面板(中性性格):round(1.1x(种族+3x个体))+10+50。
 func racePanelInd(race, ind int32) int32 {
-	return int32(math.Round(1.1*float64(race+3*ind))) + 60
+	return int32(f32Round(1.1*float32(race+3*ind))) + 60
 }
 
 // pvpActsFirst 判断本次出招是否先于敌方行动(skill_priority 5=常规):
@@ -3049,11 +3058,11 @@ func (p *Pipeline) pvpEffectiveSpeed(u *pvpPet) int32 {
 		add += e.SpdAdd * n
 		pct += e.SpdU * n
 	}
-	v := float64(u.Spd+add) * (1 + float64(pct)/10000)
+	v := float32(u.Spd+add) * (1 + float32(pct)/10000)
 	if v < 0 {
 		return 0
 	}
-	return int32(math.Round(v))
+	return int32(f32Round(v))
 }
 
 // pvpActionSpeed 返回本次行动用于先手判定的速度:变形活画会按敌方当前增益层数临时加速。
@@ -3632,7 +3641,7 @@ func pvpAdjacentPos(pos, offset int32) int32 {
 // pvpRule24Extra 钢钻/六自由度:读取两侧技能“界面显示威力”(含本系/克制/攻防等级),
 // 按规则折算。返回 value(钢钻=最终威力,六自由度=额外威力)、是否替换基础威力、左右显示威力。
 // 相邻技能自身也是钢钻/六自由度时按一层计算,避免递归。
-func (p *Pipeline) pvpRule24Extra(st *pvpState, u *pvpPet, id, pos int32, tgt *pvpDmgTarget) (value float64, replaceBase bool, left, right int32, ok bool) {
+func (p *Pipeline) pvpRule24Extra(st *pvpState, u *pvpPet, id, pos int32, tgt *pvpDmgTarget) (value float32, replaceBase bool, left, right int32, ok bool) {
 	sb, ok2 := p.db.SkillBattleOf(id)
 	if !ok2 || sb.AdjMode == 0 || pos < 1 || pos > 4 || tgt == nil {
 		return 0, false, 0, 0, false
@@ -3654,9 +3663,9 @@ func (p *Pipeline) pvpRule24Extra(st *pvpState, u *pvpPet, id, pos int32, tgt *p
 		}
 	}
 	if sb.AdjMode == 1 { // 钢钻:两侧显示威力之和 ÷ 3,替换基础威力
-		return (float64(left) + float64(right)) / float64(div), true, left, right, true
+		return (float32(left) + float32(right)) / float32(div), true, left, right, true
 	}
-	return math.Abs(float64(left-right)) / float64(div), false, left, right, true // 六自由度:差 ÷ 4
+	return f32Abs(float32(left-right)) / float32(div), false, left, right, true // 六自由度:差 ÷ 4
 }
 
 // pvpSkillCost 技能当前能耗:服务器 cost_energy 优先;缺失时用
@@ -3687,13 +3696,13 @@ func (p *Pipeline) pvpSkillCost(st *pvpState, u *pvpPet, id int32) int32 {
 
 // pvpDamageParts 是伤害公式中间结果:disp=界面显示威力,per=单段伤害,hits=段数。
 type pvpDamageParts struct {
-	disp        float64
-	per         float64
+	disp        float32
+	per         float32
 	hits        int32
 	hitsExtra   int32   // 侵蚀等按目标中毒效果层数追加的连击段数
 	starHits    int32   // 多维击打等按目标星陨印记层数追加的连击段数
 	freezeApply int32   // 本次技能新施加的冻结层数(含加个雪球)
-	star        float64 // 星陨引爆的额外伤害(单次,已含减伤)
+	star        float32 // 星陨引爆的额外伤害(单次,已含减伤)
 	starPower   int32
 	starStacks  int32 // 实际引爆层数(含月牙雪糕按冻结层数补的印记)
 	starCake    int32 // 其中由月牙雪糕按目标冻结层数补入的层数
@@ -3701,11 +3710,11 @@ type pvpDamageParts struct {
 	starAllowed bool
 	starAtk     int32
 	starDef     int32
-	starLf      float64
-	starMul     float64
-	starRestr   float64
-	starStage   float64
-	starBoost   float64 // 狂欢开始等对克制星陨伤害的最终乘区
+	starLf      float32
+	starMul     float32
+	starRestr   float32
+	starStage   float32
+	starBoost   float32 // 狂欢开始等对克制星陨伤害的最终乘区
 }
 
 // pvpEstDamage 按 rocopvp.tzrain.wiki/battle-use-guide 完整公式预估攻击宠 u 用技能
@@ -3731,7 +3740,7 @@ func (p *Pipeline) pvpEstDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgTa
 
 // pvpDamageOut 把中间结果合成最终扣血/段数/斩杀,星陨引爆只计一次,不乘连击段数。
 func pvpDamageOut(c pvpDamageParts, tgt *pvpDmgTarget) (int32, int32, bool) {
-	out := int32(math.Floor(c.per*float64(c.hits) + c.star))
+	out := int32(f32Floor(c.per*float32(c.hits) + c.star))
 	if tgt.curHp <= 0 {
 		return out, c.hits, false
 	}
@@ -3745,17 +3754,17 @@ func pvpDamageOut(c pvpDamageParts, tgt *pvpDmgTarget) (int32, int32, bool) {
 }
 
 // pvpStarDamageFor 计算 n 层星陨引爆的额外伤害(与 pvpCalcDamage 内同一套取整)。
-func pvpStarDamageFor(c pvpDamageParts, n int32) float64 {
+func pvpStarDamageFor(c pvpDamageParts, n int32) float32 {
 	if n <= 0 || !c.starAllowed || c.starDef <= 0 {
 		return 0
 	}
 	power := n*n + 24*n - 24
-	disp := math.Round(float64(power) * c.starRestr * c.starStage)
+	disp := f32Round(float32(power) * c.starRestr * c.starStage)
 	boost := c.starBoost
 	if boost == 0 {
 		boost = 1
 	}
-	return math.Floor(math.Floor(math.Round(float64(c.starAtk)*disp*c.starLf)/float64(c.starDef)*c.starMul) * boost)
+	return f32Floor(f32Floor(f32Round(float32(c.starAtk)*disp*c.starLf)/float32(c.starDef)*c.starMul) * boost)
 }
 
 // pvpMinStarForKill 反算斩杀所需最低星陨层数:0=技能本身已够,99+false=99 层仍不够。
@@ -3764,10 +3773,10 @@ func pvpMinStarForKill(c pvpDamageParts, tgt *pvpDmgTarget) (int32, bool) {
 	if !c.starAllowed || tgt == nil || tgt.curHp <= 0 {
 		return 0, false
 	}
-	skillTotal := c.per * float64(c.hits)
+	skillTotal := c.per * float32(c.hits)
 	th := pvpKillThreshold(tgt, c.freezeApply)
 	for n := int32(0); n <= 99; n++ {
-		out := int32(math.Floor(skillTotal + pvpStarDamageFor(c, n)))
+		out := int32(f32Floor(skillTotal + pvpStarDamageFor(c, n)))
 		if out >= tgt.curHp || (th > 0 && tgt.curHp-out <= th) {
 			return n, true
 		}
@@ -3782,7 +3791,7 @@ func (p *Pipeline) pvpDisplayPower(st *pvpState, u *pvpPet, id int32, tgt *pvpDm
 	if !ok {
 		return 0
 	}
-	return int32(math.Round(c.disp))
+	return int32(f32Round(c.disp))
 }
 
 // pvpCalcDamage 伤害公式中间计算;depth=0 为当前技能,1 为相邻技能(不展开相邻规则)。
@@ -3814,7 +3823,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	power += p.pvpNearBonus(u, pos, func(x gamedata.SkillBattle) int32 { return x.NearPower })
 	// 钢钻/六自由度:读取两侧技能的界面显示威力(含本系/克制/攻防等级)。
 	// 钢钻用“和÷3”替换自身基础威力;六自由度在基础威力上追加“差÷4”。
-	powerExtra := 0.0
+	var powerExtra float32
 	if depth == 0 {
 		if v, replace, _, _, ok := p.pvpRule24Extra(st, u, id, pos, tgt); ok {
 			if replace {
@@ -4014,11 +4023,11 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 			power += v * n // 层数型(毒液渗透每层中毒 +20)按层累加
 		}
 	}
-	eff := (float64(power+as.powAdd+elemAdd+weatherPower) + powerExtra) * (1 + float64(powPct+weatherPct)/10000)
+	eff := (float32(power+as.powAdd+elemAdd+weatherPower) + powerExtra) * (1 + float32(powPct+weatherPct)/10000)
 	if eff < 0 {
 		eff = 0
 	}
-	stab := 1.0
+	var stab float32 = 1.0
 	if pc, ok := p.db.PetCombatOf(u.Base); ok {
 		for _, t := range pc.Types {
 			if t == elem {
@@ -4041,38 +4050,39 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 			defUp += n * 1000
 		}
 	}
-	stage := (1 + float64(atkUp+defDn)/10000) / (1 + float64(defUp+atkDn)/10000)
+	stage := (1 + float32(atkUp+defDn)/10000) / (1 + float32(defUp+atkDn)/10000)
 	if stage < 0 {
 		stage = 0
 	}
-	disp := math.Round(eff * stab * restr * stage)
+	disp := f32Round(eff * stab * restr * stage)
 	// 恶龙的奢望:等级系数按伪等级算(服务器下发的六维已按伪等级重算,level 字段仍是真实等级)。
 	lv := u.Lv
 	if v, ok := st.evilLv[u.PetID]; ok {
 		lv = v
 	}
-	evilTaken := 1.0
+	var evilTaken float32 = 1.0
 	if v, ok := st.evilLv[tgt.petID]; ok && v < 80 {
 		evilTaken = 1.4 // 伪等级低于 80:受到伤害+40%
 	}
-	lf := (float64(lv)*45/100 + 10) / 41
-	dmg := math.Floor(math.Round(float64(atk)*disp*lf) / float64(def))
-	mul := 1 - float64(tgt.reduce)/10000
+	lf := (float32(lv)*45/100 + 10) / 41
+	dmg := f32Floor(f32Round(float32(atk)*disp*lf) / float32(def))
+	mul := 1 - float32(tgt.reduce)/10000
 	if mul < 0.1 { // 减伤兜底,最多打到 10%
 		mul = 0.1
 	}
 	// 星陨印记:非幻系技能命中时引爆全部层数,额外结算一次幻系伤害。
 	// 公式参考 roco-star-dmg:n²+24n-24,攻防沿用本次技能的物/魔类型与攻防等级。
 	starAllowed := elem != 20
-	starRestr := 0.0
+	var starRestr float32
 	if starAllowed {
 		starRestr = p.db.RestrainMulti(20, tgt.types)
 	}
-	starBoost := 1.0
+	var starBoost float32 = 1.0
 	if tgt.carnival && starRestr > 1 {
 		starBoost = 1.25
 	}
-	starDmg, starPower, starCake := 0.0, int32(0), int32(0)
+	var starDmg float32
+	starPower, starCake := int32(0), int32(0)
 	starStacks := tgt.star
 	// 月牙雪糕:攻击前按敌方冻结层数补等量星陨印记,和已有印记一起在本次非幻系攻击引爆。
 	// 2026-10-25 bid 6899 实测:冻结x6 → 印记+6,同一击 71+202(156 威力),层数与伤害均对上。
@@ -4082,8 +4092,8 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	}
 	if starStacks > 0 && starAllowed {
 		starPower = starStacks*starStacks + 24*starStacks - 24
-		starDisp := math.Round(float64(starPower) * starRestr * stage)
-		starDmg = math.Floor(math.Floor(math.Round(float64(atk)*starDisp*lf)/float64(def)*mul) * starBoost * evilTaken)
+		starDisp := f32Round(float32(starPower) * starRestr * stage)
+		starDmg = f32Floor(f32Floor(f32Round(float32(atk)*starDisp*lf)/float32(def)*mul) * starBoost * evilTaken)
 	}
 	// 连击:基础段数(EFFECT_CONF order32,乱打=5/音波弹=1)受攻击方连击 buff 修正,
 	// 固定值优先(过滤类),否则加值(连击+1 按层)再乘百分比(暴风眼+100%)。
@@ -4093,19 +4103,19 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 		pvpEnergyCond(tgt.energy, sb.EnemyEnergyCmp, sb.EnemyEnergyVal) {
 		condDmg = sb.CondDamagePct
 	}
-	per := math.Floor(dmg * mul)
+	per := f32Floor(dmg * mul)
 	if condDmg != 100 {
-		per = math.Floor(per * float64(condDmg) / 100)
+		per = f32Floor(per * float32(condDmg) / 100)
 	}
 	if sb.MixedPct > 0 && tgt.mixed {
-		per = math.Floor(per * (1 + float64(sb.MixedPct)/100))
+		per = f32Floor(per * (1 + float32(sb.MixedPct)/100))
 	}
 	// 狂欢开始:本精灵受到的克制伤害 +25%(只对克制倍率 >1 的技能生效)。
 	if tgt.carnival && restr > 1 {
-		per = math.Floor(per * 1.25)
+		per = f32Floor(per * 1.25)
 	}
 	if evilTaken != 1 {
-		per = math.Floor(per * evilTaken)
+		per = f32Floor(per * evilTaken)
 	}
 	hits := sb.Hits
 	if hits < 1 {
@@ -4120,7 +4130,7 @@ func (p *Pipeline) pvpCalcDamage(st *pvpState, u *pvpPet, id int32, tgt *pvpDmgT
 	} else {
 		hits += as.comboAdd
 		if as.comboPct != 0 {
-			hits = int32(math.Round(float64(hits) * (1 + float64(as.comboPct)/100)))
+			hits = int32(f32Round(float32(hits) * (1 + float32(as.comboPct)/100)))
 		}
 	}
 	// 侵蚀:敌方每 1 层中毒效果(中毒+中毒印记),自身连击数+1。
@@ -4345,7 +4355,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 					}
 					s["kill"] = kill
 					if c.star > 0 {
-						star := int32(math.Floor(c.star))
+						star := int32(f32Floor(c.star))
 						s["star"] = star
 						s["starStacks"] = c.starStacks
 						s["starPower"] = c.starPower
@@ -4367,7 +4377,7 @@ func (p *Pipeline) pvpTeamPayload(st *pvpState, team pvpTeam, hp map[int32]int32
 								s["dmgAlt"] = d2
 								s["killAlt"] = kill2
 								if c2.star > 0 {
-									s["skillDmgAlt"] = d2 - int32(math.Floor(c2.star))
+									s["skillDmgAlt"] = d2 - int32(f32Floor(c2.star))
 								}
 							}
 						}
@@ -4504,7 +4514,7 @@ func (p *Pipeline) pvpSkillEntries(st *pvpState, u *pvpPet, ids []int32, tgt *pv
 					s["adjDiv"] = sb.AdjDiv
 					s["adjL"] = left
 					s["adjR"] = right
-					s["adjVal"] = int32(math.Round(value))
+					s["adjVal"] = int32(f32Round(value))
 					s["adjReplace"] = replace
 				}
 			}
@@ -4735,12 +4745,12 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 		pdmg, mdmg := int32(0), int32(0)
 		if u.Hp > 0 {
 			if !poisonImmune && pn > 0 {
-				pdmg = int32(math.Floor(float64(u.Hp) * float64(pn) * 0.03 * poisonMul))
+				pdmg = int32(f32Floor(float32(u.Hp) * float32(pn) * 0.03 * poisonMul))
 				if resist {
 					pdmg /= 2
 				}
 			}
-			mdmg = int32(math.Floor(float64(u.Hp) * float64(mn) * 0.03 * poisonMul))
+			mdmg = int32(f32Floor(float32(u.Hp) * float32(mn) * 0.03 * poisonMul))
 		}
 		pct := (pn + mn) * 3
 		if pct > 100 {
@@ -4798,7 +4808,7 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 			types = pc.Types
 		}
 		immune := pvpTypeHas(types, 11)
-		mult := 0.0
+		var mult float32
 		if !immune {
 			mult = p.db.RestrainMulti(11, types)
 			if mult <= 0 {
@@ -4807,7 +4817,7 @@ func (p *Pipeline) pvpPetBriefWith(st *pvpState, u *pvpPet, hp map[int32]int32) 
 		}
 		per := int32(0)
 		if !immune && u.Hp > 0 {
-			per = int32(math.Floor(float64(u.Hp) * 0.25 * mult))
+			per = int32(f32Floor(float32(u.Hp) * 0.25 * mult))
 		}
 		triggers := n / 2
 		dmg := per * triggers

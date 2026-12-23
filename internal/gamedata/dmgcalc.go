@@ -214,7 +214,7 @@ func (db *DB) loadDmgCalc() error {
 	}
 	var tdRaw struct {
 		Names     map[string]string             `json:"names"`
-		Restraint map[string]map[string]float64 `json:"restraint"`
+		Restraint map[string]map[string]float32 `json:"restraint"`
 	}
 	if err := json.Unmarshal(typeDataJSON, &tdRaw); err != nil {
 		return err
@@ -225,13 +225,13 @@ func (db *DB) loadDmgCalc() error {
 			typeNames[int32(id)] = v
 		}
 	}
-	restraint := make(map[int32]map[int32]float64, len(tdRaw.Restraint))
+	restraint := make(map[int32]map[int32]float32, len(tdRaw.Restraint))
 	for ka, row := range tdRaw.Restraint {
 		a, err := strconv.ParseInt(ka, 10, 32)
 		if err != nil {
 			continue
 		}
-		m := make(map[int32]float64, len(row))
+		m := make(map[int32]float32, len(row))
 		for kd, v := range row {
 			if d, err := strconv.ParseInt(kd, 10, 32); err == nil {
 				m[int32(d)] = v
@@ -311,7 +311,7 @@ func (db *DB) SkillBattleOf(id int32) (SkillBattle, bool) {
 }
 
 // Restrain 攻击系别 atk 打防御系别 def 的倍率(2/1/0.5;表外按 1)。
-func (db *DB) Restrain(atk, def int32) float64 {
+func (db *DB) Restrain(atk, def int32) float32 {
 	if r := db.restraint[atk][def]; r != 0 {
 		return r
 	}
@@ -321,8 +321,8 @@ func (db *DB) Restrain(atk, def int32) float64 {
 // RestrainMulti 攻击系别 atk 打多系防守方的合成倍率,规则与 rocopvp 模拟器一致:
 // 单系取原倍率;双系中一增一减取 1;双系都克制取 3(不是 4);双系都抵抗取 1/4;
 // 其余按乘积(如 2x1=2)。无有效系别按 1。
-func (db *DB) RestrainMulti(atk int32, defs []int32) float64 {
-	vals := make([]float64, 0, len(defs))
+func (db *DB) RestrainMulti(atk int32, defs []int32) float32 {
+	vals := make([]float32, 0, len(defs))
 	for _, d := range defs {
 		if d <= 0 {
 			continue
@@ -336,7 +336,7 @@ func (db *DB) RestrainMulti(atk int32, defs []int32) float64 {
 		return vals[0]
 	}
 	hasUp, hasDown, allUp, allDown := false, false, true, true
-	prod := 1.0
+	var prod float32 = 1.0
 	for _, v := range vals {
 		switch {
 		case v > 1:

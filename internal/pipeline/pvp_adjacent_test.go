@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"math"
 	"testing"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
@@ -26,7 +25,7 @@ func TestPvpAdjacentMechanics(t *testing.T) {
 		t.Fatalf("相邻显示威力 = %d/%d", dl, dr)
 	}
 	value, replace, left, right, ok := p.pvpRule24Extra(st, &drill, 7070030, 2, tgt)
-	if !ok || !replace || left != dl || right != dr || math.Abs(value-(float64(dl)+float64(dr))/3) > 0.01 {
+	if !ok || !replace || left != dl || right != dr || f32Abs(value-(float32(dl)+float32(dr))/3) > 0.01 {
 		t.Fatalf("钢钻 value=%v replace=%v l=%d r=%d disp=%d/%d ok=%v", value, replace, left, right, dl, dr, ok)
 	}
 	steelValue := value
@@ -34,9 +33,9 @@ func TestPvpAdjacentMechanics(t *testing.T) {
 		t.Fatalf("钢钻 damage=%d hits=%d", dmg, hits)
 	} else {
 		// 钢钻自身机械系无本系加成,攻防等级 1;显示威力=round(两侧显示威力和/3×克制)。
-		expDisp := math.Round((float64(dl) + float64(dr)) / 3 * p.db.RestrainMulti(19, tgt.types))
-		lf := (60*45/100.0 + 10) / 41
-		expDmg := int32(math.Floor(math.Round(300*expDisp*lf) / 120))
+		expDisp := f32Round((float32(dl) + float32(dr)) / 3 * p.db.RestrainMulti(19, tgt.types))
+		var lf float32 = (60*45/100.0 + 10) / 41
+		expDmg := int32(f32Floor(f32Round(300*expDisp*lf) / 120))
 		if dmg != expDmg {
 			t.Fatalf("钢钻 damage=%d want %d (disp=%v)", dmg, expDmg, expDisp)
 		}
@@ -47,7 +46,7 @@ func TestPvpAdjacentMechanics(t *testing.T) {
 	free.Skills = []int32{7070010, 7070200, 7070150, 7000010}
 	free.SkillPos = map[int32]int32{7070010: 1, 7070200: 2, 7070150: 3, 7000010: 4}
 	value, replace, left, right, ok = p.pvpRule24Extra(st, &free, 7070200, 2, tgt)
-	if !ok || replace || math.Abs(value-math.Abs(float64(left-right))/4) > 0.01 {
+	if !ok || replace || f32Abs(value-f32Abs(float32(left-right))/4) > 0.01 {
 		t.Fatalf("六自由度 value=%v replace=%v l=%d r=%d ok=%v", value, replace, left, right, ok)
 	}
 	if dmg, _, _ := p.pvpEstDamage(st, &free, 7070200, tgt); dmg <= 0 {
@@ -124,7 +123,7 @@ func TestPvpAdjacentMechanics(t *testing.T) {
 	for _, s := range skills {
 		if s["id"] == int32(7070030) {
 			if s["adjMode"] != int32(1) || s["adjDiv"] != int32(3) ||
-				s["adjL"] != dl || s["adjR"] != dr || s["adjVal"] != int32(math.Round(steelValue)) {
+				s["adjL"] != dl || s["adjR"] != dr || s["adjVal"] != int32(f32Round(steelValue)) {
 				t.Fatalf("钢钻 payload = %+v", s)
 			}
 		}
