@@ -83,7 +83,7 @@ tools\bin\livepcap.exe -dev Intel -out tools\tmp\pvp_live_YYYYMMDD_HHMMSS.pcap -
 
 - 脚本会 `Set-Location $PSScriptRoot`，从任意目录调用都以仓库根为 CWD；手工单独运行 `gen_*` 时仍必须自己切到仓库根，否则图片会写到 `E:\internal\...`，exe 仍 embed 旧图，表现为前端 404 破图。
 - 脚本开头会检查 `恶魔叮.exe` 是否在运行；运行时 exe 被占用，编译会失败，先关闭。
-- 脚本编译 `dist-windows\恶魔叮.exe` 后会同步复制到根目录 `E:\rocom-capture\恶魔叮.exe`，两处都会更新；仍建议快捷方式固定指向 `dist-windows`。
+- 脚本编译 `dist-windows\恶魔叮.exe` 后会同步复制到根目录 `E:\emoding\恶魔叮.exe`，两处都会更新；仍建议快捷方式固定指向 `dist-windows`。
 - 图片生成必须在 `go build` 之前；只重启 web 不够，Go embed 是编译期。
 - 更新后重启 exe；浏览器 `Ctrl+F5`，避免旧 JS/CSS 或 404 图片缓存。
 - 新宠图标缺失先查 `internal/gamedata/data/img/{HeadIcon,BigHeadIcon256,Pet256}` 是否已有对应 base；再查 exe 是否为新构建、是否启动的是 dist 还是根目录。

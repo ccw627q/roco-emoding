@@ -1,12 +1,12 @@
 # RocoTools 数据更新脚本
 # 用法: 在 PowerShell 中运行 .\update_data.ps1
-# 前提: 已用 FModel 导出最新的 Bin 目录到 E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin
+# 前提: 已用 FModel 导出最新的 Bin 目录到 E:\emoding\parsed\NRC\Content\ScriptC\Data\Bin
 
 $ErrorActionPreference = "Stop"
 
-$BIN_DIR = "E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin"
-$DECODE_SCRIPT = "E:\rocom-capture\roco-decode\bin2json.py"
-$CONVERT_SCRIPT = "E:\rocom-capture\roco-decode\convert_to_rocotools.py"
+$BIN_DIR = "E:\emoding\parsed\NRC\Content\ScriptC\Data\Bin"
+$DECODE_SCRIPT = "E:\emoding\roco-decode\bin2json.py"
+$CONVERT_SCRIPT = "E:\emoding\roco-decode\convert_to_rocotools.py"
 $ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
 $ROCOTOOLS_DATA = "$ROCOTOOLS_HOME\src\assets\data"
 

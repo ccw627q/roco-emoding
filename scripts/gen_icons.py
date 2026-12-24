@@ -32,7 +32,7 @@ from PIL import Image
 
 FORCE = "--force" in sys.argv[1:]
 _pos = [a for a in sys.argv[1:] if not a.startswith("-")]
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 SRC = _pos[0] if _pos else os.path.join(PARSED, "NRC")
 BIN_DIR = os.path.join(SRC, "Content", "ScriptC", "Data", "Bin")
 OUT_ROOT = os.environ.get("IMG_OUT", "internal/gamedata/data/img")

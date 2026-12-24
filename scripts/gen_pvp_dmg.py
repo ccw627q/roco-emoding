@@ -35,8 +35,8 @@
 # 用法: E:\python\python.exe scripts/gen_pvp_dmg.py
 import json, os
 
-SRC = r"E:\rocom-capture\parsed\NRC\Content\ScriptC\Data\Bin\BinDataCompressed"
-OUT = r"E:\rocom-capture\internal\gamedata\data"
+SRC = r"E:\emoding\parsed\NRC\Content\ScriptC\Data\Bin\BinDataCompressed"
+OUT = r"E:\emoding\internal\gamedata\data"
 
 
 def rows(name):

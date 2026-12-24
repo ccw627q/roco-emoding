@@ -20,7 +20,7 @@
 
 ```bash
 scripts/unpack.sh --no-exclude --no-post \
-  --filter NRC/Content/NewRoco/WwiseAudio/Windows --out E:\rocom-capture\audio
+  --filter NRC/Content/NewRoco/WwiseAudio/Windows --out E:\emoding\audio
 ```
 
 约 3.3G / 3.7 秒。用完可删,随时可重新导出。

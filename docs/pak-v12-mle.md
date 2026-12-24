@@ -88,8 +88,8 @@ var compressed = pakEntry.IsEncrypted
 ### Windows（`update_game.ps1` 使用的本地工具）
 
 ```powershell
-dotnet build E:\rocom-capture\NrcUnpack\NrcUnpack.csproj -c Release
-E:\rocom-capture\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
+dotnet build E:\emoding\NrcUnpack\NrcUnpack.csproj -c Release
+E:\emoding\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
   --inspect "CommonStatic/Textures/CommonStatic.uexp"
 ```
 
@@ -104,7 +104,7 @@ read ok: 4194643 bytes head=7EDC760E7EDC760EC14C674E00000000
 再导出纹理，确认 JSON + PNG：
 
 ```powershell
-E:\rocom-capture\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
+E:\emoding\NrcUnpack\bin\Release\net10.0\NrcUnpack.exe `
   --filter "NRC/Content/NewRoco/Modules/System/Common/CommonStatic/Textures/CommonStatic." `
   --out <临时目录> --force
 ```
@@ -125,10 +125,10 @@ CUE4PARSE_DIR=~/Git/gh/CUE4Parse ./scripts/unpack.sh --list CommonStatic
 ## 交接注意
 
 - **Windows 一键更新用本地 gitignore 的工具，不在仓库里**：
-  - `E:\rocom-capture\CUE4Parse_src\`：本地修改版 CUE4Parse，含 V12 自定义加密与 SM4
+  - `E:\emoding\CUE4Parse_src\`：本地修改版 CUE4Parse，含 V12 自定义加密与 SM4
     （`FConfigurableCrypto`、`Algorithms/`、`NRCPakFileReader.cs`，以及对 `FPakEntry.cs`、
     `FPakInfo.cs`、`PakFileReader.cs`、`RocoKingdomWorldAes.cs` 的改动）。
-  - `E:\rocom-capture\NrcUnpack\`：Windows 解包器（含 `--inspect` 诊断参数）。
+  - `E:\emoding\NrcUnpack\`：Windows 解包器（含 `--inspect` 诊断参数）。
   - `update_game.ps1` / `auto_update.ps1` 每次先 `dotnet build` 这份源码再运行，所以修源码后
     直接重跑脚本即可生效。
 - 换机器时：加密/pak/SM4 部分应用 `nrc-sm4-custom-sbox.patch` 即可；Lua MLE 支持仍需

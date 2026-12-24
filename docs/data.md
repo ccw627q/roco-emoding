@@ -2,10 +2,10 @@
 
 数据流程分两级,原始解包数据**不进仓库**,仓库只提交精炼后的生成物:
 
-1. **原始 pak**:从游戏目录原样复制到 `E:\rocom-capture\Paks\`
+1. **原始 pak**:从游戏目录原样复制到 `E:\emoding\Paks\`
    (Windows 客户端 `<安装目录>\Win64\NRC\Content\Paks`;安卓 .apk 亦可直接喂给解包器)。
 2. **全量解包**:`scripts/unpack.sh` 用 CUE4Parse 把 pak 尽可能全量导出到
-   `E:\rocom-capture\parsed\`(json/png/lua/bin 等,详见下)。
+   `E:\emoding\parsed\`(json/png/lua/bin 等,详见下)。
 3. **生成物入库**:`scripts/gen_*.py` 直接读 `parsed/`,产出 `internal/pb/*.pb.go`、
    `internal/gamedata/data/names.json` 与 `img/` 下的 webp——这些**随仓库提交**并
    编译期 `embed` 进二进制,故 `go build` 开箱即用,运行时不依赖解包目录。
@@ -24,7 +24,7 @@
 行 id 同样跨版本稳定(实测大版本更新后星星刷新行 id 原样不动)。
 
 > **全量解包(`scripts/unpack.sh`)**:从游戏 pak(目录或安卓 .apk)按虚拟路径镜像导出到
-> `E:\rocom-capture\parsed\`(顶层即挂载根 `NRC/Content/...`):`.uasset`/`.umap` 导出为
+> `E:\emoding\parsed\`(顶层即挂载根 `NRC/Content/...`):`.uasset`/`.umap` 导出为
 > 同路径属性 **.json**(含 PaperSprite UV 等全部导出属性),内含纹理的包另出同路径 **.png**
 > (Texture2D 解码);其余文件(`.bytes`/`.non`/`.pb`/`.lua`/`.luac`/`.ini` 等)**原样字节**;
 > `.uexp`/`.ubulk` 随包体读取不单独落盘。`Parallel.ForEach` 并行解码,**增量**跳过产物存在

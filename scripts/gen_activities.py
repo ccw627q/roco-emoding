@@ -23,7 +23,7 @@ import sys
 from PIL import Image
 
 TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 NRC = os.path.join(PARSED, "NRC")
 BIN_DIR = os.path.join(NRC, "Content", "ScriptC", "Data", "Bin", "BinDataCompressed")
 OUT = os.path.join(TOOLS, "src", "assets", "data", "activities.json")

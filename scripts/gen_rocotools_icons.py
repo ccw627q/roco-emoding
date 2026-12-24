@@ -27,7 +27,7 @@ TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
 FORCE = "--force" in sys.argv[1:]
 IMG = os.path.join(ROOT, "internal", "gamedata", "data", "img")
 # 解包目录:新宠图标还没进内部 embed(gen_images 依赖 names.json)时,直接从这里取 PNG
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 PARSED_ICON = os.path.join(PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "Common", "Icon")
 PETS_JSON = os.path.join(TOOLS, "src", "assets", "data", "pets.json")
 SKILLS_JSON = os.path.join(TOOLS, "src", "assets", "data", "skills.json")

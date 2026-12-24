@@ -1,12 +1,12 @@
 # 1. UTF-8 BOM
-$c = Get-Content 'E:\rocom-capture\update_game.ps1' -Raw -Encoding UTF8
+$c = Get-Content 'E:\emoding\update_game.ps1' -Raw -Encoding UTF8
 $enc = New-Object System.Text.UTF8Encoding $true
-[System.IO.File]::WriteAllText('E:\rocom-capture\update_game.ps1', $c, $enc)
+[System.IO.File]::WriteAllText('E:\emoding\update_game.ps1', $c, $enc)
 
 # 2. Syntax check
 $tokens = $null
 $errors = $null
-$null = [System.Management.Automation.PSParser]::Tokenize((Get-Content 'E:\rocom-capture\update_game.ps1' -Raw), [ref]$tokens)
+$null = [System.Management.Automation.PSParser]::Tokenize((Get-Content 'E:\emoding\update_game.ps1' -Raw), [ref]$tokens)
 if ($errors) {
     Write-Host "Syntax errors:" -ForegroundColor Red
     $errors | ForEach-Object { Write-Host $_.Message -ForegroundColor Red }

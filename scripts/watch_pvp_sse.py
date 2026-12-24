@@ -13,7 +13,7 @@ import time
 import urllib.request
 
 URL = "http://localhost:4939/api/stream?all=1"
-LOG = r"E:\rocom-capture\pvp_watch.log"
+LOG = r"E:\emoding\pvp_watch.log"
 
 
 def log(line: str):

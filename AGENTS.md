@@ -15,8 +15,8 @@
 
 原始解包数据**不进仓库**,仓库只提交精炼后的生成物(详见 docs/data.md):
 
-1. 从游戏目录原样复制 pak 到 `E:\rocom-capture\Paks\`(或直接用安卓 .apk)。
-2. `scripts/unpack.sh` 用 CUE4Parse 全量解包到 `E:\rocom-capture\parsed\`,按虚拟路径镜像
+1. 从游戏目录原样复制 pak 到 `E:\emoding\Paks\`(或直接用安卓 .apk)。
+2. `scripts/unpack.sh` 用 CUE4Parse 全量解包到 `E:\emoding\parsed\`,按虚拟路径镜像
    (顶层 `NRC/Content/...`):uasset/umap → 属性 json(纹理另出 png),其余(.bytes/.non/.pb/
    .lua 等)原样字节。并行、增量,`--filter <前缀>` 选导、`--list` 预览;默认排除三维美术/
    视频/音频等纯客户端运行时资源(`--exclude` 追加、`--no-exclude` 全量,清单见 --help)。C# 实现在
@@ -26,10 +26,10 @@
    (`scripts/bin2json.py`,需 uv;既供查数据也是 gen_* 输入)、`.luac` → `.lua` 反编译
    (`scripts/decompile_luac.sh`,需 unluac,单文件超时兜住死循环、真失败打 `.lua.nodecomp` 标记免重试)。
 3. 生成脚本直接读 `parsed/`(解包根统一用环境变量 `ROCOM_PARSED` 覆盖,默认
-   `E:\rocom-capture\parsed`),产出随仓库提交的生成物。
+   `E:\emoding\parsed`),产出随仓库提交的生成物。
 
 > **Windows 本机工具链（不入库）**: `update_game.ps1` / `auto_update.ps1` 用 `.gitignore` 忽略的
-> `E:\rocom-capture\CUE4Parse_src\`（含 V12 PAK 自定义加密）和 `NrcUnpack\` 解包；换工具/换机器时
+> `E:\emoding\CUE4Parse_src\`（含 V12 PAK 自定义加密）和 `NrcUnpack\` 解包；换工具/换机器时
 > 先看 [docs/pak-v12-mle.md](docs/pak-v12-mle.md)（V12 压缩块 MLE 解密修复、补丁、验证命令）。
 
 ## 约定
@@ -93,11 +93,11 @@ Step 6/7 整段不跑，但日志仍显示“更新完成”。
 
 ```powershell
 # 1) 字节：应为 EF BB BF 23，不能出现连续两组 BOM
-$b=[IO.File]::ReadAllBytes('E:\rocom-capture\auto_update.ps1')
+$b=[IO.File]::ReadAllBytes('E:\emoding\auto_update.ps1')
 ($b[0..5] | ForEach-Object { $_.ToString('X2') }) -join ' '
 
 # 2) 解析：0 错误、参数块 2 个开关
-$e=$null; $a=[System.Management.Automation.Language.Parser]::ParseFile('E:\rocom-capture\auto_update.ps1',[ref]$null,[ref]$e)
+$e=$null; $a=[System.Management.Automation.Language.Parser]::ParseFile('E:\emoding\auto_update.ps1',[ref]$null,[ref]$e)
 "errors=$($e.Count) params=$($a.ParamBlock.Parameters.Count)"
 
 # 3) 日志：带开关运行时必须出现 [6]/[7]；只出现 [5] 后“更新完成”就说明开关没绑上

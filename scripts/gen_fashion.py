@@ -21,7 +21,7 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.environ.get("ROCO_TOOLS_HOME", r"E:\RocoTools")
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 BIN_DIR = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "Bin", "BinDataCompressed")
 APPEAR = os.path.join(PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "Appearance", "Raw")
 OUT = os.path.join(TOOLS, "src", "assets", "data", "fashion.json")

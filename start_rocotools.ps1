@@ -1,5 +1,5 @@
 ﻿# RocoTools 启动脚本
-# 用法: E:\rocom-capture\start_rocotools.ps1
+# 用法: E:\emoding\start_rocotools.ps1
 # 启动后用浏览器打开 http://127.0.0.1:5173/
 
 # Node.js/npm 路径修正 (TRAE 内部路径可能不在系统 PATH 中)

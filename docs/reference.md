@@ -1,7 +1,7 @@
 # 参考资料
 
 与本项目相关的工具与开源项目(数据来源本身见 [data.md](data.md):
-原始 pak → `E:\rocom-capture\Paks\`,解包产物 → `E:\rocom-capture\parsed\`)。
+原始 pak → `E:\emoding\Paks\`,解包产物 → `E:\emoding\parsed\`)。
 
 ## 解包
 

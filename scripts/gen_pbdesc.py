@@ -23,7 +23,7 @@ import pbdesc
 
 from google.protobuf import descriptor_pb2 as dpb
 
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 PB_DIR = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "PB")
 ALL_PB = os.path.join(PB_DIR, "all.pb")
 PROTO_CMD = os.path.join(PB_DIR, "ProtoCMD.lua")

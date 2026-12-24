@@ -89,7 +89,7 @@ Npcap/afpacket/VPN → TCP 重组 → GCP 分帧 → 0x1002 取密钥 → 0x4013
 ```bash
 # 1. (可选)重新生成 proto / 名称表 / 图片,见「更新游戏数据」与 docs/data.md
 #    生成物(internal/pb、names.json、img webp)已随仓库提交,不更新游戏数据可跳过;
-#    重新生成需先按「更新游戏数据」解包到 E:\rocom-capture\parsed;脚本依赖经 uv 管理
+#    重新生成需先按「更新游戏数据」解包到 E:\emoding\parsed;脚本依赖经 uv 管理
 uv sync
 uv run python scripts/gen_proto.py     # all.pb → internal/pb
 uv run python scripts/gen_gamedata.py  # Bin 配置 + all.pb → names.json(含图标索引)
@@ -132,9 +132,9 @@ make clean     # 清理 dist/
 
 ```bash
 # 1. 从游戏目录原样复制 pak(Windows 客户端 <安装目录>\Win64\NRC\Content\Paks)
-cp -r <游戏Paks目录>/* E:\rocom-capture\Paks/
+cp -r <游戏Paks目录>/* E:\emoding\Paks/
 
-# 2. 解包到 E:\rocom-capture\parsed/(增量,产物不比来源 pak 旧才跳过;需 dotnet SDK 与 CUE4Parse 克隆;
+# 2. 解包到 E:\emoding\parsed/(增量,产物不比来源 pak 旧才跳过;需 dotnet SDK 与 CUE4Parse 克隆;
 #    默认排除三维美术/视频/音频等与数据链无关的大目录,--no-exclude 可真·全量;
 #    导出后自动 .bytes→JSON、luac→lua 反编译(需 unluac,--no-post 跳过))
 ./scripts/unpack.sh

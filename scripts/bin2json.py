@@ -5,7 +5,7 @@
 按 CUE4Parse 的 `FRocoBinData.cs`(GameTypes/RocoKingdomWorld/Assets/Objects)算法
 独立实现,是全仓 .bytes 解码的唯一实现。
 
-- 扫描整个解包根(默认 E:/rocom-capture/parsed,可传目录或用 ROCOM_PARSED 覆盖),
+- 扫描整个解包根(默认 E:/emoding/parsed,可传目录或用 ROCOM_PARSED 覆盖),
   按文件头 magic(0x53DF17BE)识别 RocoBinData;非此格式的 .bytes(BigMap/Audio 等)跳过。
 - 类型按目录名判定(格式本身无类型标记):路径含 `BinLocalize` → 本地化串表;父目录名
   `BinData` → 定长表(无 data table,CUE4Parse 同样解不出行,产出空 RocoDataRows);
@@ -20,7 +20,7 @@
 - 增量:输出比源(.bytes/.non/本地化)都新则跳过;--force 全部重解。并行(CPU 核数)。
 
 用法:
-    uv run python scripts/bin2json.py              # 默认根 E:/rocom-capture/parsed
+    uv run python scripts/bin2json.py              # 默认根 E:/emoding/parsed
     uv run python scripts/bin2json.py <解包根/子目录>
     uv run python scripts/bin2json.py --force      # 忽略增量,全部重解
 """
@@ -307,7 +307,7 @@ def main():
     force = "--force" in sys.argv
     pos = [a for a in sys.argv[1:] if not a.startswith("-")]
     root = pos[0] if pos else os.environ.get(
-        "ROCOM_PARSED", r"E:\rocom-capture\parsed")
+        "ROCOM_PARSED", r"E:\emoding\parsed")
     if not os.path.isdir(root):
         sys.exit(f"源目录不存在: {root}(可传解包根或设 ROCOM_PARSED)")
 

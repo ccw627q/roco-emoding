@@ -27,13 +27,13 @@ if ($running) {
 # ==================== 配置 ====================
 $PAKS_DIR     = "E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks"
 $AES_KEY      = "0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
-$PARSED_DIR   = "E:\rocom-capture\parsed"
-$NRCUNPACK_DIR = "E:\rocom-capture\NrcUnpack"
-$CUE4PARSE_SRC = "E:\rocom-capture\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码 (V12 PAK 支持)
-$SCRIPTS_DIR  = "E:\rocom-capture\scripts"
-$GO_DIR       = "E:\rocom-capture"                 # Go 模块根目录 (go.mod 所在)
-$DIST_DIR     = "E:\rocom-capture\dist-windows"
-$WEB_DIR      = "E:\rocom-capture\web"
+$PARSED_DIR   = "E:\emoding\parsed"
+$NRCUNPACK_DIR = "E:\emoding\NrcUnpack"
+$CUE4PARSE_SRC = "E:\emoding\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码 (V12 PAK 支持)
+$SCRIPTS_DIR  = "E:\emoding\scripts"
+$GO_DIR       = "E:\emoding"                 # Go 模块根目录 (go.mod 所在)
+$DIST_DIR     = "E:\emoding\dist-windows"
+$WEB_DIR      = "E:\emoding\web"
 
 # ==================== 环境路径修正 ====================
 # Node.js/npm (TRAE 内部路径，可能不在系统 PATH 中)

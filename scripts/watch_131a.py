@@ -7,7 +7,7 @@ import time
 import urllib.request
 
 URL = "http://localhost:4939/api/stream?all=1&debug=1"
-LOG = r"E:\rocom-capture\pvp_all.log"
+LOG = r"E:\emoding\pvp_all.log"
 BATTLE_OPS = {"0x131a", "0x1316", "0x1324", "0x13fc", "0x13f3", "0x132c"}
 
 

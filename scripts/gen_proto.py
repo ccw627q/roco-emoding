@@ -20,7 +20,7 @@ PKG = "github.com/ccw627q/roco-emoding/internal/pb"
 OUT = "internal/pb"
 # 解析根:com_pet(PetData/背包) + com_pet_team(大世界队伍 PetTeamInfo)。闭包动态合并求取。
 ROOTS = ["com_pet.proto", "com_pet_team.proto"]
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 ALL_PB = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "PB", "all.pb")
 DESCRIPTORPB_GO = "google.golang.org/protobuf/types/descriptorpb"
 

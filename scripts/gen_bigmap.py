@@ -29,7 +29,7 @@ from PIL import Image
 
 FORCE = "--force" in sys.argv[1:]
 _pos = [a for a in sys.argv[1:] if not a.startswith("-")]
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 SRC = _pos[0] if _pos else os.path.join(
     PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "BigMap", "Raw", "Texture", "Maps")
 NAMES = "internal/gamedata/data/names.json"

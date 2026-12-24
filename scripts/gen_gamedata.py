@@ -1,6 +1,6 @@
 """提取宠物展示需要的 id->中文名 精简表，输出到 internal/gamedata/data/names.json。
 
-数据全部来自本机解包目录(scripts/unpack.sh 从游戏 pak 导出,默认 E:/rocom-capture/parsed):
+数据全部来自本机解包目录(scripts/unpack.sh 从游戏 pak 导出,默认 E:/emoding/parsed):
 - 名称表: ScriptC/Data/Bin 下游戏自有二进制配置,读 scripts/bin2json.py 解出的
           BinDataCompressed/*.json(unpack.sh 已自动解码;`.bytes`+`.non`+dev_CN 本地化):
   - 种类:   MONSTER_CONF + PET_CONF      id -> name
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pbdesc      # 读 all.pb 描述符(依赖 protobuf,uv 管理)
 
 # 名称表:解包目录的游戏二进制配置(ScriptC/Data/Bin);opcode/枚举:游戏描述符 all.pb。
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 BIN_DIR = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "Bin")
 ALL_PB = os.path.join(PARSED, "NRC", "Content", "ScriptC", "Data", "PB", "all.pb")
 OUT = "internal/gamedata/data"

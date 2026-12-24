@@ -22,7 +22,7 @@ from PIL import Image
 FORCE = "--force" in sys.argv[1:]
 _pos = [a for a in sys.argv[1:] if not a.startswith("-")]
 # 默认取解包目录的 Common/Icon 根;PNG 与游戏内 uasset 同名同目录,只是扩展名不同。
-PARSED = os.environ.get("ROCOM_PARSED", r"E:\rocom-capture\parsed")
+PARSED = os.environ.get("ROCOM_PARSED", r"E:\emoding\parsed")
 SRC = _pos[0] if _pos else os.path.join(
     PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "Common", "Icon")
 NAMES = "internal/gamedata/data/names.json"

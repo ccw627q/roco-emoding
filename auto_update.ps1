@@ -1,6 +1,6 @@
 ﻿# RocoTools 全自动数据更新脚本
 # 一键完成: 解包 pak → 解码 .bytes → 转换为 RocoTools 格式
-# 用法: E:\rocom-capture\auto_update.ps1
+# 用法: E:\emoding\auto_update.ps1
 #   -WithWardrobe    额外更新时装图标 + 3D 衣柜资产(清路径缓存, 冷跑 15-25 分钟)
 #   -WithPets        额外更新 3D 精灵资产(网格/贴图/petmodels.json)
 #   -WithWardrobe -WithPets  一次更新全部 3D 资产(精灵复用衣柜刚重建的新索引, 不重复扫包)
@@ -56,18 +56,18 @@ $env:PYTHONUTF8 = "1"
 # ==================== 配置 ====================
 $PAKS_DIR = "E:\WeGameApps\rail_apps\洛克王国：世界(2002304)\Win64\NRC\Content\Paks"
 $AES_KEY  = "0x34254D23E47299B3B7F6C4CFDE9BD0688703446D9D8F37B2EBDDDE5B06ED5ADF"
-$PARSED_DIR = "E:\rocom-capture\parsed"
+$PARSED_DIR = "E:\emoding\parsed"
 $BIN_DIR = "$PARSED_DIR\NRC\Content\ScriptC\Data\Bin"
-$DECODE_SCRIPT = "E:\rocom-capture\scripts\bin2json.py"  # 用新版(支持 BinDataCompressed_ROW 子目录的 schema 查找)
-$CONVERT_SCRIPT = "E:\rocom-capture\roco-decode\convert_to_rocotools.py"
+$DECODE_SCRIPT = "E:\emoding\scripts\bin2json.py"  # 用新版(支持 BinDataCompressed_ROW 子目录的 schema 查找)
+$CONVERT_SCRIPT = "E:\emoding\roco-decode\convert_to_rocotools.py"
 # RocoTools 已拆成独立项目(默认在仓库同级的 E:\RocoTools), 设了 ROCO_TOOLS_HOME 就按它走,
 # 并回灌给子进程, 让 scripts/gen_*.py 用同一个目录。
 $ROCOTOOLS_HOME = if ($env:ROCO_TOOLS_HOME) { $env:ROCO_TOOLS_HOME } else { "E:\RocoTools" }
 $env:ROCO_TOOLS_HOME = $ROCOTOOLS_HOME
 $ROCOTOOLS_DATA = "$ROCOTOOLS_HOME\src\assets\data"
-$NRCUNPACK_DIR = "E:\rocom-capture\NrcUnpack"
-$CUE4PARSE_SRC = "E:\rocom-capture\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码
-$SCRIPTS_DIR = "E:\rocom-capture\scripts"
+$NRCUNPACK_DIR = "E:\emoding\NrcUnpack"
+$CUE4PARSE_SRC = "E:\emoding\CUE4Parse_src"  # 本地修改版 CUE4Parse 源码
+$SCRIPTS_DIR = "E:\emoding\scripts"
 $NRCUNPACK_EXE = "$NRCUNPACK_DIR\bin\Release\net10.0\NrcUnpack.exe"
 # 套装/单品图标的源图(Suits 小图、SuitsPose 立绘、Icon 单品图),gen_fashion 从这里取
 $APPEAR_RAW = "NRC/Content/NewRoco/Modules/System/Appearance/Raw"
@@ -86,7 +86,7 @@ if ((Test-Path "$DOTNET_DIR\dotnet.exe") -and -not (Get-Command dotnet -ErrorAct
 # python: 一律用项目 .venv(AGENTS.md 口径:依赖由 uv 管理)。
 # 衣柜贴图依赖 Pillow 的具体行为(11+ 的 resize 按 alpha 预乘,alpha=0 的 _D 会被抹黑),
 # 用系统 Python 会随环境漂移,而且不会报错、只会悄悄产出坏贴图,所以这里宁可硬失败。
-$VENV_PY = "E:\rocom-capture\.venv\Scripts\python.exe"
+$VENV_PY = "E:\emoding\.venv\Scripts\python.exe"
 
 # ==================== 辅助函数 ====================
 function Write-Step {
@@ -140,12 +140,12 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 }
 # 检查 python:项目 .venv + Pillow(衣柜/图标生成器都靠它)
 if (-not (Test-Path $VENV_PY)) {
-    Write-Err "缺少项目虚拟环境: $VENV_PY，请先在 E:\rocom-capture 跑 uv sync"
+    Write-Err "缺少项目虚拟环境: $VENV_PY，请先在 E:\emoding 跑 uv sync"
     exit 1
 }
 & $VENV_PY -c "import PIL" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Err ".venv 里没有 Pillow，请先在 E:\rocom-capture 跑 uv sync"
+    Write-Err ".venv 里没有 Pillow，请先在 E:\emoding 跑 uv sync"
     exit 1
 }
 Write-OK
@@ -233,7 +233,7 @@ Write-OK "解码完成"
 
 # Step 3.5: 抓取官方蛋组数据
 Write-Step 3.5 4 "抓取官方蛋组数据..."
-$fetchEggScript = "E:\rocom-capture\roco-decode\fetch_egg_groups.py"
+$fetchEggScript = "E:\emoding\roco-decode\fetch_egg_groups.py"
 if (Test-Path $fetchEggScript) {
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -413,7 +413,7 @@ if ($wardrobeOk) {
 if ($petsOk) {
     Write-Host "  - 3D 精灵资产已更新 (RocoTools\public\petmodels)" -ForegroundColor Gray
 }
-Write-Host "  - 如未启动, 运行: E:\rocom-capture\start_rocotools.ps1" -ForegroundColor Gray
+Write-Host "  - 如未启动, 运行: E:\emoding\start_rocotools.ps1" -ForegroundColor Gray
 Write-Host "  - 然后浏览器打开: http://127.0.0.1:5173/" -ForegroundColor Gray
 Write-Host ""
 

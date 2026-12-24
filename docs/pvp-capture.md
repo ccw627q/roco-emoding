@@ -12,7 +12,7 @@
 ## 1. 实时 PVP 状态（推荐先看这个）
 
 ```powershell
-cd E:\rocom-capture
+cd E:\emoding
 node scripts\pvpwatch\watch_pvp_sse.mjs
 # 另开窗口看落盘结果
 Get-Content tools\tmp\pvp_sse_watch.log -Wait -Tail 5
