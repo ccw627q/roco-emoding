@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/server"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/server"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // 用 2026-11-13 冥古龙实测录包回放,核对伪等级逐回合序列:

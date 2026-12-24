@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 透镜实验(7060260):敌方对位携带光系技能时威力+50。只看对位那一只精灵的

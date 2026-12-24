@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/whoisnian/rocom-capture/internal/build"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/build"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 //go:embed all:web

@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 饮雪狂兽:冰雪魂魄(暴风雪时冰系技能威力+100%) + 雪原狩猎(暴风雪时本次技能威力+50)。

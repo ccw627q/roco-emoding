@@ -1,4 +1,4 @@
-module github.com/whoisnian/rocom-capture
+module github.com/ccw627q/roco-emoding
 
 go 1.26.4
 

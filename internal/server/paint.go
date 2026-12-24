@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // ---- 涂地(实时地图页的「已扫过」覆盖图层,见 docs/data.md 3.8)----

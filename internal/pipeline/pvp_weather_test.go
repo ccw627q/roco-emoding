@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 雨天(小雨/大雨):水系技能威力 +75%,与其他威力百分比相加后再算本系/克制。

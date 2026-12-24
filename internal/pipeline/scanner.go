@@ -5,10 +5,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gcp"
-	"github.com/whoisnian/rocom-capture/internal/pet"
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gcp"
+	"github.com/ccw627q/roco-emoding/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // opcodeStat 是单个 opcode 的扫描统计。

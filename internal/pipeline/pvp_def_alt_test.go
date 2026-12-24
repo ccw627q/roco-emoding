@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 双防完全未下发时给两档预估:主档维持当前算法(种族+个体10,恶魔狼 193),

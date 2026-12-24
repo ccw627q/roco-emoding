@@ -18,12 +18,12 @@ import (
 	"unsafe"
 
 	"github.com/google/gopacket/pcap"
-	"github.com/whoisnian/rocom-capture/internal/build"
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/pipeline"
-	"github.com/whoisnian/rocom-capture/internal/server"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/build"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/pipeline"
+	"github.com/ccw627q/roco-emoding/internal/server"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // ── Windows API ──────────────────────────────────────────────────────────────
@@ -367,13 +367,13 @@ func runGUI(port int, dbPath, certPath, keyPath string) {
 		certPath: resolvePath(certPath),
 		keyPath:  resolvePath(keyPath),
 	}
-	gs.logPath = filepath.Join(exeDir, "rocom-capture.log")
+	gs.logPath = filepath.Join(exeDir, "emoding.log")
 	if f, err := os.Create(gs.logPath); err == nil {
 		log.SetOutput(f)
 	}
 	// GUI 无控制台:把 stderr 重定向到崩溃日志,否则未 recover 的 goroutine
 	// panic 时栈信息直接丢失,进程"无声退出"无法排查。
-	if cf, err := os.OpenFile(filepath.Join(exeDir, "rocom-capture-crash.log"),
+	if cf, err := os.OpenFile(filepath.Join(exeDir, "emoding-crash.log"),
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 		pSetStdHandle.Call(stdErrorHandle, cf.Fd())
 		syscall.Stderr = syscall.Handle(cf.Fd())

@@ -23,10 +23,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/pbdesc"
-	"github.com/whoisnian/rocom-capture/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/pbdesc"
+	"github.com/ccw627q/roco-emoding/internal/pet"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )

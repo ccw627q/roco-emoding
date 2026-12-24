@@ -13,7 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/google/gopacket/pcap"
-	"github.com/whoisnian/rocom-capture/internal/build"
+	"github.com/ccw627q/roco-emoding/internal/build"
 )
 
 var (

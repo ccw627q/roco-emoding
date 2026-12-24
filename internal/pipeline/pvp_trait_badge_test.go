@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 悼亡等特性 buff 的 buff_id 也可能被敌方效果引用,数据表里未必标 t;

@@ -3,8 +3,8 @@ package pet
 import (
 	"google.golang.org/protobuf/proto"
 
-	"github.com/whoisnian/rocom-capture/internal/pb"
-	"github.com/whoisnian/rocom-capture/internal/wire"
+	"github.com/ccw627q/roco-emoding/internal/pb"
+	"github.com/ccw627q/roco-emoding/internal/wire"
 )
 
 // PTTBigWorld 是 PlayerTeamType.PTT_BIG_WORLD(大世界队伍 team_type)。

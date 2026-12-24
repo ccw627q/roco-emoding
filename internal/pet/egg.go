@@ -14,8 +14,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/wire"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/wire"
 )
 
 // 精灵蛋相关 opcode(ZoneSvrCmd)。

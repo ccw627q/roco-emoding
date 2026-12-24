@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/gcp"
-	"github.com/whoisnian/rocom-capture/internal/pb"
-	"github.com/whoisnian/rocom-capture/internal/pbdesc"
-	"github.com/whoisnian/rocom-capture/internal/pet"
-	"github.com/whoisnian/rocom-capture/internal/scene"
-	"github.com/whoisnian/rocom-capture/internal/server"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gcp"
+	"github.com/ccw627q/roco-emoding/internal/pb"
+	"github.com/ccw627q/roco-emoding/internal/pbdesc"
+	"github.com/ccw627q/roco-emoding/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/server"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // grace 是「初始快照」的判定余量(秒):add_time 早于服务启动前 grace 的宠物视为存量仓库,

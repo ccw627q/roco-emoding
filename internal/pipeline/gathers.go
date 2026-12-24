@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // ---- 实时地图的采集物图层(矿物/植物)----

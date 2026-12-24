@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 状态附加特性:灵魂灼伤/爆裂玉米/生物碱/高浓生物碱/毒腺/扩散侵蚀。

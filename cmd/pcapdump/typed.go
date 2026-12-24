@@ -15,7 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/whoisnian/rocom-capture/internal/pbdesc"
+	"github.com/ccw627q/roco-emoding/internal/pbdesc"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )

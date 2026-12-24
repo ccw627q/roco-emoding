@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 自己生命大于 80% 时本次威力+N:筛管奔流 7030480(+75)、撒花 7030580/7030581(+50)。

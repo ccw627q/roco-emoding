@@ -15,7 +15,7 @@ import (
 	"github.com/google/gopacket/layers"
 	"github.com/google/gopacket/pcapgo"
 	"github.com/google/gopacket/reassembly"
-	"github.com/whoisnian/rocom-capture/internal/gcp"
+	"github.com/ccw627q/roco-emoding/internal/gcp"
 )
 
 // Message 是一条解密后的应用层消息。

@@ -10,7 +10,7 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "rocom-capture",
+          "name": "emoding",
           "version": "1.0.1.0"
         },
         "description": "恶魔叮 - 洛克王国抓包工具",
@@ -44,7 +44,7 @@
             "CompanyName": "",
             "FileDescription": "恶魔叮",
             "FileVersion": "1.0.1.0",
-            "InternalName": "demon-ding",
+            "InternalName": "emoding",
             "LegalCopyright": "",
             "LegalTrademarks": "",
             "OriginalFilename": "恶魔叮.exe",

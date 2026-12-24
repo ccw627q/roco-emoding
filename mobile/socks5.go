@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/capture"
 )
 
 // SOCKS5 入口:B 设备(iPhone 上的 Quantumult X 等)把游戏流量转到本机,

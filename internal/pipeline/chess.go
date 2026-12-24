@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // ---- 实时地图的 S5 龙棋士图层 ----

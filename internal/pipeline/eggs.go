@@ -3,10 +3,10 @@ package pipeline
 import (
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gcp"
-	"github.com/whoisnian/rocom-capture/internal/pet"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gcp"
+	"github.com/ccw627q/roco-emoding/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // ---- 精灵蛋(见 docs/data.md 3.6)----

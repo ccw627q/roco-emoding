@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // TestReconcilePets 覆盖「进别人世界再退出来」的残留:同 res 不会走 resetWilds,

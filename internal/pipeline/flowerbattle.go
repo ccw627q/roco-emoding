@@ -18,10 +18,10 @@ package pipeline
 import (
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/scene"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // onFlowerNpcList 处理 0x0375:把全场景花种目录合并进 cs.flowerSeeds(找不到旧条目就新建)。

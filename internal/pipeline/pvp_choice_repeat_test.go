@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 黑加尔「一意孤行」(特性 200305/298056):使用「选择」技能后额外释放 1 次相同效果,

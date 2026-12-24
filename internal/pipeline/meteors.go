@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // ---- 实时地图的陨星图层(S4 赛季「S4流星陨石」)----

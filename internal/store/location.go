@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/whoisnian/rocom-capture/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/pet"
 )
 
 // ReplacePetBoxes 用一份完整背包快照替换本账号所有宠物盒子位置。

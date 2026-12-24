@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/pet"
-	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/scene"
 )
 
 // ---- 实时地图的野生宠物图层(见 docs/data.md 3.5)----

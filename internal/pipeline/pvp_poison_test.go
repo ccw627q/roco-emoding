@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 中毒:回合结束受到 3% 最大生命 × 层数的毒系伤害;毒系免疫,效果抗性减半。

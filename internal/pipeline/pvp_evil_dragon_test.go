@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 恶龙的奢望(冥古龙 200327):伪等级=真实+39,回合末-10 一直扣,7100370 击杀+20。

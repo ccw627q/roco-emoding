@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 龙系蓄力:技能需蓄力一回合,服务器下发 20880010/20880020 时显示「蓄力」状态;

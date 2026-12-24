@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 涌泉:本技能实际能耗每 -1,威力 +10;能量刃:每应对成功 1 次,威力永久 +90。

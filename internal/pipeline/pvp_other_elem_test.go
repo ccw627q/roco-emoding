@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 // 过曝:每使用过 1 个其他系别技能,本技能威力永久 +30;按 pet 分侧统计,不串到对手。

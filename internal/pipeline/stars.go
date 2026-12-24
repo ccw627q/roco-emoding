@@ -4,10 +4,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/whoisnian/rocom-capture/internal/capture"
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/scene"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/capture"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/scene"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // ---- 眠枭之星/不咕钟零件收集判定(见 docs/data.md 3.4)----

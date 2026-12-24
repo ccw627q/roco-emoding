@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/whoisnian/rocom-capture/internal/pet"
-	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/ccw627q/roco-emoding/internal/pet"
+	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
 // handleEggs 返回当前账号背包里的精灵蛋(库里存的就是背包现状,破壳/送人的行已删)。

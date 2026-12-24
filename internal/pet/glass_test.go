@@ -3,7 +3,7 @@ package pet
 import (
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/ccw627q/roco-emoding/internal/gamedata"
 )
 
 func TestFillGlass(t *testing.T) {

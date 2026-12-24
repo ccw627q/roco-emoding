@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/build"
+	"github.com/ccw627q/roco-emoding/internal/build"
 )
 
 // TestVersionRoute 保证首页角标取到的版本就是代码里的真源。

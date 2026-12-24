@@ -3,7 +3,7 @@ package pet
 import (
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"github.com/whoisnian/rocom-capture/internal/wire"
+	"github.com/ccw627q/roco-emoding/internal/wire"
 )
 
 // ParseLoginAccount 从 ZoneLoginRsp(opcode 0x0102)取玩家 user_id 与昵称。

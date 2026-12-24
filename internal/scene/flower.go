@@ -18,7 +18,7 @@ package scene
 import (
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"github.com/whoisnian/rocom-capture/internal/wire"
+	"github.com/ccw627q/roco-emoding/internal/wire"
 )
 
 // 花种/Boss NPC 相关 opcode(来自 ZoneSvrCmd,见 names.json opcodes)。

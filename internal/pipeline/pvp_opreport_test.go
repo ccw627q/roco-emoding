@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/whoisnian/rocom-capture/internal/pbdesc"
+	"github.com/ccw627q/roco-emoding/internal/pbdesc"
 )
 
 // 0x1336 战报:字段解析 + 用换宠记录校正观战面板停留在上一只的问题。
