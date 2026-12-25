@@ -444,10 +444,13 @@ def main():
         if (pc.lower(), code.lower(), fid.lower()) in old_avatar_dirs:
             continue
         key = (pc, code, fid)
-        rec = new_avatar_folders.setdefault(key, {"mesh": None, "mesh_name": "", "mats": [], "texs": []})
+        rec = new_avatar_folders.setdefault(key, {"mesh": None, "mesh_name": "", "hat_mesh": None, "hat_mesh_name": "", "mats": [], "texs": []})
         if "/" not in sub:
+            if code == "Hr" and sub.lower() == f"skm_{pc}_hr_ht_{fid}".lower():
+                rec["hat_mesh"] = p
+                rec["hat_mesh_name"] = sub
             # 优先精确匹配 SKM_PC1_Cup_10713301 / SM_PC1_Hi_12113401（跳过 DT_* 与 _01/_02 切分变体）
-            if re.match(r"^(SKM|SM)_", sub):
+            elif re.match(r"^(SKM|SM)_", sub):
                 is_exact = sub.lower() in (f"skm_{pc}_{code}_{fid}".lower(), f"sm_{pc}_{code}_{fid}".lower())
                 if is_exact or rec["mesh"] is None:
                     if rec["mesh"] is None or is_exact or (sub.startswith("SKM_") and rec["mesh_name"].startswith("SM_")):
@@ -646,8 +649,10 @@ def main():
                 pet3d_models[d_orig.lower()] = entry3d
             print(f"  3D 精灵成功导出: {len(pet3d_models)} 个模型, {len(pet_tex_converted)} 张 WebP 贴图")
 
-            # 4b. 导出 74 个新时装 3D 网格
-            fash_mesh_list = [v["mesh"] for v in new_avatar_folders.values()]
+            # 4b. 导出 74 个新时装 3D 网格（含发型戴帽变体 Hr_Ht）
+            fash_mesh_list = [v["mesh"] for v in new_avatar_folders.values()] + [
+                v["hat_mesh"] for v in new_avatar_folders.values() if v.get("hat_mesh")
+            ]
             print(f"[4b/6] 导出 3D 时装模型 ({len(fash_mesh_list)} 件)...")
             raw_3d_fash.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
@@ -728,6 +733,11 @@ def main():
                     "y": y_range,
                     "bb": bb,
                 }
+                if rec.get("hat_mesh_name"):
+                    hat_src = exported_fash_glbs.get(rec["hat_mesh_name"].upper())
+                    if hat_src:
+                        shutil.copy2(hat_src, fash3d_mesh_dir / f"{rec['hat_mesh_name']}.glb")
+                        piece_obj["hatGlb"] = f"fashion3d/mesh/{rec['hat_mesh_name']}.glb"
                 fashion3d_pieces[ser][pc].append(piece_obj)
                 fash_ok += 1
             print(f"  3D 时装成功导出: {fash_ok} 件网格, {len(fash_tex_converted)} 张 WebP 贴图")
