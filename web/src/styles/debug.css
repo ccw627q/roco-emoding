@@ -11,26 +11,45 @@
 .ignore-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; }
 .ignore-bar .chip { font-family: ui-monospace, monospace; }
 
-/* Tab 切换 */
-.tab-toggle { display: inline-flex; gap: 0; }
-.tab-toggle button {
-  background: none; border: 1px solid var(--line); border-right: 0;
-  padding: 4px 14px; cursor: pointer; font-size: 13px; color: var(--muted);
+/* 扫描统计(内嵌在事件流上方,默认仅展示紧凑汇总条,可展开明细表) */
+.scan-panel {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  overflow: hidden;
 }
-.tab-toggle button:first-child { border-radius: 6px 0 0 6px; }
-.tab-toggle button:last-child { border-radius: 0 6px 6px 0; border-right: 1px solid var(--line); }
-.tab-toggle button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-
-/* 扫描统计 */
-.scan-panel { margin-top: 4px; }
-.scan-summary { display: flex; align-items: center; gap: 18px; margin-bottom: 8px; font-size: 13px; }
-.scan-summary strong { font-size: 15px; }
+.scan-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.scan-label { font-weight: 600; color: var(--fg); }
+.scan-summary strong { font-size: 14px; }
 .scan-ok { color: #4caf50; }
 .scan-warn { color: #ff5252; }
-.scan-sort { margin-left: auto; width: auto; font-size: 12px; }
+.scan-sort { width: auto; font-size: 12px; padding: 3px 8px; }
+.scan-toggle { font-size: 12px; padding: 3px 10px; }
+.scan-detail {
+  max-height: 280px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+.dbg-state { width: 1%; text-align: center; padding: 4px 4px !important; }
 
 .scan-table th {
-  text-align: left; padding: 4px 10px; border-bottom: 2px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-2);
+  text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line);
   font-size: 11px; color: var(--muted); font-weight: normal; text-transform: uppercase; letter-spacing: 0.5px;
 }
 .scan-table th:nth-child(3), .scan-table th:nth-child(4) { text-align: center; }

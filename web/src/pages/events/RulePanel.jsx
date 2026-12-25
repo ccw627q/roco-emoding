@@ -5,7 +5,7 @@ import { FIELDS, WEIGHT_OPTS, VOICE_OPTS } from './highlight'
 
 // RulePanel 高亮规则侧栏:桌面常驻左栏,移动端为抽屉(collapsed 控制开合)。
 // 规则与 AND/OR 模式由父级持有;「种类」的自由输入草稿是面板内部状态。
-export default function RulePanel({ rules, mode, setMode, addRule, toggleRule, collapsed, onClose }) {
+export default function RulePanel({ rules, mode, setMode, addRule, toggleRule, clearRules, collapsed, onClose }) {
   const [nameOpts, setNameOpts] = useState({ speciality: [] }) // 全量特长点选条目
   const [speciesDraft, setSpeciesDraft] = useState('') // 「种类」自由输入框内容
   useEffect(() => { getNameOptions().then((o) => setNameOpts(o || { speciality: [] })).catch(() => {}) }, [])
@@ -35,16 +35,19 @@ export default function RulePanel({ rules, mode, setMode, addRule, toggleRule, c
       <aside className={'filters' + (collapsed ? ' collapsed' : '')}>
         {/* 标题行:标题在左,AND/OR 切换靠右;✕ 关闭仅移动端抽屉显示 */}
         <div className="rules-header">
-          <h3 className="rules-title">高亮规则</h3>
+          <h3 className="rules-title">筛选与高亮</h3>
           <div className="rule-logic-toggle">
             <button className={'btn small' + (mode === 'and' ? ' primary' : '')} onClick={() => setMode('and')}>AND</button>
             <button className={'btn small' + (mode === 'or' ? ' primary' : '')} onClick={() => setMode('or')}>OR</button>
+            {rules.length > 0 && (
+              <button className="btn small" onClick={clearRules} title="清空已选条件">清空</button>
+            )}
           </div>
-          <button className="icon-btn rules-close" onClick={onClose} aria-label="关闭规则">✕</button>
+          <button className="icon-btn rules-close" onClick={onClose} aria-label="关闭筛选">✕</button>
         </div>
         <div className="rule-logic">
-          <span className="muted small" title="AND:各维度都要命中(同维度内任一条目即可)。OR:任一条目命中即可。体重/声音按百分位判定。异色/炫彩始终高亮。">
-            {mode === 'and' ? '同时满足所选条件' : '任一条件命中'}即高亮，异色/炫彩始终高亮
+          <span className="muted small" title="AND:各维度都要命中(同维度内任一条目即可)。OR:任一条目命中即可。选中条件后列表只显示命中精灵。">
+            {mode === 'and' ? '同时满足所选条件' : '任一条件命中'}即筛选并高亮，未选时显示全部
           </span>
         </div>
         <div className="rule-groups">

@@ -32,14 +32,78 @@
   transition: background .2s, box-shadow .2s;
 }
 .link-dot.on { background: var(--green); box-shadow: 0 0 7px var(--green); }
-/* 账号头像(游戏内置头像):圆形,左下角叠连接红绿灯;透明 select 盖在上面保留换号 */
-.account-avatar { position: relative; width: 34px; height: 34px; flex: none; cursor: pointer; }
+/* 账号头像(游戏内置头像):圆形按钮,左下角叠连接红绿灯;点击展开自定义账号切换浮层 */
+.account-wrap { position: relative; flex: none; }
+.account-avatar {
+  position: relative; width: 34px; height: 34px; padding: 0; border: none; background: none;
+  border-radius: 50%; flex: none; cursor: pointer; display: block;
+}
 .account-avatar img {
   width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
-  background: var(--bg-3); border: 1px solid var(--line); display: block;
+  background: var(--bg-3); border: 1.5px solid var(--line); display: block;
+  transition: border-color .15s, box-shadow .15s;
 }
-.account-avatar .account-select.ghost {
-  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+.account-avatar:hover img,
+.account-avatar.open img {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(76, 141, 255, .22);
+}
+.account-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 65;
+  width: 248px; max-width: calc(100vw - 24px); padding: 8px;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow);
+  animation: pop-in .12s ease-out;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.account-pop-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 6px 6px; border-bottom: 1px solid var(--line);
+}
+.account-pop-title { font-size: 12px; font-weight: 700; color: var(--fg-dim); }
+.account-pop-link {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--fg-dim);
+}
+.account-pop-link .link-dot { width: 7px; height: 7px; }
+.account-pop-link.on { color: var(--green); }
+.account-pop-list {
+  display: flex; flex-direction: column; gap: 3px;
+  max-height: 280px; overflow-y: auto;
+}
+.account-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 8px; border: 1px solid transparent; border-radius: 9px;
+  background: none; color: var(--fg); text-align: left; cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.account-item:hover { background: var(--bg-2); }
+.account-item.active {
+  background: rgba(76, 141, 255, .12);
+  border-color: rgba(76, 141, 255, .32);
+}
+.account-item-ava {
+  width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none;
+  background: var(--bg-3); border: 1px solid var(--line);
+}
+.account-item.active .account-item-ava { border-color: var(--accent); }
+.account-item-info {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;
+}
+.account-item-name {
+  font-size: 13px; font-weight: 700; color: var(--fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.account-item-sub {
+  font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.account-item-check {
+  flex: none; font-size: 14px; font-weight: 800; color: var(--accent);
 }
 .link-dot.corner {
   position: absolute; left: -2px; bottom: -2px; width: 10px; height: 10px;
@@ -107,6 +171,11 @@ html.overlay-mode .content { background: transparent !important; }
 /* 卡片用半透明底色，游戏画面能透出来；--ov-alpha 由原生透明度滑条写入。 */
 html.overlay-mode .meteor-card {
   background-color: rgba(18, 22, 28, var(--ov-alpha, .85));
+}
+/* 解锁拖动/缩放态时加一圈虚线高亮提示，锁定穿透后自动消失。 */
+html.overlay-mode.overlay-unlocked .meteor-card {
+  outline: 1.5px dashed rgba(88, 166, 255, .85);
+  outline-offset: -1px;
 }
 
 .content { flex: 1; padding: 16px; }

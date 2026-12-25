@@ -38,14 +38,10 @@ function matchRule(pet, rule) {
   return String(pet[rule.field] || '') === rule.value
 }
 
-// 异色/炫彩始终高亮;此外按维度分组:同维度内任一条目命中即算该维度命中(OR),
-// 维度之间按 mode 组合——'and'=每个维度都命中、'or'=任一维度命中(等价于任一规则命中)。
-// 各维度均为单值(体重/声音取百分位区间),同维度取或可避免同选两极永不命中。
-// 无规则时仅异色/炫彩高亮(避免 and 下 every([]) 恒真把全部点亮)。
-export function isHighlight(pet, rules, mode) {
-  if (!pet) return false
-  if (pet.shiny || pet.colorful) return true
-  if (rules.length === 0) return false
+// 按已选规则精确判定是否命中(不含异色/炫彩兜底):用于左侧勾选条件时的直接筛选。
+// 按维度分组:同维度内任一条目命中即算该维度命中(OR),维度之间按 mode 组合。
+export function matchesRules(pet, rules, mode) {
+  if (!pet || rules.length === 0) return false
   const groups = new Map() // field -> rules[]
   for (const r of rules) {
     if (!groups.has(r.field)) groups.set(r.field, [])
@@ -54,4 +50,11 @@ export function isHighlight(pet, rules, mode) {
   const groupHit = (rs) => rs.some((r) => matchRule(pet, r))
   const g = [...groups.values()]
   return mode === 'or' ? g.some(groupHit) : g.every(groupHit)
+}
+
+// 异色/炫彩始终高亮;此外命中已选规则也高亮。
+export function isHighlight(pet, rules, mode) {
+  if (!pet) return false
+  if (pet.shiny || pet.colorful) return true
+  return matchesRules(pet, rules, mode)
 }

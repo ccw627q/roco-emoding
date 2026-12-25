@@ -24,6 +24,7 @@ const SEASON_AURA = {
   2: { a: '#301919', b: '#F05353', stayA: 2, stayB: 2, trans: 1 },
   3: { a: '#F47CAA', b: '#E8FF7C', stayA: 2, stayB: 2, trans: 1 },
   4: { a: '#B3B3B3', b: '#686868', stayA: 2, stayB: 2, trans: 1 },
+  5: { a: '#994FD3', b: '#E63946', stayA: 2, stayB: 2, trans: 1 },
   1000: { a: '#999999', b: '#040404', stayA: 2, stayB: 2, trans: 1 },
 }
 
@@ -75,15 +76,40 @@ function particleSpots(gid) {
 }
 
 const PARTICLE_FPS = 30
+const BLEED_PX = 4
+
+// 12 方向均匀外扩描边,避免中心缩放导致细长耳朵/触角描边歪斜或一侧偏厚。
+function drawDilatedMask(ctx, img, x, y, w, h, radius) {
+  const steps = 12
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2
+    ctx.drawImage(img, x + Math.cos(a) * radius, y + Math.sin(a) * radius, w, h)
+  }
+  ctx.drawImage(img, x, y, w, h)
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.globalCompositeOperation = 'source-over'
+}
 
 class DazzleRenderer {
   constructor() {
     this.targets = new Set()
     this.frame = 0
     this.last = 0
+    this.scrollUntil = 0
+    this.resumeTimer = 0
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.request()
     })
+    window.addEventListener('scroll', () => {
+      this.scrollUntil = performance.now() + 120
+      if (this.resumeTimer) clearTimeout(this.resumeTimer)
+      this.resumeTimer = setTimeout(() => {
+        this.resumeTimer = 0
+        if (this.targets.size) this.request()
+      }, 130)
+    }, { passive: true, capture: true })
   }
 
   add(target) {
@@ -118,25 +144,27 @@ class DazzleRenderer {
 
   build(t, img) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const W = Math.round(t.size * dpr)
+    const pad = Math.round(BLEED_PX * dpr)
+    const inner = Math.round(t.size * dpr)
+    const W = inner + pad * 2
     const H = W
     t.dpr = dpr
+    t.pad = pad
+    t.inner = inner
     t.W = W
     t.H = H
     t.canvas.width = W
     t.canvas.height = H
-    t.canvas.style.width = t.size + 'px'
-    t.canvas.style.height = t.size + 'px'
+    t.canvas.style.width = (t.size + BLEED_PX * 2) + 'px'
+    t.canvas.style.height = (t.size + BLEED_PX * 2) + 'px'
     t.ctx = t.canvas.getContext('2d')
 
     t.img = makeCanvas(W, H)
-    t.img.ctx.drawImage(img, 0, 0, W, H)
+    t.img.ctx.drawImage(img, pad, pad, inner, inner)
     t.mask = makeCanvas(W, H)
-    t.mask.ctx.drawImage(img, 0, 0, W, H)
+    t.mask.ctx.drawImage(img, pad, pad, inner, inner)
 
-    // 赛季炫彩:游戏用 MI_UI_PetDazz_SeasonX 材质做流光(S1 为紫/蓝/金 Stick,
-    // 带 FlowLight/StarColor)。浏览器不能跑 UE 材质,这里按官方色板和 Stick 形态
-    // 画多层流动丝带;普通炫彩仍走原来的轮廓+星点。
+    // 赛季/隐藏炫彩:仅按 hiddenId 判定,避免新格式 type=2(爱心粒子)被误判。
     t.season = !!t.season
     t.aura = t.season
       ? (SEASON_AURA[t.hiddenId] || {
@@ -151,22 +179,12 @@ class DazzleRenderer {
       t.glowColor = t.c2
     }
 
-    // 把剪影按多个比例描粗,得到轮廓 shape(白色 alpha);原图盖上去后只剩外圈。
+    // 12 方向均匀外扩剪影(在出血留白内绘制,四边不被切平)。
     t.shape = makeCanvas(W, H)
-    const grow = 2 * dpr
-    const sMax = 1 + (2 * grow) / W
-    for (let i = 0; i <= 8; i++) {
-      const s = 1 + (sMax - 1) * i / 8
-      const w = W * s
-      const h = H * s
-      t.shape.ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h)
-    }
-    t.shape.ctx.globalCompositeOperation = 'source-in'
-    t.shape.ctx.fillStyle = '#fff'
-    t.shape.ctx.fillRect(0, 0, W, H)
-    t.shape.ctx.globalCompositeOperation = 'source-over'
+    const radius = (t.season ? 2.6 : 1.9) * dpr
+    drawDilatedMask(t.shape.ctx, img, pad, pad, inner, inner, radius)
 
-    // 静态外发光:给剪影填第二色,模糊后垫在最底层。
+    // 静态外发光:给外扩剪影填主光色并模糊,垫在最底层。
     const glow = makeCanvas(W, H)
     glow.ctx.drawImage(t.shape.node, 0, 0)
     glow.ctx.globalCompositeOperation = 'source-in'
@@ -174,115 +192,102 @@ class DazzleRenderer {
     glow.ctx.fillRect(0, 0, W, H)
     glow.ctx.globalCompositeOperation = 'source-over'
     t.glow = makeCanvas(W, H)
-    t.glow.ctx.filter = 'blur(3px)'
-    t.glow.ctx.globalAlpha = t.season ? 0.32 : 0.4
+    t.glow.ctx.filter = `blur(${(t.season ? 2.8 : 2.4) * dpr}px)`
+    t.glow.ctx.globalAlpha = t.season ? 0.5 : 0.42
     t.glow.ctx.drawImage(glow.node, 0, 0)
     t.glow.ctx.filter = 'none'
     t.glow.ctx.globalAlpha = 1
 
-    // 赛季炫彩:沿头像剪影做一圈厚边框(材质 Width≈0.1),颜色由 A/B 轮播。
-    if (t.season) {
-      const fgrow = W * 0.06
-      const fs = 1 + (2 * fgrow) / W
-      const fw = W * fs
-      const fh = H * fs
-      const outer = makeCanvas(W, H)
-      outer.ctx.drawImage(img, (W - fw) / 2, (H - fh) / 2, fw, fh)
-      outer.ctx.globalCompositeOperation = 'source-in'
-      outer.ctx.fillStyle = '#fff'
-      outer.ctx.fillRect(0, 0, W, H)
-      outer.ctx.globalCompositeOperation = 'destination-out'
-      outer.ctx.drawImage(t.mask.node, 0, 0)
-      t.frameMask = outer
-      t.frame = makeCanvas(W, H)
-    }
-
     t.rim = makeCanvas(W, H)
     t.particles = makeCanvas(W, H)
     t.spots = particleSpots(t.gid || 0)
-    t.path = PATHS[t.particle] || PATHS[t.type === 2 ? '镂空五角星' : '四角星']
-    t.hollow = !!(SHAPES[t.particle] || SHAPES[t.type === 2 ? '镂空五角星' : '四角星']).hollow
+    const shapeKey = t.season ? '四角星' : (SHAPES[t.particle] ? t.particle : '四角星')
+    t.path = PATHS[shapeKey]
+    t.hollow = !!SHAPES[shapeKey].hollow
     t.ready = true
     t.onReady && t.onReady()
   }
 
-  drawSeasonFrame(t, time) {
-    if (!t.aura || !t.frameMask) return
-    const { ctx, W, H } = t
-    const a = t.aura
-    const cycle = a.stayA + a.trans + a.stayB + a.trans
-    const p = ((time + (t.gid % 13) * 0.17) % cycle + cycle) % cycle
-    let mix
-    if (p < a.stayA) mix = 0
-    else if (p < a.stayA + a.trans) mix = (p - a.stayA) / a.trans
-    else if (p < a.stayA + a.trans + a.stayB) mix = 1
-    else mix = 1 - (p - (a.stayA + a.trans + a.stayB)) / a.trans
-    const color = cssRgb(mixRgb(t.rgbA, t.rgbB, mix))
-
-    const fc = t.frame.ctx
-    fc.clearRect(0, 0, W, H)
-    fc.drawImage(t.frameMask.node, 0, 0)
-    fc.globalCompositeOperation = 'source-in'
-    fc.fillStyle = color
-    fc.fillRect(0, 0, W, H)
-    fc.globalCompositeOperation = 'source-over'
-
-    ctx.save()
-    ctx.shadowColor = color
-    ctx.shadowBlur = W * 0.07
-    ctx.globalAlpha = 0.95
-    ctx.drawImage(t.frame.node, 0, 0)
-    ctx.restore()
-  }
-
   draw(t, time) {
     if (!t.ready || !t.ctx) return
-    const { ctx, W, H, dpr } = t
+    const { ctx, W, H, pad, inner, dpr } = t
     ctx.clearRect(0, 0, W, H)
-    if (t.glow && !t.season) ctx.drawImage(t.glow.node, 0, 0)
 
-    // 普通炫彩:双色流光轮廓;赛季炫彩的流光丝带在头像之后叠加。
-    if (!t.season) {
-      const rc = t.rim.ctx
-      rc.clearRect(0, 0, W, H)
-      rc.globalCompositeOperation = 'source-over'
-      rc.drawImage(t.shape.node, 0, 0)
-      rc.globalCompositeOperation = 'source-in'
-      let grad
-      if (rc.createConicGradient) {
-        grad = rc.createConicGradient(time * 0.45, W / 2, H / 2)
-      } else {
-        grad = rc.createLinearGradient(0, 0, W, H)
-      }
-      grad.addColorStop(0, t.c1)
-      grad.addColorStop(0.5, t.c2)
-      grad.addColorStop(1, t.c1)
-      rc.fillStyle = grad
-      rc.fillRect(0, 0, W, H)
-      rc.globalCompositeOperation = 'source-over'
-      ctx.drawImage(t.rim.node, 0, 0)
+    // 1. 底层柔和外发光
+    if (t.glow) ctx.drawImage(t.glow.node, 0, 0)
+
+    // 2. 双色旋转流光轮廓(普通炫彩用配色 c1/c2;赛季炫彩用赛季主副色 + 呼吸明暗)
+    const rc = t.rim.ctx
+    rc.clearRect(0, 0, W, H)
+    rc.globalCompositeOperation = 'source-over'
+    rc.drawImage(t.shape.node, 0, 0)
+    rc.globalCompositeOperation = 'source-in'
+    let cA = t.c1
+    let cB = t.c2
+    if (t.season && t.aura) {
+      const a = t.aura
+      const cycle = a.stayA + a.trans + a.stayB + a.trans
+      const p = ((time + (t.gid % 13) * 0.17) % cycle + cycle) % cycle
+      let mix
+      if (p < a.stayA) mix = 0
+      else if (p < a.stayA + a.trans) mix = (p - a.stayA) / a.trans
+      else if (p < a.stayA + a.trans + a.stayB) mix = 1
+      else mix = 1 - (p - (a.stayA + a.trans + a.stayB)) / a.trans
+      cA = cssRgb(mixRgb(t.rgbA, t.rgbB, mix))
+      cB = cssRgb(mixRgb(t.rgbB, t.rgbA, mix))
     }
+    const speed = t.season ? 0.75 : 0.45
+    let grad
+    if (rc.createConicGradient) {
+      grad = rc.createConicGradient(time * speed, W / 2, H / 2)
+    } else {
+      grad = rc.createLinearGradient(0, 0, W, H)
+    }
+    grad.addColorStop(0, cA)
+    grad.addColorStop(0.5, cB)
+    grad.addColorStop(1, cA)
+    rc.fillStyle = grad
+    rc.fillRect(0, 0, W, H)
+    rc.globalCompositeOperation = 'source-over'
+    ctx.drawImage(t.rim.node, 0, 0)
+
+    // 3. 宠物头像本体
     ctx.drawImage(t.img.node, 0, 0)
 
-    if (t.season) {
-      this.drawSeasonFrame(t, time)
-      return
-    }
-
-    // 粒子:绘制到临时画布,再用原图 alpha 裁掉精灵之外的部分。
+    // 4. 脸部/主体粒子与赛季扫光(裁切在宠物剪影内部)
     const pc = t.particles.ctx
     pc.clearRect(0, 0, W, H)
+
+    if (t.season && t.aura) {
+      // 赛季专属斜向流光扫过头像本体
+      const sweep = ((time * 0.42 + (t.gid % 11) * 0.13) % 1.6) - 0.3
+      const sx = pad + sweep * inner
+      const band = pc.createLinearGradient(sx - inner * 0.35, pad, sx + inner * 0.35, pad + inner)
+      band.addColorStop(0, 'rgba(255,255,255,0)')
+      band.addColorStop(0.45, cA)
+      band.addColorStop(0.55, 'rgba(255,255,255,0.85)')
+      band.addColorStop(0.65, cB)
+      band.addColorStop(1, 'rgba(255,255,255,0)')
+      pc.save()
+      pc.globalAlpha = 0.28
+      pc.fillStyle = band
+      pc.fillRect(pad, pad, inner, inner)
+      pc.restore()
+    }
+
     t.spots.forEach((q, i) => {
       const phase = time * 1.8 + q.phase
-      const alpha = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(phase))
+      const alpha = (t.season ? 0.2 : 0.25) + (t.season ? 0.65 : 0.68) * (0.5 + 0.5 * Math.sin(phase))
       const scale = (q.size * dpr / 24) * (0.75 + 0.25 * Math.sin(phase * 0.8))
       pc.save()
-      pc.translate((q.x / 100) * W, (q.y / 100) * H)
+      pc.translate(pad + (q.x / 100) * inner, pad + (q.y / 100) * inner)
       pc.rotate(((q.rotate + time * 18) * Math.PI) / 180)
       pc.scale(scale, scale)
       pc.translate(-12, -12)
       pc.globalAlpha = alpha
-      const color = i === 4 ? '#fff' : i % 2 ? t.c2 : t.c1
+      const color = i === 4 ? '#fff' : i % 2 ? cB : cA
+      pc.shadowColor = color
+      pc.shadowBlur = 2 * dpr
       if (t.hollow) {
         pc.strokeStyle = color
         pc.lineWidth = 1.8
@@ -302,6 +307,7 @@ class DazzleRenderer {
   tick = (now) => {
     this.frame = 0
     if (document.hidden) return
+    if (now < this.scrollUntil) return
     if (now - this.last < 1000 / PARTICLE_FPS) {
       this.frame = requestAnimationFrame(this.tick)
       return
@@ -335,11 +341,12 @@ export function DazzleCanvas({ p, src, className, onError }) {
     const canvas = canvasRef.current
     const img = imgRef.current
     if (!canvas || !img || !glass) return
+    const measured = Math.round(img.getBoundingClientRect().width) || 48
     const target = {
       canvas, src: url, gid: p.gid || 0, c1: glass.c1, c2: glass.c2,
       hiddenId: glass.hiddenId || 0,
-      season: glass.type === 2 || !!glass.hiddenId,
-      particle: glass.particle, type: glass.type, size: 48,
+      season: !!glass.hiddenId,
+      particle: glass.particle, type: glass.type, size: measured,
       visible: false, ready: false, loading: false, disposed: false,
       onReady: () => setReady(true),
       onError: () => { onErrorRef.current && onErrorRef.current() },
@@ -371,7 +378,15 @@ export function DazzleCanvas({ p, src, className, onError }) {
         ref={canvasRef}
         className={className + ' dazzle-canvas'}
         aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, display: active && ready ? 'block' : 'none' }}
+        style={{
+          position: 'absolute',
+          left: -BLEED_PX,
+          top: -BLEED_PX,
+          borderRadius: 0,
+          background: 'transparent',
+          pointerEvents: 'none',
+          display: active && ready ? 'block' : 'none',
+        }}
       />
     </>
   )

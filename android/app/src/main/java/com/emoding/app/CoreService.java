@@ -26,6 +26,29 @@ public class CoreService extends Service {
     private static final String CHANNEL_ID = "emoding_vpn";
     private static final int NOTI_ID = 1001;
     private static final int HTTP_PORT = 4939;
+    public static final String ACTION_TOGGLE_OVERLAY_LOCK = "com.emoding.app.TOGGLE_OVERLAY_LOCK";
+
+    private static volatile CoreService instance;
+    private static volatile Runnable overlayLockToggler;
+    private static volatile boolean overlayShown;
+    private static volatile boolean overlayLocked = true;
+
+    public static void setOverlayLockToggler(Runnable toggler) {
+        overlayLockToggler = toggler;
+    }
+
+    /** 悬浮窗开关或锁定状态变化时刷新常驻通知，方便下拉通知栏一键切换穿透/拖动。 */
+    public static void updateOverlayState(Context ctx, boolean shown, boolean locked) {
+        overlayShown = shown;
+        overlayLocked = locked;
+        CoreService svc = instance;
+        if (svc != null) {
+            NotificationManager nm = (NotificationManager) svc.getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTI_ID, svc.buildNotification());
+            }
+        }
+    }
 
     public static boolean isVpnRunning() {
         return TunnelClient.isOn();
@@ -61,6 +84,7 @@ public class CoreService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "抓包服务", NotificationManager.IMPORTANCE_LOW);
@@ -79,11 +103,19 @@ public class CoreService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_TOGGLE_OVERLAY_LOCK.equals(intent.getAction())) {
+            Runnable r = overlayLockToggler;
+            if (r != null) {
+                r.run();
+            }
+            return START_STICKY;
+        }
         startForeground(NOTI_ID, buildNotification());
         new Thread(() -> startCore(this), "emoding-core").start();
         return START_STICKY;
     }
 
+    @SuppressWarnings("deprecation")
     private Notification buildNotification() {
         Intent open = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(
@@ -91,17 +123,29 @@ public class CoreService extends Service {
         Notification.Builder nb = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return nb.setContentTitle("恶魔叮")
-                .setContentText("抓包与数据服务运行中")
+        String text = overlayShown
+                ? (overlayLocked ? "悬浮窗已锁定穿透（不挡游戏点击）" : "悬浮窗已解锁（可拖动/双指缩放）")
+                : "抓包与数据服务运行中";
+        nb.setContentTitle("恶魔叮")
+                .setContentText(text)
                 .setSmallIcon(R.drawable.ic_stat_emoding)
                 .setContentIntent(pi)
-                .setOngoing(true)
-                .build();
+                .setOngoing(true);
+        if (overlayShown) {
+            Intent toggle = new Intent(this, CoreService.class);
+            toggle.setAction(ACTION_TOGGLE_OVERLAY_LOCK);
+            PendingIntent togglePi = PendingIntent.getService(
+                    this, 1, toggle, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            String label = overlayLocked ? "解锁拖动" : "锁定穿透";
+            nb.addAction(0, label, togglePi);
+        }
+        return nb.build();
     }
 
     @Override
     public void onDestroy() {
         Log.i(TAG, "onDestroy");
+        instance = null;
         try {
             Mobile.stopVPN();
         } catch (Throwable ignored) {

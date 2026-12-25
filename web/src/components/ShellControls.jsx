@@ -20,20 +20,39 @@ export function ShellControls({
   className = '',
 }) {
   const [open, setOpen] = useState(false)
+  const [acctOpen, setAcctOpen] = useState(false)
+  const [ovLocked, setOvLocked] = useState(() => {
+    try { return !!window.EmoNative?.overlayLocked?.() } catch { return true }
+  })
+  const hasOvLock = typeof window !== 'undefined' && !!window.EmoNative?.setOverlayLocked
   const wrapRef = useRef(null)
+  const acctRef = useRef(null)
 
-  // 打开面板时重新枚举一次网卡地址(切换 WiFi/热点的场景)。
+  // 打开面板时重新枚举一次网卡地址(切换 WiFi/热点的场景)，并同步悬浮窗穿透锁定状态。
   useEffect(() => {
-    if (open) socks?.refresh?.()
-  }, [open, socks?.refresh])
+    if (!open) return
+    socks?.refresh?.()
+    if (hasOvLock) {
+      try { setOvLocked(!!window.EmoNative.overlayLocked()) } catch { /* 忽略 */ }
+    }
+  }, [open, socks?.refresh, hasOvLock])
+
+  const toggleOvLock = () => {
+    const next = !ovLocked
+    setOvLocked(next)
+    try { window.EmoNative?.setOverlayLocked?.(next) } catch { /* 忽略 */ }
+  }
 
   // 点面板外面或按 Esc 收起；触摸与鼠标都监听，WebView 里都能关掉。
   useEffect(() => {
-    if (!open) return
+    if (!open && !acctOpen) return
     const onDown = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false)
+      if (open && wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false)
+      if (acctOpen && acctRef.current && !acctRef.current.contains(e.target)) setAcctOpen(false)
     }
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { setOpen(false); setAcctOpen(false) }
+    }
     window.addEventListener('mousedown', onDown)
     window.addEventListener('touchstart', onDown)
     window.addEventListener('keydown', onKey)
@@ -42,7 +61,7 @@ export function ShellControls({
       window.removeEventListener('touchstart', onDown)
       window.removeEventListener('keydown', onKey)
     }
-  }, [open])
+  }, [open, acctOpen])
 
   // Android 壳(WebView)注入 EmoNative 才有 VPN/局域网两行；PC 版只有背景相关的。
   const native = !!(vpn?.available || lan?.available)
@@ -51,35 +70,69 @@ export function ShellControls({
   return (
     <div className={'shell-controls ' + className}>
       {accounts.length > 0 && (
-        <label
-          className="account-avatar"
-          title={`${cur?.name || ''} (UID:${uidOf(account)})${cur?.headName ? ` · 头像 ${cur.headName}` : ''} · 点击切换账号`}
-        >
-          <img src={cur?.headImg ? `/img/${cur.headImg}` : '/home-icons/pets-star.webp'} alt="" />
-          {/* 连接指示灯移到头像左下角:有活跃的游戏端口连接为绿,断开为红 */}
-          <span
-            className={'link-dot corner' + (online ? ' on' : '')}
-            title={online ? '已连接游戏' : '未连接游戏'}
-            aria-label={online ? '已连接游戏' : '未连接游戏'}
-          />
-          <select
-            className="select account-select ghost"
-            value={account}
-            onChange={(e) => switchAccount(e.target.value)}
-            aria-label="切换账号(玩家)"
+        <div className="account-wrap" ref={acctRef}>
+          <button
+            type="button"
+            className={'account-avatar' + (acctOpen ? ' open' : '')}
+            onClick={() => { setAcctOpen((v) => !v); setOpen(false) }}
+            title={`${cur?.name || ''} (UID:${uidOf(account)})${cur?.headName ? ` · 头像 ${cur.headName}` : ''} · 点击切换账号`}
+            aria-haspopup="menu"
+            aria-expanded={acctOpen}
           >
-            {accounts.map((a) => (
-              <option key={a.account} value={a.account}>
-                {a.name} (UID:{uidOf(a.account)})
-              </option>
-            ))}
-          </select>
-        </label>
+            <img src={cur?.headImg ? `/img/${cur.headImg}` : '/home-icons/pets-star.webp'} alt="" />
+            {/* 连接指示灯移到头像左下角:有活跃的游戏端口连接为绿,断开为红 */}
+            <span
+              className={'link-dot corner' + (online ? ' on' : '')}
+              title={online ? '已连接游戏' : '未连接游戏'}
+              aria-label={online ? '已连接游戏' : '未连接游戏'}
+            />
+          </button>
+          {acctOpen && (
+            <div className="account-pop" role="menu">
+              <div className="account-pop-head">
+                <span className="account-pop-title">账号切换</span>
+                <span className={'account-pop-link' + (online ? ' on' : '')}>
+                  <i className={'link-dot' + (online ? ' on' : '')} />
+                  {online ? '已连接' : '未连接'}
+                </span>
+              </div>
+              <div className="account-pop-list">
+                {accounts.map((a) => {
+                  const active = a.account === account
+                  return (
+                    <button
+                      type="button"
+                      key={a.account}
+                      role="menuitemradio"
+                      aria-checked={active}
+                      className={'account-item' + (active ? ' active' : '')}
+                      onClick={() => {
+                        if (!active) switchAccount(a.account)
+                        setAcctOpen(false)
+                      }}
+                    >
+                      <img
+                        className="account-item-ava"
+                        src={a.headImg ? `/img/${a.headImg}` : '/home-icons/pets-star.webp'}
+                        alt=""
+                      />
+                      <span className="account-item-info">
+                        <span className="account-item-name">{a.name || `UID:${uidOf(a.account)}`}</span>
+                        <span className="account-item-sub">UID {uidOf(a.account)}</span>
+                      </span>
+                      {active && <span className="account-item-check" aria-hidden="true">✓</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       )}
       <div className="settings-wrap" ref={wrapRef}>
         <button
           className={'btn btn-icon settings-btn' + (open ? ' on' : '')}
-          onClick={() => setOpen(!open)}
+          onClick={() => { setOpen(!open); setAcctOpen(false) }}
           title="设置：背景、VPN 抓包、局域网访问、接入 IP"
           aria-haspopup="true"
           aria-expanded={open}
@@ -125,6 +178,17 @@ export function ShellControls({
                 <span className="vpn-dot" />
                 <span>局域网访问</span>
                 <span className="state">{lan.on ? '已开启' : '已关闭'}</span>
+              </button>
+            )}
+            {hasOvLock && (
+              <button
+                className={'settings-item' + (ovLocked ? ' on' : '')}
+                onClick={toggleOvLock}
+                title={ovLocked ? '悬浮窗当前锁定穿透（不挡点击），点击解锁拖动/缩放' : '悬浮窗当前可拖动/双指缩放，点击锁定穿透'}
+              >
+                <span className="vpn-dot" />
+                <span>小窗穿透</span>
+                <span className="state">{ovLocked ? '已锁定' : '可拖动'}</span>
               </button>
             )}
             {socks?.available && (

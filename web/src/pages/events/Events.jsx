@@ -7,7 +7,7 @@ import { Avatar } from '../../components/avatar'
 import { Marks, Blood, Gender } from '../../components/badges'
 import { PetDetailModal } from '../../components/PetDetailModal'
 import { locTag, fmtTime, voiceHot, pctHot } from '../../utils/format'
-import { sanitizeRules, isHighlight, NOTABLE_BLOODS } from './highlight'
+import { sanitizeRules, isHighlight, matchesRules, NOTABLE_BLOODS } from './highlight'
 import RulePanel from './RulePanel'
 
 export default function Events() {
@@ -58,23 +58,36 @@ export default function Events() {
     clearEvents().then(() => { setEvents([]); setTotal(0) }).catch(() => {})
   }
 
+  const clearRules = () => setRules([])
+
+  // 左侧勾选任意规则时直接按规则筛选；未选规则时若开了"只看高亮"则只看异色/炫彩。
+  const filtering = rules.length > 0 || onlyHl
+  const visibleEvents = events
+    .map((ev, i) => ({
+      ev,
+      i,
+      hl: isHighlight(ev.pet, rules, mode),
+      matched: rules.length > 0 ? matchesRules(ev.pet, rules, mode) : isHighlight(ev.pet, rules, mode),
+    }))
+    .filter(({ matched }) => !filtering || matched)
+
   return (
     <div className="list-layout">
       <RulePanel
         rules={rules} mode={mode} setMode={setMode}
-        addRule={addRule} toggleRule={toggleRule}
+        addRule={addRule} toggleRule={toggleRule} clearRules={clearRules}
         collapsed={collapsed} onClose={() => setCollapsed(true)}
       />
 
       <section>
         <div className="toolbar list-toolbar event-head">
-          <button className="btn filter-toggle" onClick={() => setCollapsed(false)}>规则{rules.length ? ` (${rules.length})` : ''}</button>
+          <button className="btn filter-toggle" onClick={() => setCollapsed(false)}>筛选{rules.length ? ` (${rules.length})` : ''}</button>
           <strong className="event-title">捕获事件</strong>
-          <span className="muted">共 {total} 只</span>
+          <span className="muted">{filtering ? `命中 ${visibleEvents.length} / 共 ${total} 只` : `共 ${total} 只`}</span>
           <div className="spacer" />
           {/* 三个操作统一为单图标,含义见各自 title */}
           <button className={'btn btn-icon' + (onlyHl ? ' primary' : '')} onClick={() => setOnlyHl((v) => !v)}
-            title="仅展示命中高亮规则的事件">{onlyHl ? '★' : '☆'}</button>
+            title="未选规则时仅展示异色/炫彩">{onlyHl ? '★' : '☆'}</button>
           {wakeLockSupported
             ? <button className={'btn btn-icon' + (keepAwake ? ' primary' : '')} onClick={() => setKeepAwake((v) => !v)}
                 title="阻止屏幕熄灭,方便盯着高亮提醒">☀</button>
@@ -82,17 +95,14 @@ export default function Events() {
           <button className="btn btn-icon" disabled={events.length === 0} onClick={clearAll} title="清空事件历史">🗑</button>
         </div>
         <div className="event-list">
-          {/* 先按原始下标算序号(#total-i)与高亮,再按"仅看高亮"过滤,保证序号不因过滤错位 */}
-          {events
-            .map((ev, i) => ({ ev, i, hl: isHighlight(ev.pet, rules, mode) }))
-            .filter(({ hl }) => !onlyHl || hl)
-            .map(({ ev, i, hl }) => (
-              <EventItem key={ev.id || ev.gid + '-' + ev.time} ev={ev} seq={total - i} hl={hl}
-                onOpen={() => ev.gid && setDetailGid(ev.gid)} />
-            ))}
+          {/* 先按原始下标算序号(#total-i)与高亮,再按筛选结果展示,保证序号不因筛选错位 */}
+          {visibleEvents.map(({ ev, i, hl }) => (
+            <EventItem key={ev.id || ev.gid + '-' + ev.time} ev={ev} seq={total - i} hl={hl}
+              onOpen={() => ev.gid && setDetailGid(ev.gid)} />
+          ))}
           {events.length === 0 && <div className="empty">暂无事件。游戏中捕捉/孵蛋新宠物后将实时出现在这里。</div>}
-          {events.length > 0 && onlyHl && !events.some((ev) => isHighlight(ev.pet, rules, mode)) &&
-            <div className="empty">当前没有命中高亮规则的事件。{rules.length === 0 ? '请先添加高亮规则。' : ''}</div>}
+          {events.length > 0 && filtering && visibleEvents.length === 0 &&
+            <div className="empty">{rules.length > 0 ? '当前没有符合所选条件的捕获事件。' : '当前没有异色/炫彩事件。'}</div>}
         </div>
       </section>
 

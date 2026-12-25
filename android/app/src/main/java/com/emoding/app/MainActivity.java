@@ -244,6 +244,18 @@ public class MainActivity extends Activity {
             return overlayView != null;
         }
 
+        /** 悬浮窗是否处于点击穿透锁定态(默认 true:不挡游戏点击)。 */
+        @JavascriptInterface
+        public boolean overlayLocked() {
+            return isOverlayLocked();
+        }
+
+        /** 切换悬浮窗点击穿透锁定态(锁定=穿透不挡点击，解锁=可拖动/捏合缩放)。 */
+        @JavascriptInterface
+        public void setOverlayLocked(boolean locked) {
+            runOnUiThread(() -> setOverlayLockState(locked));
+        }
+
         /** 悬浮窗页面把卡片矩形(占视口比例)报上来,触摸时据此判断是否按在卡片上。 */
         @JavascriptInterface
         public void setCardRect(float l, float t, float r, float b) {
@@ -503,8 +515,8 @@ public class MainActivity extends Activity {
             updateScreenSize();
         }
         // 已经没有顶部控制条,窗口高度就是卡片区,跟着缩放比例变。
-        // 优先用页面实测的卡片高度(JS 上报,已除回缩放),没报到前用 315 兜底。
-        float content = cardH > 0 ? cardH : 315f;
+        // 优先用页面实测的卡片高度(JS 上报,已除回缩放),没报到前用 215 兜底(适配 2×3 紧凑卡)。
+        float content = cardH > 0 ? cardH : 215f;
         int want = (int) (content * overlayScale() / 100f * d);
         return Math.min(want, (int) (screenH * 0.75));
     }
@@ -562,9 +574,60 @@ public class MainActivity extends Activity {
                 "document.documentElement.style.setProperty('--ov-alpha','" + (percent / 100f) + "')", null);
     }
 
+    private boolean isOverlayLocked() {
+        return getSharedPreferences("emoding", MODE_PRIVATE).getBoolean("overlay_locked", true);
+    }
+
+    private void setOverlayLockState(boolean locked) {
+        getSharedPreferences("emoding", MODE_PRIVATE).edit().putBoolean("overlay_locked", locked).apply();
+        applyOverlayTouchable();
+        CoreService.updateOverlayState(this, overlayView != null, locked);
+    }
+
+    private void applyOverlayTouchable() {
+        if (overlayView == null || overlayParams == null) {
+            return;
+        }
+        boolean locked = isOverlayLocked();
+        if (locked) {
+            overlayParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            overlayDragging = false;
+            overlayPinching = false;
+        } else {
+            overlayParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
+        try {
+            overlayWm.updateViewLayout(overlayView, overlayParams);
+        } catch (Exception ignored) {
+        }
+        if (overlayWeb != null) {
+            overlayWeb.evaluateJavascript(
+                    "document.documentElement.classList.toggle('overlay-unlocked'," + (!locked) + ")", null);
+        }
+    }
+
+    private void saveOverlayPos() {
+        if (overlayParams == null) {
+            return;
+        }
+        getSharedPreferences("emoding", MODE_PRIVATE).edit()
+                .putInt("overlay_x", overlayParams.x)
+                .putInt("overlay_y", overlayParams.y)
+                .apply();
+    }
+
     private void placeOverlay() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
+        android.content.SharedPreferences sp = getSharedPreferences("emoding", MODE_PRIVATE);
+        int savedX = sp.getInt("overlay_x", -1);
+        int savedY = sp.getInt("overlay_y", -1);
+        if (savedX >= 0 && savedY >= 0) {
+            overlayParams.x = savedX;
+            overlayParams.y = savedY;
+            clampOverlayPos();
+            return;
+        }
         // 用 END 贴右边,避免横屏时带上左侧挖孔的 inset 偏移。
         // END 下 x 正值向左偏移,所以要留右边距得用正数。
         overlayParams.x = (int) (12 * d);
@@ -618,6 +681,7 @@ public class MainActivity extends Activity {
             pinchScale = 0;
             applyOverlaySize();
             applyOverlayScale();
+            saveOverlayPos();
         }
         overlayPinching = false;
         pinchStartSpan = 0;
@@ -657,16 +721,23 @@ public class MainActivity extends Activity {
                     applyOverlayAlpha(OVERLAY_ALPHA);
                     applyOverlayScale();
                     v.evaluateJavascript(CARD_RECT_JS, null);
+                    v.evaluateJavascript(
+                            "document.documentElement.classList.toggle('overlay-unlocked'," + (!isOverlayLocked()) + ")",
+                            null);
                 }
             });
             overlayView = overlayWeb;
+            int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            if (isOverlayLocked()) {
+                flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            }
             overlayParams = new WindowManager.LayoutParams(
                     overlayWidth(), overlayHeight(),
                     Build.VERSION.SDK_INT >= 26
                             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                             : WindowManager.LayoutParams.TYPE_PHONE,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    flags,
                     PixelFormat.TRANSLUCENT);
             overlayParams.gravity = Gravity.TOP | Gravity.END;
             // 窗口本身保持不透明:低于 0.8 的窗口 alpha 在系统里会被当成「可穿透」,触摸会被拦掉。
@@ -746,6 +817,7 @@ public class MainActivity extends Activity {
                             pendingRawX = e.getRawX();
                             pendingRawY = e.getRawY();
                             overlayMoveTask.run();
+                            saveOverlayPos();
                         }
                         overlayDragging = false;
                         overlayPinching = false;
@@ -758,13 +830,18 @@ public class MainActivity extends Activity {
             overlayWm.addView(overlayView, overlayParams);
             overlayWeb.loadUrl(URL + "/?overlay=1#/meteor");
             overlayTicker.run();
+            CoreService.setOverlayLockToggler(() -> runOnUiThread(() -> setOverlayLockState(!isOverlayLocked())));
+            CoreService.updateOverlayState(this, true, isOverlayLocked());
             return;
         }
         overlayView.setVisibility(View.VISIBLE);
+        CoreService.updateOverlayState(this, true, isOverlayLocked());
     }
 
     private void hideOverlay() {
         overlayHandler.removeCallbacks(overlayTicker);
+        CoreService.setOverlayLockToggler(null);
+        CoreService.updateOverlayState(this, false, isOverlayLocked());
         if (overlayView != null) {
             try {
                 overlayWm.removeView(overlayView);

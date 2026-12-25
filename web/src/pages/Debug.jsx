@@ -13,12 +13,11 @@ const fmtHex = (hex) => { if (!hex) return ''; const pairs = hex.match(/.{1,2}/g
 
 export default function Debug() {
   const account = useContext(AccountContext)
-  const [tab, setTab] = useState('stream')
   const [rows, setRows] = useState([])
   const [scanStats, setScanStats] = useState(null)
+  const [statsOpen, setStatsOpen] = useState(false)
   const [paused, setPaused] = useState(false)
   const [filter, setFilter] = useState('')
-  const [scanFilter, setScanFilter] = useState('')
   const [scanSort, setScanSort] = useState('unhandled')
   const [ignored, setIgnored] = useStoredJSON(localStorage, 'debugIgnore', DEFAULT_IGNORED)
   // 忽略集合放进 ref,避免每次增删都重新订阅;订阅回调里以名称精确匹配丢弃。
@@ -44,15 +43,25 @@ export default function Debug() {
   const addIgnore = (name) => { if (name) setIgnored((s) => (s.includes(name) ? s : [...s, name])) }
   const removeIgnore = (name) => setIgnored((s) => s.filter((n) => n !== name))
 
-  const shown = filter
-    ? rows.filter((r) => (r.name || '').toLowerCase().includes(filter.toLowerCase()) || (r.opcode || '').includes(filter))
+  const q = filter.trim().toLowerCase()
+  const shown = q
+    ? rows.filter((r) => (r.name || '').toLowerCase().includes(q) || (r.opcode || '').toLowerCase().includes(q))
     : rows
+
+  const handledMap = useMemo(() => {
+    const map = new Map()
+    if (scanStats?.stats) {
+      for (const s of scanStats.stats) {
+        map.set(fmtOp(s.opcode).toLowerCase(), !!s.handled)
+      }
+    }
+    return map
+  }, [scanStats])
 
   const sortedStats = useMemo(() => {
     if (!scanStats?.stats) return []
     let list = [...scanStats.stats]
-    if (scanFilter) {
-      const q = scanFilter.toLowerCase()
+    if (q) {
       list = list.filter((s) => s.name.toLowerCase().includes(q) || fmtOp(s.opcode).includes(q))
     }
     if (scanSort === 'unhandled') {
@@ -66,69 +75,41 @@ export default function Debug() {
       list.sort((a, b) => a.opcode - b.opcode)
     }
     return list
-  }, [scanStats, scanFilter, scanSort])
+  }, [scanStats, q, scanSort])
 
   const handledCount = scanStats?.stats?.filter((s) => s.handled).length || 0
 
   return (
     <div>
       <div className="toolbar">
-        <div className="tab-toggle">
-          <button className={tab === 'stream' ? 'active' : ''} onClick={() => setTab('stream')}>事件流</button>
-          <button className={tab === 'stats' ? 'active' : ''} onClick={() => setTab('stats')}>扫描统计</button>
-        </div>
+        <span className="muted toolbar-hint">实时事件流</span>
         <div className="spacer" />
-        {tab === 'stream' ? (
-          <input className="input" style={{ maxWidth: 220 }} placeholder="过滤名称 / opcode" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        ) : (
-          <input className="input" style={{ maxWidth: 220 }} placeholder="过滤名称 / opcode" value={scanFilter} onChange={(e) => setScanFilter(e.target.value)} />
-        )}
+        <input className="input" style={{ maxWidth: 240 }} placeholder="过滤名称 / opcode" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <button className="btn" onClick={() => setPaused((p) => !p)}>{paused ? '继续' : '暂停'}</button>
-        {tab === 'stream' && <button className="btn" onClick={() => setRows([])}>清空</button>}
+        <button className="btn" onClick={() => setRows([])}>清空</button>
       </div>
 
-      {tab === 'stream' && ignored.length > 0 && (
-        <div className="ignore-bar">
-          <span className="muted">已忽略:</span>
-          {ignored.map((n) => (
-            <span key={n} className="chip on" title="点击取消忽略" onClick={() => removeIgnore(n)}>{n} ✕</span>
-          ))}
-        </div>
-      )}
-
-      {tab === 'stream' && (
-        <div className="table-wrap" style={{ display: 'block' }}>
-          <table className="debug-table">
-            <tbody>
-              {shown.map((r, i) => (
-                <tr key={i}>
-                  <td className="muted dbg-time">{fmtClock(r.time)}</td>
-                  <td className={r.dir === 'c2s' ? 'dir-c2s' : 'dir-s2c'}>{r.dir}</td>
-                  <td className="muted dbg-acct">{(r.account || '').replace(/^ip:/, '')}</td>
-                  <td className="dbg-op">{r.opcode}</td>
-                  <td className="dbg-name">{r.name}</td>
-                  <td><button className="btn-ignore" title="忽略该事件" onClick={() => addIgnore(r.name)}>🚫</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {shown.length === 0 && <div className="empty">等待事件…(需要后端正在抓包/回放)</div>}
-        </div>
-      )}
-
-      {tab === 'stats' && (
-        <div className="scan-panel">
-          <div className="scan-summary">
-            <span>总消息 <strong>{scanStats?.total ?? 0}</strong></span>
-            <span>已处理 <strong className="scan-ok">{handledCount}</strong></span>
-            <span>未处理 <strong className="scan-warn">{scanStats?.unhandled ?? 0}</strong></span>
+      <div className="scan-panel">
+        <div className="scan-summary">
+          <span className="scan-label">扫描统计</span>
+          <span>总消息 <strong>{scanStats?.total ?? 0}</strong></span>
+          <span>已处理 <strong className="scan-ok">{handledCount}</strong></span>
+          <span>未处理 <strong className="scan-warn">{scanStats?.unhandled ?? 0}</strong></span>
+          <div className="spacer" />
+          {statsOpen && (
             <select className="input scan-sort" value={scanSort} onChange={(e) => setScanSort(e.target.value)}>
               <option value="unhandled">未处理优先</option>
               <option value="count">按数量降序</option>
               <option value="opcode">按 opcode 升序</option>
             </select>
-          </div>
-          <div className="table-wrap" style={{ display: 'block' }}>
+          )}
+          <button type="button" className="btn scan-toggle" onClick={() => setStatsOpen((o) => !o)}>
+            {statsOpen ? '收起明细 ▴' : '展开明细 ▾'}
+          </button>
+        </div>
+
+        {statsOpen && (
+          <div className="table-wrap scan-detail" style={{ display: 'block' }}>
             <table className="debug-table scan-table">
               <thead>
                 <tr>
@@ -157,8 +138,45 @@ export default function Debug() {
             </table>
             {sortedStats.length === 0 && <div className="empty">等待数据…(需要后端正在抓包/回放,统计每 3 秒更新一次)</div>}
           </div>
+        )}
+      </div>
+
+      {ignored.length > 0 && (
+        <div className="ignore-bar">
+          <span className="muted">已忽略:</span>
+          {ignored.map((n) => (
+            <span key={n} className="chip on" title="点击取消忽略" onClick={() => removeIgnore(n)}>{n} ✕</span>
+          ))}
         </div>
       )}
+
+      <div className="table-wrap" style={{ display: 'block' }}>
+        <table className="debug-table">
+          <tbody>
+            {shown.map((r, i) => {
+              const opKey = (r.opcode || '').toLowerCase()
+              const hasState = handledMap.has(opKey)
+              const handled = handledMap.get(opKey)
+              return (
+                <tr key={i}>
+                  <td className="muted dbg-time">{fmtClock(r.time)}</td>
+                  <td className={r.dir === 'c2s' ? 'dir-c2s' : 'dir-s2c'}>{r.dir}</td>
+                  <td className="muted dbg-acct">{(r.account || '').replace(/^ip:/, '')}</td>
+                  <td className="dbg-op">{r.opcode}</td>
+                  <td className="dbg-name">{r.name}</td>
+                  <td className="dbg-state">
+                    {hasState && (handled
+                      ? <span className="scan-ok" title="已处理">✓</span>
+                      : <span className="scan-warn" title="未处理">✗</span>)}
+                  </td>
+                  <td><button className="btn-ignore" title="忽略该事件" onClick={() => addIgnore(r.name)}>🚫</button></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {shown.length === 0 && <div className="empty">等待事件…(需要后端正在抓包/回放)</div>}
+      </div>
     </div>
   )
 }
