@@ -9,6 +9,7 @@ struct WebView: UIViewRepresentable {
         NSLog("EMD: webview makeUIView")
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
+        cfg.allowsPictureInPictureMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
 
         let v = WKWebView(frame: .zero, configuration: cfg)

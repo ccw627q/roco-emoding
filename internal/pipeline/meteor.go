@@ -239,9 +239,9 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 			if u.Nature > 0 {
 				st.starNature = u.Nature
 			}
-			// 龙棋士外壳(9006)的 height/weight/voice/blood 已经是内精灵个体值;
-			// 破壳前先把这些值带出来,身份用体型候选推断。
-			if u.Base == 9006 {
+			// S5+ 赛季奇遇外壳(9006..9099)的 height/weight/voice/blood 已是内精灵个体值;
+			// 破壳前(enemyBase==0)先把这些值带出来,便于提前算体重百分位与候选身份。
+			if st.enemyBase == 0 && u.Base >= 9006 && u.Base <= 9099 {
 				if u.Height > 0 {
 					st.enemyH = u.Height
 				}

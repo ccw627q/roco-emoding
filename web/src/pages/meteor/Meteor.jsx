@@ -4,6 +4,7 @@ import { getMedals, getMeteorLive, subscribe } from '../../api'
 import { InlineIcon, StatIcon, imgURL } from '../../components/icons'
 import { IconsContext } from '../../context'
 import { voiceRange, sizeRange, voicePct, pctHot, voiceHot } from '../../utils/format'
+import { drawMeteorPipCard, PIP_WIDTH, PIP_HEIGHT } from './pipCanvas'
 
 // S5 龙棋士 —— 进入龙棋士战斗后,实时识别内精灵、性格与其「疑似异色」概率。
 // 数据源:后端 SSE type:"meteor"(见 internal/pipeline/meteor.go)。
@@ -101,7 +102,8 @@ function MeteorCard({ data, compact, medalIcons }) {
   // shellPet:进战包 init_info.battle_cfg_id 锁定的内精灵身份(破壳前即确定),
   // 优先于按体型筛出的候选;有它就不再显示"疑似内精灵"。
   const shellPet = data?.shellPet || null
-  const petName = shellPet?.name || (rawName === '龙棋士' ? (sole?.name || '') : (rawName || sole?.name || ''))
+  const isShellName = rawName && (rawName === '龙棋士' || (data?.star && rawName === data.star))
+  const petName = shellPet?.name || (isShellName ? (sole?.name || '') : (rawName || sole?.name || ''))
   const petImg = shellPet?.img || data?.img || sole?.img || ''
   const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
@@ -227,7 +229,7 @@ function MeteorCard({ data, compact, medalIcons }) {
 // Android 壳里用系统悬浮窗(EmoNative.toggleOverlay),可盖在游戏上并调透明度;
 // 悬浮窗页面由 Activity 在加载完成后派发 emoding:pip,这里只渲染紧凑卡片。
 // 浏览器(Chrome 116+)仍走 Document Picture-in-Picture,把卡片 portal 进小窗。
-function useMeteorPip() {
+function useMeteorPip(live, medalIcons, icons) {
   // 悬浮窗页面(?overlay=1)一进来就只渲染紧凑卡片,不等原生的 pip 事件。
   const overlayMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('overlay')
   const [open, setOpen] = useState(false)
@@ -235,8 +237,10 @@ function useMeteorPip() {
   const [nativePip, setNativePip] = useState(overlayMode)
   const [nativeOverlay, setNativeOverlay] = useState(false)
   const winRef = useRef(null)
-  const [cPipOn, setCPipOn] = useState(false)   // 手机浏览器:canvas 画中画是否在跑
+  const [cPipOn, setCPipOn] = useState(false)   // iOS/手机浏览器:canvas 画中画是否在跑
   const cPipRef = useRef(null)
+  const pipStateRef = useRef({ live, medalIcons, icons })
+  pipStateRef.current = { live, medalIcons, icons }
   const native = typeof window !== 'undefined' ? window.EmoNative : null
 
   useEffect(() => {
@@ -279,22 +283,29 @@ function useMeteorPip() {
   }
 
   // 注意:这里必须全程同步。iOS 只在用户手势里允许进画中画,任何 await 都会让手势失效——
-  // 表现就是「页面里能看到小视频,切到别的 App 就没了」。截图库改为进画中画之后再加载。
+  // 表现就是「页面里能看到小视频,切到别的 App 就没了」。
+  // 直接用 Canvas 2D 绘制固定 720x410 的 2x3 通用「目标」卡片(与 PC/安卓一致),
+  // 无需 html-to-image 截 DOM,待机/进战比例恒定无黑边,数据变化即时重绘。
   const startCanvasPip = () => {
-    // 优先截离屏的紧凑卡(.meteor-pip-src),没有再退到页面上的大卡/等待块。
-    const pickSource = () => document.querySelector('.meteor-pip-src .meteor-card')
-      || document.querySelector('.meteor-pip-src .meteor-wait')
-      || document.querySelector('.meteor-card') || document.querySelector('.meteor-wait')
-    if (!pickSource()) { alert('页面还没准备好，稍后再试'); return }
-
-    // 画布宽高按卡片自身比例来:固定竖版画布塞一张矮卡片,画中画上下就会留大片黑边。
-    const r0 = pickSource().getBoundingClientRect()
     const canvas = document.createElement('canvas')
-    canvas.width = 720
-    canvas.height = Math.max(120, Math.round(720 * (r0.height || 1) / (r0.width || 1)))
+    canvas.width = PIP_WIDTH
+    canvas.height = PIP_HEIGHT
     const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#12161c'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+    let stopped = false
+    let videoTrack = null
+    const paint = () => {
+      if (stopped || !ctx) return
+      const { live: curLive, medalIcons: curMedals, icons: curIcons } = pipStateRef.current
+      drawMeteorPipCard(ctx, curLive, { icons: curIcons, medalIcons: curMedals, onAsset: paint })
+      // 补一像素极微弱变化防止部分 iOS 版本在静态画面时跳过编码帧
+      ctx.fillStyle = (Date.now() & 1) ? '#0d1117' : '#0d1118'
+      ctx.fillRect(0, 0, 1, 1)
+      if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+        try { videoTrack.requestFrame() } catch { /* 忽略 */ }
+      }
+    }
+    paint()
 
     const video = document.createElement('video')
     video.muted = true
@@ -307,9 +318,10 @@ function useMeteorPip() {
     document.body.appendChild(video)
 
     // 掺一条静音音轨:iOS 对「只有画面」的媒体常常不给画中画,带音轨更稳;
-    // 同时 Safari 会认为页面在播放媒体,切后台也更容易保住不被挂起。
+    // 同时 Safari/WKWebView 会认为页面在播放媒体,切后台也更容易保住不被挂起。
     let ac = null
-    let stream = canvas.captureStream(1)
+    let stream = canvas.captureStream(2)
+    videoTrack = stream.getVideoTracks()[0] || null
     try {
       const AC = window.AudioContext || window.webkitAudioContext
       ac = new AC()
@@ -331,9 +343,9 @@ function useMeteorPip() {
       else if (video.requestPictureInPicture) video.requestPictureInPicture()
     } catch { /* 交给下面的兜底提示 */ }
 
-    let stopped = false
-    let timer = 0
+    const timer = setInterval(paint, 1000)
     cPipRef.current = {
+      redraw: paint,
       stop: () => {
         stopped = true
         clearInterval(timer)
@@ -349,33 +361,11 @@ function useMeteorPip() {
     // 开始播放后再补一次:有些 iOS 版本要等媒体真正 playing 才肯切画中画。
     video.addEventListener('playing', () => {
       if (!cPipRef.current) return
+      paint()
       try {
         if (video.webkitPresentationMode === 'inline') video.webkitSetPresentationMode?.('picture-in-picture')
       } catch { /* 忽略 */ }
     }, { once: true })
-
-    // 截图库异步加载放最后,不影响上面的手势链。
-    import('html-to-image').then(({ toCanvas }) => {
-      const paint = async () => {
-        if (stopped) return
-        const el = pickSource()
-        if (!el) return
-        try {
-          // 卡片高度会变(等待 → 战斗),比例差得多时跟着改画布,避免重新出现黑边
-          const rect = el.getBoundingClientRect()
-          if (rect.width > 0) {
-            const want = Math.max(120, Math.min(1600, Math.round(720 * rect.height / rect.width)))
-            if (Math.abs(want - canvas.height) > canvas.height * 0.12) canvas.height = want
-          }
-          const snap = await toCanvas(el, { pixelRatio: 2, backgroundColor: '#12161c' })
-          ctx.fillStyle = '#12161c'
-          ctx.fillRect(0, 0, canvas.width, canvas.height)
-          ctx.drawImage(snap, 0, 0, canvas.width, canvas.height)
-        } catch { /* 单帧失败忽略,下一帧再试 */ }
-      }
-      paint()
-      timer = setInterval(paint, 1000)
-    }).catch(() => {})
 
     // 1.5 秒后确认是否真的进了画中画;没进就把视频露出来,让用户手动点画中画按钮
     setTimeout(() => {
@@ -394,6 +384,11 @@ function useMeteorPip() {
       if (video.webkitPresentationMode === 'inline') stopCanvasPip()
     })
   }
+
+  // 数据变化瞬间立刻重绘画中画(破壳/掉血/切目标零延迟)。
+  useEffect(() => {
+    if (cPipOn && cPipRef.current?.redraw) cPipRef.current.redraw()
+  }, [cPipOn, live, medalIcons, icons])
 
   const toggle = async () => {
     if (native) { try { native.toggleOverlay() } catch { /* 忽略 */ } return }
@@ -439,9 +434,7 @@ function useMeteorPip() {
   const supported = !!native
     || (typeof window !== 'undefined' && 'documentPictureInPicture' in window)
     || canvasPipOk
-  // canvas PiP 场景(iOS 等):页面渲染一张离屏紧凑卡作为小窗画面源。
-  const canvasPip = canvasPipOk && !native && !('documentPictureInPicture' in window)
-  return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip, canvasPip }
+  return { open: native ? nativeOverlay : (open || cPipOn), toggle, supported, target, nativePip }
 }
 
 // 画中画小窗里的地图:直接用地图页本体(embedded),这样控制面板勾了什么图层,
@@ -449,11 +442,12 @@ function useMeteorPip() {
 const MapPage = React.lazy(() => import('../map/MapPage'))
 
 export default function Meteor() {
+  const icons = useContext(IconsContext)
   const [live, setLive] = useState(null)         // 最近一条 meteor 状态
   const [history, setHistory] = useState([])     // 结算(击破)日志,最新的在前
   const [listening, setListening] = useState(true)
   const [medalIcons, setMedalIcons] = useState({})
-  const { open, toggle, supported, target, nativePip, canvasPip } = useMeteorPip()
+  const { open, toggle, supported, target, nativePip } = useMeteorPip(live, medalIcons, icons)
 
   useEffect(() => {
     getMedals().then((list) => {
@@ -581,20 +575,6 @@ export default function Meteor() {
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* iOS 画中画:离屏渲染一张紧凑卡,小窗截的是它而不是页面上的大卡,画面更紧凑。 */}
-      {canvasPip && (
-        <div className="meteor-pip-src" aria-hidden="true">
-          {live ? (
-            <MeteorCard data={live} compact medalIcons={medalIcons} />
-          ) : (
-            <div className="meteor-wait">
-              <div className="meteor-spinner" />
-              <div className="meteor-wait-text">等待战斗</div>
-            </div>
-          )}
         </div>
       )}
 
