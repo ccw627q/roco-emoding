@@ -220,6 +220,25 @@ def convert_pets(bin_dir, output_dir):
         6: '拟人组', 7: '植物组', 8: '海洋组', 9: '魔力组', 10: '软体组',
         11: '大地组', 12: '昆虫组', 13: '机械组', 14: '龙组', 15: '无法孵蛋',
     }
+    # 游戏客户端 PETBASE_CONF.egg_group 存的是 PET_LIKE_ELEMENT_CONF 的 ID（1~15），
+    # 与 RocoTools 自编的 EGG_GROUP_NAMES 顺序不同，回退读原表时必须先做编号映射
+    GAME_TO_ROCOTOOLS_EGG_GROUP = {
+        1: 15,  # 未发现 -> 无法孵蛋
+        2: 4,   # 巨灵 -> 巨灵组
+        3: 5,   # 两栖 -> 两栖组
+        4: 12,  # 昆虫 -> 昆虫组
+        5: 3,   # 天空 -> 天空组
+        6: 1,   # 动物 -> 动物组
+        7: 2,   # 妖精 -> 妖精组
+        8: 7,   # 植物 -> 植物组
+        9: 6,   # 拟人 -> 拟人组
+        10: 10, # 软体 -> 软体组
+        11: 11, # 大地 -> 大地组
+        12: 9,  # 魔力 -> 魔力组
+        13: 8,  # 海洋 -> 海洋组
+        14: 14, # 龙 -> 龙组
+        15: 13, # 机械 -> 机械组
+    }
 
     EGG_GROUP_NAME_TO_ID = {v: k for k, v in EGG_GROUP_NAMES.items()}
 
@@ -383,13 +402,17 @@ def convert_pets(bin_dir, output_dir):
         else:
             raw_egs = pet.get('egg_group', [])
             if raw_egs:
+                mapped_ids = []
                 for eg in raw_egs:
-                    eg_name = EGG_GROUP_NAMES.get(eg, str(eg))
+                    gid = GAME_TO_ROCOTOOLS_EGG_GROUP.get(eg, 15)
+                    mapped_ids.append(gid)
+                    eg_name = EGG_GROUP_NAMES.get(gid, str(gid))
                     egg_groups.append({
-                        'id': eg,
+                        'id': gid,
                         'name': eg_name,
                         'desc': ''
                     })
+                entry['egg_group'] = mapped_ids
             else:
                 egg_groups.append({
                     'id': 15,
@@ -690,6 +713,25 @@ def convert_egg_conf(bin_dir, output_dir):
         1: '动物组', 2: '妖精组', 3: '天空组', 4: '巨灵组', 5: '两栖组',
         6: '拟人组', 7: '植物组', 8: '海洋组', 9: '魔力组', 10: '软体组',
         11: '大地组', 12: '昆虫组', 13: '机械组', 14: '龙组', 15: '无法孵蛋',
+    }
+    # 游戏客户端 PETBASE_CONF.egg_group 存的是 PET_LIKE_ELEMENT_CONF 的 ID（1~15），
+    # 与 RocoTools 自编的 EGG_GROUP_NAMES 顺序不同，回退读原表时必须先做编号映射
+    GAME_TO_ROCOTOOLS_EGG_GROUP = {
+        1: 15,  # 未发现 -> 无法孵蛋
+        2: 4,   # 巨灵 -> 巨灵组
+        3: 5,   # 两栖 -> 两栖组
+        4: 12,  # 昆虫 -> 昆虫组
+        5: 3,   # 天空 -> 天空组
+        6: 1,   # 动物 -> 动物组
+        7: 2,   # 妖精 -> 妖精组
+        8: 7,   # 植物 -> 植物组
+        9: 6,   # 拟人 -> 拟人组
+        10: 10, # 软体 -> 软体组
+        11: 11, # 大地 -> 大地组
+        12: 9,  # 魔力 -> 魔力组
+        13: 8,  # 海洋 -> 海洋组
+        14: 14, # 龙 -> 龙组
+        15: 13, # 机械 -> 机械组
     }
 
     result = {
