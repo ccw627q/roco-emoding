@@ -28,9 +28,10 @@
 3. 生成脚本直接读 `parsed/`(解包根统一用环境变量 `ROCOM_PARSED` 覆盖,默认
    `E:\emoding\parsed`),产出随仓库提交的生成物。
 
-> **Windows 本机工具链（不入库）**: `update_game.ps1` / `auto_update.ps1` 用 `.gitignore` 忽略的
+> **Windows 本机工具链（不入库）**: `update_game.ps1` 用 `.gitignore` 忽略的
 > `E:\emoding\CUE4Parse_src\`（含 V12 PAK 自定义加密）和 `NrcUnpack\` 解包；换工具/换机器时
 > 先看 [docs/pak-v12-mle.md](docs/pak-v12-mle.md)（V12 压缩块 MLE 解密修复、补丁、验证命令）。
+> 工具箱（[EmodingTools](https://github.com/ccw627q/EmodingTools)，本地 `E:\RocoTools`）的专属脚本（`auto_update.ps1`、`scripts/gen_{fashion,activities,wardrobe,petmodels,rocotools_icons,preview}.py`、`roco-decode/`）与衣柜文档已全部迁入 EmodingTools 仓库，本仓库仅保留恶魔叮自身与共享解包器。
 
 ## 约定
 
@@ -71,59 +72,3 @@
 - `internal/pb/*.pb.go`、`internal/gamedata/data/names.json`、`internal/pbdesc/data/*` 为生成物，
   改动应改生成脚本而非手改。
 - 相关工具与开源项目清单见 [docs/reference.md](docs/reference.md)。
-
-## 更新脚本常见坑（2026-12-10 事故记录）
-
-**现象**：运行 `auto_update.ps1 -WithWardrobe -WithPets` 后日志只有 `[5] 更新时装数据`
-就直接“更新完成”，没有 `[6] 更新 3D 衣柜` / `[7] 更新 3D 精灵`；时装新套装的图标/立绘没更新，
-`wardrobe.json`、`petmodels.json` 时间戳不变。
-
-**根因**：`auto_update.ps1` 文件头被写成**双 BOM**（`EF BB BF EF BB BF`）。
-PowerShell 5 只吃掉第一个 BOM，第二个 U+FEFF 让第一行不再是注释、`param(...)` 不是脚本第一条
-语句，参数绑定静默失败：开关全部保持 `$false`（落在 `$args` 里），脚本继续执行。
-于是 Step 5 里 `if ($WithWardrobe)` 的“导出 `Appearance/Raw/{Suits,SuitsPose,Icon}`”分支被跳过，
-Step 6/7 整段不跑，但日志仍显示“更新完成”。
-
-**已加防护**：`auto_update.ps1` 在 `param` 之后做启动自检——
-检测双 BOM、检测 `$args` 里残留 `-With*` 开关，命中直接 `exit 1` 并提示修复。
-
-**修复方法**：把文件另存为 UTF-8（单 BOM），或删掉开头多余的 `EF BB BF`。
-
-**验证检查（改过脚本后必须做）**：
-
-```powershell
-# 1) 字节：应为 EF BB BF 23，不能出现连续两组 BOM
-$b=[IO.File]::ReadAllBytes('E:\emoding\auto_update.ps1')
-($b[0..5] | ForEach-Object { $_.ToString('X2') }) -join ' '
-
-# 2) 解析：0 错误、参数块 2 个开关
-$e=$null; $a=[System.Management.Automation.Language.Parser]::ParseFile('E:\emoding\auto_update.ps1',[ref]$null,[ref]$e)
-"errors=$($e.Count) params=$($a.ParamBlock.Parameters.Count)"
-
-# 3) 日志：带开关运行时必须出现 [6]/[7]；只出现 [5] 后“更新完成”就说明开关没绑上
-# 4) 资产：图标: 套装 N 应增加；suit_suits1_096.png 等应存在；wardrobe.json/petmodels.json 时间戳应为当天
-```
-
-**另一次误判**：手工用 `NrcUnpack --find` 查资产时把 AES 密钥少打了一段，返回空就得出
-“包里没有新时装资产”的错误结论。`--find` 返回空时先核对密钥（以 `auto_update.ps1` 里的
-`$AES_KEY` 为准）、退出码和挂载包数，再下结论。
-
-## 更新脚本补漏（2026-12-17）
-
-**现象**：游戏 12-17 更新后，活动页看不到「铛！生蛋破壳日」等新活动；新技能图标
-`102047`（灯笼果）/`104040`（跳水）缺 png。
-
-**原因与修正**：
-- `auto_update.ps1` 原先没有调用 `gen_activities.py`，`activities.json` 一直停在旧快照；
-  且 Step 2.5 未导出 `Activity/Raw`，新活动角标 `PaperSprite` 缺源。
-  → Step 2.5 增加 `--filter "NRC/Content/NewRoco/Modules/System/Activity/Raw"`，
-  并在 Step 4.5 后新增 `[4.6] 更新活动数据 (gen_activities.py)`。
-- 时装图标源图 `Appearance/Raw/{Suits,SuitsPose,Icon}` 原先只在带 `-WithWardrobe` 时导出；
-  → 移入 Step 2.5 无条件增量导出（已存在跳过，实测 2 秒），Step 5 不再重复导出。
-- 技能图标 `102047`/`104040` 的 `SkillIcon` 源图已由 Step 2.5 导出，补跑
-  `gen_icons.py` + `gen_rocotools_icons.py` 即生成到 `RocoTools/public/icons/skills/`；
-  `700025`（风起）在当前全部 pak 中仍无 `SkillIcon` 资产，属客户端未下发。
-
-**验证清单**：跑完后确认 `activities.json` 时间戳/条数变化、`public/icons/activities/` 有新角标、
-`public/icons/skills/` 有新技能图标；同步到 `E:\RocoTools-apk` 后需重新 `npm run build` →
-`npx cap sync android` → `gradlew assembleDebug` 出包。

@@ -199,11 +199,6 @@ $code = Run-Cmd { & python "$SCRIPTS_DIR\gen_images.py" }
 if ($code -ne 0) { Write-Host "  [WARN] gen_images 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
 else { Write-Host "  完成" -ForegroundColor Green }
 
-Write-Host "  - gen_rocotools_icons.py (RocoTools 图标同步)" -ForegroundColor Gray
-$code = Run-Cmd { & python "$SCRIPTS_DIR\gen_rocotools_icons.py" }
-if ($code -ne 0) { Write-Host "  [WARN] gen_rocotools_icons 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
-else { Write-Host "  完成" -ForegroundColor Green }
-
 Write-Host "  - gen_icons.py (UI 图标)" -ForegroundColor Gray
 $code = Run-Cmd { & python "$SCRIPTS_DIR\gen_icons.py" }
 if ($code -ne 0) { Write-Host "  [WARN] gen_icons 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
@@ -222,17 +217,6 @@ else { Write-Host "  完成" -ForegroundColor Green }
 Write-Host "  - gen_glass.py (炫彩配色)" -ForegroundColor Gray
 $code = Run-Cmd { & python "$SCRIPTS_DIR\gen_glass.py" }
 if ($code -ne 0) { Write-Host "  [WARN] gen_glass 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
-else { Write-Host "  完成" -ForegroundColor Green }
-
-# 下面两个只写 RocoTools(独立本地站点,不进 exe 的 go:embed),失败不影响 exe,故同样 WARN 处理。
-Write-Host "  - gen_fashion.py (RocoTools 时装/上新日期)" -ForegroundColor Gray
-$code = Run-Cmd { & python "$SCRIPTS_DIR\gen_fashion.py" }
-if ($code -ne 0) { Write-Host "  [WARN] gen_fashion 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
-else { Write-Host "  完成" -ForegroundColor Green }
-
-Write-Host "  - gen_activities.py (RocoTools 活动时间表)" -ForegroundColor Gray
-$code = Run-Cmd { & python "$SCRIPTS_DIR\gen_activities.py" }
-if ($code -ne 0) { Write-Host "  [WARN] gen_activities 有错误" -ForegroundColor Yellow; Write-Host $script:cmdOutput }
 else { Write-Host "  完成" -ForegroundColor Green }
 
 # gen_pbdesc 前置: 用项目自带 unluac.jar 反编译 ProtoCMD.luac -> ProtoCMD.lua (Lua 5.4)
