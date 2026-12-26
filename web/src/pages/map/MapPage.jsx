@@ -11,6 +11,7 @@ import { useWildPets } from './useWildPets'
 
 import { useMeteors, METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF, METEOR_DEFAULT_SEASON } from './useMeteors'
 import { useChess, CHESS_ICON } from './useChess'
+import { useClouds, CLOUD_BY_KIND } from './useClouds'
 import { useHomeNests, nestTitle } from './useHomeNests'
 import { usePaint } from './usePaint'
 import { usePiP } from './usePiP'
@@ -105,6 +106,7 @@ export default function MapPage({ embedded = false }) {
   const wilds = useWildPets(account)
   const meteors = useMeteors(account, meteorSeason === 'S4')
   const chess = useChess(account, meteorSeason === 'S5')
+  const clouds = useClouds(account, meteorSeason === 'S6')
   const home = useHomeNests(account)
   const paint = usePaint(account, pos && pos.sceneResId, pos && pos.layer && pos.layer.id, pos && pos.paintable)
 
@@ -345,6 +347,31 @@ export default function MapPage({ embedded = false }) {
   }, [])
   useOverlaySync(viewerRef, chess.marks, chessBuildEl, chessUpdateEl, 'id', hasMap)
 
+  // S6 奇遇云朵 overlay:按颜色/类型渲染圆角云朵徽标 + 短字角标(彩/门/异/年/莓/双/白/奇)。
+  const cloudBuildEl = useCallback(() => {
+    const el = document.createElement('div')
+    el.className = 'map-cloud-pin'
+    const glyph = document.createElement('span')
+    glyph.className = 'map-cloud-glyph'
+    el.appendChild(glyph)
+    const badge = document.createElement('span')
+    badge.className = 'map-cloud-badge'
+    el.appendChild(badge)
+    el._glyph = glyph
+    el._badge = badge
+    return el
+  }, [])
+  const cloudUpdateEl = useCallback((el, c) => {
+    const meta = CLOUD_BY_KIND[c.kind] || { n: '奇遇云', short: '云', color: '#e2e8f0', bg: '#cbd5e1' }
+    el.className = 'map-cloud-pin kind-' + c.kind + (c.acted ? ' acted' : '')
+    el.style.setProperty('--cloud-color', meta.color)
+    el._glyph.style.background = meta.bg
+    el._glyph.textContent = c.kind === 'door' ? '🚪' : '☁'
+    el._badge.textContent = meta.short
+    el.title = meta.n + (c.lv ? ` Lv.${c.lv}` : '') + (c.acted ? '(已交互)' : '')
+  }, [])
+  useOverlaySync(viewerRef, clouds.marks, cloudBuildEl, cloudUpdateEl, 'id', hasMap)
+
   // POI overlay 同步
   const poiBuildEl = useCallback((p) => {
     const el = document.createElement('img')
@@ -582,7 +609,7 @@ export default function MapPage({ embedded = false }) {
     <div className="map-page">
       <div className="map-layout">
         {!embedded && (
-          <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} paint={paint} collapsed={collapsed}
+          <LayerPanel pois={pois} gathers={gathers} wilds={wilds} meteors={meteors} chess={chess} clouds={clouds} paint={paint} collapsed={collapsed}
             meteorSeason={meteorSeason} onMeteorSeasonChange={setMeteorSeason}
             onClose={() => setCollapsed(true)} />
         )}

@@ -273,6 +273,24 @@ func (s *Server) handleChess(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
+// SetLastClouds 缓存某账号最近一次 S6 奇遇云朵标记(由消费管线在广播 clouds 时调用)。
+func (s *Server) SetLastClouds(account string, payload any) {
+	if account == "" {
+		return
+	}
+	s.posMu.Lock()
+	s.lastClouds[account] = payload
+	s.posMu.Unlock()
+}
+
+// handleClouds 返回当前账号最近一次 S6 奇遇云朵标记(白/双色/莓果/彩虹/新年/大奇遇门等);无记录返回 null。
+func (s *Server) handleClouds(w http.ResponseWriter, r *http.Request) {
+	s.posMu.Lock()
+	v := s.lastClouds[s.acct(r)]
+	s.posMu.Unlock()
+	writeJSON(w, v)
+}
+
 // SetLastMeteorLive 缓存某账号最近一次龙棋士战斗卡(由消费管线在广播 meteor 时调用),
 // 供龙棋页加载/SSE 重连时经 GET /api/meteor-live 即时回显,不必等下一条广播。
 func (s *Server) SetLastMeteorLive(account string, payload any) {

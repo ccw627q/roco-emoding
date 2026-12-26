@@ -4,6 +4,7 @@ import { WILD_LAYERS, MEDALS } from './useWildPets'
 import { GATHER_LAYERS } from './useGathers'
 import { METEOR_LAYERS, METEOR_SEASONS, METEOR_OFF } from './useMeteors'
 import { CHESS_ICON } from './useChess'
+import { CLOUD_LAYERS } from './useClouds'
 import { useStoredFlag } from '../../hooks/useStoredState'
 
 // LayerPanel 图层侧栏:POI 图层开关;可收集图层行右侧另有收集模式小开关
@@ -16,7 +17,7 @@ import { useStoredFlag } from '../../hooks/useStoredState'
 //
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
+export default function LayerPanel({ pois, gathers, wilds, meteors, chess, clouds, paint, collapsed, onClose, meteorSeason, onMeteorSeasonChange }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   const [speciesOpen, setSpeciesOpen] = useState(false)
   const [speciesQ, setSpeciesQ] = useState('')
@@ -202,6 +203,23 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, chess, paint
               <option value={METEOR_OFF}>不显示</option>
             </select>
           </div>
+          {/* S6 奇遇云朵:按 npc_cfg_id 区分白/双色/莓果/彩虹/新年云与大奇遇门。 */}
+          {meteorOpen && meteorSeason === 'S6' && CLOUD_LAYERS.map(({ k, n, short, color, bg }) => {
+            const cnt = clouds?.num?.[k] || 0
+            const active = clouds?.on?.has(k)
+            return (
+              <div className="map-layer-row" key={k}>
+                <button className={'map-layer-btn map-cloud-btn' + (active ? ' on' : '')}
+                  style={{ '--cloud-color': color }}
+                  onClick={() => clouds.toggle(k)}
+                  title={`当前视野 ${cnt} 个${n}`}>
+                  <span className="map-cloud-dot" style={{ background: bg }}>{short}</span>
+                  <span className="map-layer-name">{n}</span>
+                  <span className="muted">{cnt}</span>
+                </button>
+              </div>
+            )
+          })}
           {/* S5 连续捕捉龙棋士:大模型必掉骰子(chess_drop_dice),小模型不掉;
               两个独立开关便于只盯大棋士。 */}
           {meteorOpen && meteorSeason === 'S5' && (

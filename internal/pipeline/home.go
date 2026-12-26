@@ -170,6 +170,7 @@ func (p *Pipeline) onNpcInteract(conn, acc string, body []byte, now time.Time) {
 	}
 	cs.pendingWildNpcID = id
 	p.onMeteorTouch(conn, acc, id, now)
+	p.onCloudTouch(conn, acc, id, now)
 	if cs.home != nil {
 		if e, isEgg := cs.home.eggs[id]; isEgg {
 			cs.home.pendingEgg, cs.home.pendingSince = e, now

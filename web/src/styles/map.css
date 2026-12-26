@@ -356,6 +356,42 @@
 .map-chess-wrap.big .map-chess-badge { color: #f5c542; border-color: #f5c542; }
 .map-chess-wrap.small .map-chess-badge { color: #8ab4f8; border-color: #8ab4f8; }
 
+/* S6 奇遇云朵图层 */
+.map-cloud-btn { border: 1px solid transparent; border-radius: 8px; }
+.map-cloud-btn.on { border-color: var(--cloud-color, #60a5fa); background: rgba(96, 165, 250, .10); }
+.map-cloud-dot {
+  flex: none; width: 20px; height: 20px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #111827;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+.map-cloud-btn:not(.on) .map-cloud-dot { filter: grayscale(1); opacity: .45; }
+.map-cloud-pin {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: calc(30px * var(--ms, 1)); height: calc(30px * var(--ms, 1));
+  will-change: transform; cursor: help;
+}
+.map-cloud-pin:hover { z-index: 10; transform: scale(1.12); }
+.map-cloud-pin.acted { opacity: .42; filter: grayscale(.8); }
+.map-cloud-glyph {
+  width: 100%; height: 100%; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(16px * var(--ms, 1)); color: #0f172a;
+  border: 2px solid var(--cloud-color, #fff);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .55);
+  animation: wild-in .25s ease-out;
+}
+.map-cloud-badge {
+  position: absolute; bottom: calc(-13px * var(--ms, 1)); left: 50%;
+  transform: translateX(-50%);
+  padding: calc(1px * var(--ms, 1)) calc(5px * var(--ms, 1));
+  border-radius: 999px; background: var(--bg-1);
+  border: 1px solid var(--cloud-color, var(--line));
+  color: var(--cloud-color, var(--fg));
+  font-size: calc(10px * var(--ms, 1)); line-height: 1.5; font-weight: 700;
+  white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+}
+
 /* 图层开关(左侧栏内):整行一个,图标 + 名称 + 点数;可收集图层的行右侧再挂一个收集模式小开关。
    图标同样只定高不定宽(见上)。 */
 .map-layer-row { display: flex; align-items: stretch; gap: 6px; }

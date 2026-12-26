@@ -69,6 +69,7 @@ type wildTracker struct {
 	pets    map[uint64]*wildPet   // 可丢球捕捉的野生宠物(见 wildMatch)
 	flowers map[uint64]*flowerEnt // 花种稀兽植物:带身高体重但不可丢球的,见 isFlower / pushFlowers
 	chess   map[uint64]*chessEnt  // S5 连续捕捉龙棋士(29401/29402),见 chess.go
+	clouds  map[uint64]*cloudEnt  // S6 奇遇云朵(296001~296008),见 clouds.go
 	res     int32
 }
 
@@ -77,6 +78,7 @@ func newWildTracker(res int32) *wildTracker {
 		pets:    map[uint64]*wildPet{},
 		flowers: map[uint64]*flowerEnt{},
 		chess:   map[uint64]*chessEnt{},
+		clouds:  map[uint64]*cloudEnt{},
 		res:     res,
 	}
 }
@@ -133,6 +135,7 @@ func (p *Pipeline) resetWilds(conn, acc string, res int32, now time.Time) {
 	p.conn(conn).wilds = newWildTracker(res)
 	p.pushWilds(conn, acc, now)
 	p.pushChess(conn, acc, now)
+	p.pushClouds(conn, acc, now)
 }
 
 // observeWilds 收下一个实体快照/AOI 通知里的野生宠物:匹配的进入即跟踪,离开转为「最后所见」。
@@ -145,6 +148,7 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	ts := cs.wilds
 	changed := false
 	chessChanged := false
+	cloudChanged := false
 
 	actors := scene.ParseActorEnter(body)
 	if snapshot {
@@ -155,6 +159,11 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 		if isLongqishi(a) {
 			trackChess(ts, a, now)
 			chessChanged = true
+		}
+		// S6 奇遇云朵(296001~296008):按 npc_cfg_id 区分颜色与大奇遇门,单独按 clouds 图层跟踪。
+		if isS6Cloud(a) {
+			trackCloud(ts, a, now)
+			cloudChanged = true
 		}
 		// 涂地跟的是**全部**野生宠实体(见 paintSeen):任何一只下发,都证明玩家到它之间
 		// 这条线上的东西已经到手了,与它稀不稀有无关。下面的 wildMatch 才是地图标记那一套。
@@ -239,6 +248,10 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 			delete(ts.chess, id)
 			chessChanged = true
 		}
+		if _, ok := ts.clouds[id]; ok {
+			delete(ts.clouds, id)
+			cloudChanged = true
+		}
 		// 花种稀兽植物离开 AOI:从地图标记移除,但在目录里保留并标记「不可见」
 		// (目录是跨场景累积的发现清单,即使当前不在视野也该留着,供 /flower-seed 卡片展示)。
 		if _, ok := ts.flowers[id]; ok {
@@ -262,14 +275,24 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 			delete(ts.chess, id)
 			chessChanged = true
 		}
+		if _, ok := ts.clouds[id]; ok {
+			delete(ts.clouds, id)
+			cloudChanged = true
+		}
 	}
 
-	// 世界地图清理 NPC 不一定带 actor_leave;remove_npc_logic_id 同样要撤掉棋子标记。
+	// 世界地图清理 NPC 不一定带 actor_leave;remove_npc_logic_id 同样要撤掉棋子/云朵标记。
 	for _, logicID := range scene.ParseRemovedNpcLogicIDs(body) {
 		for id, c := range ts.chess {
 			if c.logicID == logicID {
 				delete(ts.chess, id)
 				chessChanged = true
+			}
+		}
+		for id, c := range ts.clouds {
+			if c.logicID == logicID {
+				delete(ts.clouds, id)
+				cloudChanged = true
 			}
 		}
 	}
@@ -284,6 +307,9 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	}
 	if chessChanged {
 		p.pushChess(conn, acc, now)
+	}
+	if cloudChanged {
+		p.pushClouds(conn, acc, now)
 	}
 }
 

@@ -21,8 +21,9 @@ export const METEOR_LAYERS = [
 ]
 
 // 奇遇玩法按赛季切换:侧栏用赛季下拉选择当前要显示的玩法。
-// S4 是陨星;S5 是连续捕捉龙棋士(数据见 useChess.js,后端 chess 事件)。
+// S6 是奇遇云朵(useClouds.js);S5 是龙棋士(useChess.js);S4 是陨星。
 export const METEOR_SEASONS = [
+  { id: 'S6', n: 'S6 赛季' },
   { id: 'S5', n: 'S5 赛季' },
   { id: 'S4', n: 'S4 赛季' },
 ]

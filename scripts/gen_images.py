@@ -86,6 +86,14 @@ def main():
             kept[sub] += 1
             continue
         src = os.path.join(SRC, sub, name + ".png")
+        if not os.path.exists(src) and sub == "HeadIcon":
+            # 部分活动/限定名片头像(如 img_1032/img_1036/img_1041/img_heying_2)不在 HeadIcon,
+            # 而放在同级 Item190 / BagItem 目录,按清晰度优先回退查找。
+            for fb in ("Item190", "BagItem"):
+                cand = os.path.join(SRC, fb, name + ".png")
+                if os.path.exists(cand):
+                    src = cand
+                    break
         if not os.path.exists(src):
             miss[sub] += 1
             continue

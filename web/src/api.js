@@ -124,6 +124,10 @@ export const getMeteors = () => getJSON('/api/meteors?' + buildQuery(), null)
 // 数据来自 29401/29402 特殊 NPC 的 npc_bonus_info.chess_drop_dice,之后由 SSE chess 覆盖。
 export const getChess = () => getJSON('/api/chess?' + buildQuery(), null)
 
+// getClouds 返回当前账号最近一次 S6 奇遇云朵标记(296001~296008 各色冰淇淋云/大奇遇门):
+//   {sceneResId, clouds:[{id,cfgId,kind,lv,u,v,x,y,z,acted}]}
+export const getClouds = () => getJSON('/api/clouds?' + buildQuery(), null)
+
 // getMeteorLive 返回当前账号最近一次龙棋士战斗卡(服务端快照):
 // 进页面/SSE 重连时即时回显,不必等下一条广播(WKWebView 僵尸连接兜底)。
 export const getMeteorLive = () => getJSON('/api/meteor-live?' + buildQuery(), null)
