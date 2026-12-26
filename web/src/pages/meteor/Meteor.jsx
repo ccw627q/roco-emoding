@@ -518,11 +518,11 @@ export default function Meteor() {
   return (
     <div className="meteor-page">
       <div className="meteor-head">
-        <h2>S5 龙棋士</h2>
+        <h2>奇遇</h2>
         <div className="meteor-head-side">
           {(!live || live.meteor !== false) && (
-            <span className="meteor-count" title={live?.enemy || '等待龙棋士'}>
-              当前龙棋士
+            <span className="meteor-count" title={live?.enemy || '等待奇遇'}>
+              当前奇遇
               {(live?.img || (live?.candidates?.length === 1 ? live.candidates[0].img : '')) && (
                 <img className="meteor-count-avatar"
                   src={imgURL(live?.img || live.candidates[0].img)} alt={live?.enemy || ''} />
@@ -554,7 +554,7 @@ export default function Meteor() {
           <div className="meteor-spinner" />
           <div className="meteor-wait-text">等待战斗</div>
           <div className="meteor-wait-sub muted">
-            进入野生或 S5 龙棋士战斗后,这里会实时显示敌方身高、体重、声音与性格
+            进入野生或奇遇战斗后,这里会实时显示敌方身高、体重、声音与性格
           </div>
         </div>
       )}
@@ -566,7 +566,7 @@ export default function Meteor() {
             {history.map((h) => (
               <div className="meteor-history-item" key={h.box}>
                 <span className="meteor-history-box">#{h.box}</span>
-                <span className="meteor-history-star">{h.star || '龙棋士'}</span>
+                <span className="meteor-history-star">{h.star || '奇遇'}</span>
                 <span className="meteor-history-enemy">{h.enemy || '—'}</span>
                 <span className="meteor-history-nature">{h.natureName || '—'}</span>
                 <span className="meteor-history-mut" style={{ color: typeColor(h.typeName) }}>{h.typeName || '未知'}</span>

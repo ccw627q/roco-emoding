@@ -77,7 +77,7 @@ const NAV = [
   // 捕获事件只在电脑端出现;手机底部 tab 位置紧,不占一格。
   { to: '/events', label: '捕获事件', img: '/home-icons/events-star.webp', desktopOnly: true },
   { to: '/map', label: '实时地图', img: '/home-icons/map.webp' },
-  { to: '/meteor', label: '龙棋士', img: '/home-icons/longqishi.webp' },
+  { to: '/meteor', label: '奇遇', img: '/home-icons/longqishi.webp' },
   { to: '/pvp', label: 'PVP', img: '/home-icons/pvp.webp' },
   // 调试页只在电脑端顶栏出现；手机底部 tab 位置紧,不占一格。
   { to: '/debug', label: '调试', icon: '🐞', desktopOnly: true },
