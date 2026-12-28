@@ -7,7 +7,7 @@
 
 > **上游项目**：[whoisnian/rocom-capture](https://github.com/whoisnian/rocom-capture)。
 > 本仓库的代码基础来自上游（Linux 网关抓包与 tsf4g/GCP 协议解析），
-> 在其上继续开发 Windows/移动端抓包、PVP 结算、地图图层等功能。
+> 在其上继续开发 Windows/移动端抓包、PVP 结算、地图图层、奇遇等功能。
 
 ## 功能
 
