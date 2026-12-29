@@ -213,22 +213,21 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   ctx.textBaseline = 'middle'
   ctx.fillText(badgeLabel, badgeX + badgePadX + dotSpace, badgeY + badgeH / 2 + 0.5)
 
-  // 特长胶囊(如「同乘」「疾行」等,仅服务端下发有效特长时显示,紧挨状态胶囊左侧)
+  // 特长胶囊(常驻在状态胶囊左侧:未下发特长时保持灰色「特长」不动,下发有效特长时亮起并显示具体名称)
+  const specLabel = speciality || '特长'
   let rightLimit = badgeX - 10
-  if (speciality) {
-    ctx.font = `700 17px ${FONT_SANS}`
-    const sw = ctx.measureText(speciality).width + 22
-    const sx = rightLimit - sw
-    roundRectPath(ctx, sx, badgeY, sw, badgeH, 17)
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)'
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)'
-    ctx.lineWidth = 1.2
-    ctx.stroke()
-    ctx.fillStyle = '#38bdf8'
-    ctx.fillText(speciality, sx + 11, badgeY + badgeH / 2 + 0.5)
-    rightLimit = sx - 8
-  }
+  ctx.font = `${speciality ? '700' : '600'} 17px ${FONT_SANS}`
+  const sw = ctx.measureText(specLabel).width + 22
+  const sx = rightLimit - sw
+  roundRectPath(ctx, sx, badgeY, sw, badgeH, 17)
+  ctx.fillStyle = speciality ? 'rgba(56, 189, 248, 0.14)' : '#212833'
+  ctx.fill()
+  ctx.strokeStyle = speciality ? 'rgba(56, 189, 248, 0.48)' : 'rgba(255, 255, 255, 0.12)'
+  ctx.lineWidth = 1.2
+  ctx.stroke()
+  ctx.fillStyle = speciality ? '#38bdf8' : '#8b949e'
+  ctx.fillText(specLabel, sx + 11, badgeY + badgeH / 2 + 0.5)
+  rightLimit = sx - 8
   // 未实锤时的异色概率胶囊(紧挨特长/状态胶囊左侧,避免撑高画布)
   if (meteor && !shinyExact && !data?.base && prob != null) {
     const pText = `异色 ${(Math.min(Math.max(prob, 0), 1) * 100).toFixed(1)}%`

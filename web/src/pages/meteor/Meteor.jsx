@@ -128,11 +128,12 @@ function MeteorCard({ data, compact, medalIcons }) {
           </div>
         </div>
         <div className="meteor-card-badges">
-          {speciality && (
-            <span className="meteor-card-spec" title={`特长：${speciality}`}>
-              {speciality}
-            </span>
-          )}
+          <span
+            className={'meteor-card-spec' + (speciality ? ' on' : '')}
+            title={speciality ? `特长：${speciality}` : '特长（服务端下发时显示）'}
+          >
+            {speciality || '特长'}
+          </span>
           <span className={'meteor-card-badge' + (active ? ' on' : '')}>
             {active && <i className="meteor-badge-dot" />}
             {badgeLabel}
