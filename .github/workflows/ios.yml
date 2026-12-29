@@ -2,16 +2,13 @@ name: iOS
 
 # 云端 macOS 编译出「未签名 ipa」。本机没有 Mac 时用这条链路:
 # Actions 跑完下载 artifact → 电脑上用 Sideloadly / AltStore 用自己的 Apple ID 签名装进 iPhone。
+# 仅在手动触发(workflow_dispatch)或推送 ios-v* 标签时运行,
+# 避免平时正常 push 到 master 误触发 macOS 构建、白耗 Actions 额度。
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "mobileios/**"
-      - "internal/**"
-      - "ios/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ios.yml"
+    tags:
+      - "ios-v*"
 
 jobs:
   build:
