@@ -120,6 +120,7 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   const w = data?.weight || 0
   const v = data?.voice ?? 0
   const vKnown = h > 0
+  const hPct = data?.heightPct
   const wPct = data?.weightPct
   const wTag = sizeRange(wPct)
   const vTag = vKnown ? voiceRange(v) : null
@@ -371,13 +372,20 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     }
   })
 
-  // (1,1) 身高
+  // (1,1) 身高 + 百分比
   drawCell(1, 1, '身高', '', (x, y, _cwCell, chCell) => {
     const vy = y + chCell - 24
+    const txt = h > 0 ? `${(h / 100).toFixed(2)} m` : '—'
     ctx.font = `700 23px ${FONT_SANS}`
     ctx.fillStyle = '#e6edf3'
     ctx.textBaseline = 'middle'
-    ctx.fillText(h > 0 ? `${(h / 100).toFixed(2)} m` : '—', x + 16, vy)
+    ctx.fillText(txt, x + 16, vy)
+    if (hPct != null) {
+      const px = x + 16 + ctx.measureText(txt).width + 8
+      ctx.font = `600 18px ${FONT_SANS}`
+      ctx.fillStyle = '#58a6ff'
+      ctx.fillText(`${hPct.toFixed(1)}%`, px, vy + 0.5)
+    }
   })
 
   // (0,2) 体重 + 奖牌 + 百分比

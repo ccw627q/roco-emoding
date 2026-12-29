@@ -88,6 +88,7 @@ function MeteorCard({ data, compact, medalIcons }) {
   const w = data?.weight || 0
   const v = data?.voice ?? 0
   const vKnown = h > 0
+  const hPct = data?.heightPct
   const wPct = data?.weightPct
   const wTag = sizeRange(wPct)
   const vTag = vKnown ? voiceRange(v) : null
@@ -184,7 +185,10 @@ function MeteorCard({ data, compact, medalIcons }) {
               <div className="meteor-hp-bar"><i style={{ width: `${hpPct}%` }} /></div>
             )}
           </div>
-          <div className="meteor-feat"><span>身高</span><b>{h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}</b></div>
+          <div className="meteor-feat"><span>身高</span><b>
+            {h > 0 ? `${(h / 100).toFixed(2)} m` : '—'}
+            {hPct != null && <em className="meteor-feat-pct">{hPct.toFixed(1)}%</em>}
+          </b></div>
           <div className={'meteor-feat' + (wTag ? ' hot-medal' : '')}><span>体重</span><b className={pctHot(wPct)}>
             {w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'}
             {wTag && (wTagIcon

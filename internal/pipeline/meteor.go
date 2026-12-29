@@ -1090,19 +1090,27 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 			payload["bloodIcon"] = icon
 		}
 	}
-	// 体重百分位(口径同宠物列表/野生宠):当前体重在该形态体重区间的位置。
+	// 身高/体重百分位(口径同宠物列表/野生宠):当前身高/体重在该形态区间的位置。
 	// 破壳前已由 battle_cfg_id 锁定内精灵(shellPetID)或体型候选唯一时,直接提前算,不必等破壳。
-	weightBase := uint32(st.enemyBase)
-	if weightBase == 0 && shellPetOK {
-		weightBase = shellPetID
-	} else if weightBase == 0 && len(candidates) == 1 {
-		weightBase = candidates[0].ID
+	sizeBase := uint32(st.enemyBase)
+	if sizeBase == 0 && shellPetOK {
+		sizeBase = shellPetID
+	} else if sizeBase == 0 && len(candidates) == 1 {
+		sizeBase = candidates[0].ID
 	}
-	if st.enemyW > 0 && weightBase > 0 {
-		if info, ok := p.db.PetBase(weightBase); ok {
-			if pct := pet.SizePercentile(float64(st.enemyW)/1000,
-				float64(info.WeightLow)/1000, float64(info.WeightHigh)/1000); pct != nil {
-				payload["weightPct"] = *pct
+	if sizeBase > 0 {
+		if info, ok := p.db.PetBase(sizeBase); ok {
+			if st.enemyH > 0 {
+				if pct := pet.SizePercentile(float64(st.enemyH)/100,
+					float64(info.HeightLow)/100, float64(info.HeightHigh)/100); pct != nil {
+					payload["heightPct"] = *pct
+				}
+			}
+			if st.enemyW > 0 {
+				if pct := pet.SizePercentile(float64(st.enemyW)/1000,
+					float64(info.WeightLow)/1000, float64(info.WeightHigh)/1000); pct != nil {
+					payload["weightPct"] = *pct
+				}
 			}
 		}
 	}
