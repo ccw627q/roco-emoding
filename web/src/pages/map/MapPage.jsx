@@ -347,26 +347,28 @@ export default function MapPage({ embedded = false }) {
   }, [])
   useOverlaySync(viewerRef, chess.marks, chessBuildEl, chessUpdateEl, 'id', hasMap)
 
-  // S6 奇遇云朵 overlay:按颜色/类型渲染圆角云朵徽标 + 短字角标(彩/门/异/年/莓/双/白/奇)。
+  // S6 奇遇云朵 overlay:使用 1.120 官方云朵/奇遇门图标 + 短字角标(彩/门/异/年/莓/双/白/奇)。
   const cloudBuildEl = useCallback(() => {
     const el = document.createElement('div')
     el.className = 'map-cloud-pin'
-    const glyph = document.createElement('span')
-    glyph.className = 'map-cloud-glyph'
-    el.appendChild(glyph)
+    const img = document.createElement('img')
+    img.className = 'map-cloud-img'
+    img.draggable = false
+    img.alt = ''
+    el.appendChild(img)
     const badge = document.createElement('span')
     badge.className = 'map-cloud-badge'
     el.appendChild(badge)
-    el._glyph = glyph
+    el._img = img
     el._badge = badge
     return el
   }, [])
   const cloudUpdateEl = useCallback((el, c) => {
-    const meta = CLOUD_BY_KIND[c.kind] || { n: '奇遇云', short: '云', color: '#e2e8f0', bg: '#cbd5e1' }
+    const meta = CLOUD_BY_KIND[c.kind] || { n: '奇遇云', short: '云', color: '#e2e8f0', icon: 'static/cloud_white.webp' }
     el.className = 'map-cloud-pin kind-' + c.kind + (c.acted ? ' acted' : '')
     el.style.setProperty('--cloud-color', meta.color)
-    el._glyph.style.background = meta.bg
-    el._glyph.textContent = c.kind === 'door' ? '🚪' : '☁'
+    const src = imgURL(meta.icon)
+    if (el._img.getAttribute('src') !== src) el._img.setAttribute('src', src)
     el._badge.textContent = meta.short
     el.title = meta.n + (c.lv ? ` Lv.${c.lv}` : '') + (c.acted ? '(已交互)' : '')
   }, [])

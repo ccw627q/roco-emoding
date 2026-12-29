@@ -204,7 +204,7 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, chess, cloud
             </select>
           </div>
           {/* S6 奇遇云朵:按 npc_cfg_id 区分白/双色/莓果/彩虹/新年云与大奇遇门。 */}
-          {meteorOpen && meteorSeason === 'S6' && CLOUD_LAYERS.map(({ k, n, short, color, bg }) => {
+          {meteorOpen && meteorSeason === 'S6' && CLOUD_LAYERS.map(({ k, n, color, icon }) => {
             const cnt = clouds?.num?.[k] || 0
             const active = clouds?.on?.has(k)
             return (
@@ -213,7 +213,7 @@ export default function LayerPanel({ pois, gathers, wilds, meteors, chess, cloud
                   style={{ '--cloud-color': color }}
                   onClick={() => clouds.toggle(k)}
                   title={`当前视野 ${cnt} 个${n}`}>
-                  <span className="map-cloud-dot" style={{ background: bg }}>{short}</span>
+                  <img className="map-cloud-ico" src={imgURL(icon)} alt="" draggable={false} />
                   <span className="map-layer-name">{n}</span>
                   <span className="muted">{cnt}</span>
                 </button>

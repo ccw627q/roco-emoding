@@ -130,12 +130,10 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   const natNeg = data?.natureNeg || 0
 
   const rawName = data?.enemy || data?.star || ''
-  const candidates = data?.candidates || []
-  const sole = candidates.length === 1 ? candidates[0] : null
   const shellPet = data?.shellPet || null
   const isShellName = rawName && (rawName === '龙棋士' || (data?.star && rawName === data.star))
-  const petName = shellPet?.name || (isShellName ? (sole?.name || '') : (rawName || sole?.name || ''))
-  const petImgPath = shellPet?.img || data?.img || sole?.img || ''
+  const petName = shellPet?.name || (isShellName ? '' : rawName)
+  const petImgPath = shellPet?.img || data?.img || ''
   const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
   const isShiny = mutLabel === '异色' || shinyState === 'shiny'

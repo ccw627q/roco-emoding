@@ -97,14 +97,11 @@ function MeteorCard({ data, compact, medalIcons }) {
   const natPos = data?.naturePos || 0
   const natNeg = data?.natureNeg || 0
   const rawName = data?.enemy || data?.star || ''
-  const candidates = data?.candidates || []
-  const sole = candidates.length === 1 ? candidates[0] : null
-  // shellPet:进战包 init_info.battle_cfg_id 锁定的内精灵身份(破壳前即确定),
-  // 优先于按体型筛出的候选;有它就不再显示"疑似内精灵"。
+  // shellPet:进战包 init_info.battle_cfg_id 锁定的内精灵身份(破壳前即确定)。
   const shellPet = data?.shellPet || null
   const isShellName = rawName && (rawName === '龙棋士' || (data?.star && rawName === data.star))
-  const petName = shellPet?.name || (isShellName ? (sole?.name || '') : (rawName || sole?.name || ''))
-  const petImg = shellPet?.img || data?.img || sole?.img || ''
+  const petName = shellPet?.name || (isShellName ? '' : rawName)
+  const petImg = shellPet?.img || data?.img || ''
   const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
   const isShiny = mut.label === '异色' || shinyState === 'shiny'
@@ -133,22 +130,6 @@ function MeteorCard({ data, compact, medalIcons }) {
           {badgeLabel}
         </span>
       </div>
-
-      {meteor && !shellPet && candidates.length > 1 && (
-        <div className="meteor-candidates">
-          <div className="meteor-candidates-title">疑似内精灵 <span>按体型筛选</span></div>
-          <div className="meteor-candidate-list">
-            {candidates.map((c) => (
-              <span className="meteor-candidate" key={c.id} title={c.name}>
-                {c.img
-                  ? <img src={imgURL(c.img)} alt={c.name} loading="lazy" />
-                  : <span className="meteor-candidate-fallback">?</span>}
-                <span>{c.name}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* 结论确定时不显示概率:破壳前是 battle_attr 两个上限的倍率,
           破壳后服务器直接下发 mutation_type(base 已非 0,身份实锤)。
@@ -521,11 +502,11 @@ export default function Meteor() {
         <h2>奇遇</h2>
         <div className="meteor-head-side">
           {(!live || live.meteor !== false) && (
-            <span className="meteor-count" title={live?.enemy || '等待奇遇'}>
+            <span className="meteor-count" title={live?.shellPet?.name || live?.enemy || '等待奇遇'}>
               当前奇遇
-              {(live?.img || (live?.candidates?.length === 1 ? live.candidates[0].img : '')) && (
+              {(live?.shellPet?.img || live?.img) && (
                 <img className="meteor-count-avatar"
-                  src={imgURL(live?.img || live.candidates[0].img)} alt={live?.enemy || ''} />
+                  src={imgURL(live?.shellPet?.img || live?.img)} alt={live?.shellPet?.name || live?.enemy || ''} />
               )}
             </span>
           )}
