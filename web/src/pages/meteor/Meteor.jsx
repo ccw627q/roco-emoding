@@ -104,6 +104,7 @@ function MeteorCard({ data, compact, medalIcons }) {
   const petName = shellPet?.name || (isShellName ? '' : rawName)
   const petImg = shellPet?.img || data?.img || ''
   const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
+  const speciality = data?.speciality && data.speciality !== '无' ? data.speciality : ''
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
   const isShiny = mut.label === '异色' || shinyState === 'shiny'
   const hasMedal = !!(wTag || vTag)
@@ -126,10 +127,17 @@ function MeteorCard({ data, compact, medalIcons }) {
             {data?.lv > 0 && <span className="meteor-card-lv">Lv.{data.lv}</span>}
           </div>
         </div>
-        <span className={'meteor-card-badge' + (active ? ' on' : '')}>
-          {active && <i className="meteor-badge-dot" />}
-          {badgeLabel}
-        </span>
+        <div className="meteor-card-badges">
+          {speciality && (
+            <span className="meteor-card-spec" title={`特长：${speciality}`}>
+              {speciality}
+            </span>
+          )}
+          <span className={'meteor-card-badge' + (active ? ' on' : '')}>
+            {active && <i className="meteor-badge-dot" />}
+            {badgeLabel}
+          </span>
+        </div>
       </div>
 
       {/* 结论确定时不显示概率:破壳前是 battle_attr 两个上限的倍率,

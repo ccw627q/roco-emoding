@@ -136,6 +136,7 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   const petName = shellPet?.name || (isShellName ? '' : rawName)
   const petImgPath = shellPet?.img || data?.img || ''
   const displayName = meteor ? (petName || '目标') : (data?.enemy || '目标')
+  const speciality = data?.speciality && data.speciality !== '无' ? data.speciality : ''
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
   const isShiny = mutLabel === '异色' || shinyState === 'shiny'
   const hasMedal = !!(wTag || vTag)
@@ -212,8 +213,23 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   ctx.textBaseline = 'middle'
   ctx.fillText(badgeLabel, badgeX + badgePadX + dotSpace, badgeY + badgeH / 2 + 0.5)
 
-  // 未实锤时的异色概率胶囊(紧挨状态胶囊左侧,避免撑高画布)
-  let rightLimit = badgeX - 12
+  // 特长胶囊(如「同乘」「疾行」等,仅服务端下发有效特长时显示,紧挨状态胶囊左侧)
+  let rightLimit = badgeX - 10
+  if (speciality) {
+    ctx.font = `700 17px ${FONT_SANS}`
+    const sw = ctx.measureText(speciality).width + 22
+    const sx = rightLimit - sw
+    roundRectPath(ctx, sx, badgeY, sw, badgeH, 17)
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    ctx.fillStyle = '#38bdf8'
+    ctx.fillText(speciality, sx + 11, badgeY + badgeH / 2 + 0.5)
+    rightLimit = sx - 8
+  }
+  // 未实锤时的异色概率胶囊(紧挨特长/状态胶囊左侧,避免撑高画布)
   if (meteor && !shinyExact && !data?.base && prob != null) {
     const pText = `异色 ${(Math.min(Math.max(prob, 0), 1) * 100).toFixed(1)}%`
     ctx.font = `700 17px ${FONT_SANS}`

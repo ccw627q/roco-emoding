@@ -107,6 +107,7 @@ type meteorState struct {
 	enemyW      int32
 	enemyVoice  int32
 	enemyNature int32
+	enemySpec   int32 // 敌方特长 speciality_id / pet_speciality_id(仅在服务端下发且 >1 时有效)
 	enemyTypes  []int32 // 外壳 skill_dam_type,破壳前用于收窄内精灵候选
 	// 进战包 init_info.battle_cfg_id(repeated,取首个):BATTLE_CONF -> MONSTER_CONF.base_id
 	// 直接落到内精灵 petbase,是破壳前的确定身份(龙棋士外壳 9006 时有效)。
@@ -162,6 +163,7 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.enemyLv, st.enemyH, st.enemyW, st.enemyVoice = 0, 0, 0, 0
 	st.preBreakTop1 = ""
 	st.enemyNature = 0
+	st.enemySpec = 0
 	st.enemyTypes = st.enemyTypes[:0]
 	st.shellInner, st.shellShield = 0, 0
 	st.battleCfg = 0
@@ -230,6 +232,9 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 	if inner, shield, ok := collectShellAttrPair(pd); ok {
 		st.shellInner, st.shellShield = inner, shield
 	}
+	if spec := firstPositiveInt(pd, "pet_speciality_id"); spec > 1 {
+		st.enemySpec = spec
+	}
 	for _, u := range collectBattleUnits(pd) {
 		if u.Gid > 0 || u.Base <= 0 { // gid>0 是玩家上阵宠;base=0 是空单位/非宠物
 			continue
@@ -257,6 +262,9 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 				if u.Nature > 0 {
 					st.enemyNature = u.Nature
 				}
+				if u.Speciality > 1 {
+					st.enemySpec = u.Speciality
+				}
 				if u.Lv > 0 {
 					st.enemyLv = u.Lv
 				}
@@ -278,6 +286,9 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 			st.enemyW = u.Weight
 			st.enemyVoice = u.Voice
 			st.enemyNature = u.Nature
+			if u.Speciality > 1 {
+				st.enemySpec = u.Speciality
+			}
 		}
 	}
 }
@@ -497,17 +508,18 @@ func (p *Pipeline) meteorLogEntry(st *meteorState, pd protoreflect.Message) {
 // —— 动态字段提取 ——
 
 type meteorUnit struct {
-	Gid    int32 // 归属我方(玩家已拥有且上阵)的宠物才有非零 gid;星占位/内精灵 gid=0
-	Name   string
-	Base   int32
-	Mut    int32
-	Blood  int32
-	Lv     int32
-	Height int32
-	Weight int32
-	Voice  int32
-	Nature int32
-	Types  []int32 // skill_dam_type(SkillDamType 枚举值)
+	Gid        int32 // 归属我方(玩家已拥有且上阵)的宠物才有非零 gid;星占位/内精灵 gid=0
+	Name       string
+	Base       int32
+	Mut        int32
+	Blood      int32
+	Lv         int32
+	Height     int32
+	Weight     int32
+	Voice      int32
+	Nature     int32
+	Speciality int32   // speciality_id / real_speciality_ids(>1 有效,1 为「无」)
+	Types      []int32 // skill_dam_type(SkillDamType 枚举值)
 }
 
 // battle_attr 里我们关心的两个属性 id(下标即 AttributeType 枚举值)。
@@ -595,6 +607,15 @@ func firstInt(m protoreflect.Message, key string) int32 {
 	return 0
 }
 
+func firstPositiveInt(m protoreflect.Message, key string) int32 {
+	for _, l := range collectLeaves(m, 0) {
+		if l.name == key && l.ival > 0 {
+			return l.ival
+		}
+	}
+	return 0
+}
+
 func firstStr(m protoreflect.Message, key string) string {
 	leaves := collectLeaves(m, 0)
 	for _, l := range leaves {
@@ -653,6 +674,14 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 				u.Voice = l.ival
 			case "nature":
 				u.Nature = l.ival
+			case "speciality_id", "pet_speciality_id":
+				if l.ival > 1 {
+					u.Speciality = l.ival
+				}
+			case "real_speciality_ids":
+				if u.Speciality <= 1 && l.ival > 1 {
+					u.Speciality = l.ival
+				}
 			case "skill_dam_type":
 				u.Types = append(u.Types, l.ival)
 			}
@@ -1080,6 +1109,12 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 	if st.enemyBase > 0 {
 		if img := p.db.PetImageByBase(uint32(st.enemyBase), st.enemyMut == 1).Head; img != "" {
 			payload["img"] = img
+		}
+	}
+	if st.enemySpec > 1 {
+		if name := p.db.Speciality(uint32(st.enemySpec)); name != "" && name != "无" {
+			payload["speciality"] = name
+			payload["specialityId"] = st.enemySpec
 		}
 	}
 	if st.enemyBlood > 0 {
