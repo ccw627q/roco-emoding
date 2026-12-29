@@ -16,6 +16,8 @@ on:
 jobs:
   build:
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -69,8 +71,18 @@ jobs:
           zip -qry Emoding-unsigned.ipa Payload
           ls -lh Emoding-unsigned.ipa
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Emoding-unsigned-ipa
-          path: ios/Emoding-unsigned.ipa
-          if-no-files-found: error
+      - name: 上传未签名 ipa 到 GitHub Release (ios-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER=$(grep 'CFBundleShortVersionString:' ios/project.yml | awk '{print $2}' | tr -d '"')
+          BLD=$(grep 'CFBundleVersion:' ios/project.yml | awk '{print $2}' | tr -d '"')
+          TITLE="iOS 最新构建 (v${VER} build ${BLD})"
+          NOTES="自动构建于提交 \`${GITHUB_SHA::7}\`，直接下载下方 \`Emoding-unsigned.ipa\` 签名安装。"
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release upload ios-latest ios/Emoding-unsigned.ipa --clobber
+            gh release edit ios-latest --title "${TITLE}" --notes "${NOTES}" --prerelease
+          else
+            gh release create ios-latest ios/Emoding-unsigned.ipa --target "${GITHUB_SHA}" --title "${TITLE}" --notes "${NOTES}" --prerelease
+          fi
