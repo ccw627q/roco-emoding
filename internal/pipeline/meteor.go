@@ -864,9 +864,13 @@ func (p *Pipeline) detectEnemyBattle(md protoreflect.MessageDescriptor, body []b
 	return detectEnemyBattleIn(msg)
 }
 
-// detectEnemyBattleIn 递归扫描整棵消息树:命中「base_conf_id∈[9000,9099]」或任意字符串含"陨星"。
+// detectEnemyBattleIn 递归扫描整棵消息树:命中「is_continuous_catch_battle=true」
+// (1.120+ 赛季连捕奇遇标记)、「base_conf_id∈[9000,9099]」或任意字符串含"陨星"。
 func detectEnemyBattleIn(msg protoreflect.Message) bool {
 	for _, l := range collectLeaves(msg, 0) {
+		if l.name == "is_continuous_catch_battle" && l.ival != 0 {
+			return true
+		}
 		if l.name == "base_conf_id" && l.ival >= 9000 && l.ival <= 9099 {
 			return true
 		}
