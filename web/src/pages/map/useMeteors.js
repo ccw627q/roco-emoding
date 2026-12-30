@@ -28,7 +28,7 @@ export const METEOR_SEASONS = [
   { id: 'S4', n: 'S4 赛季' },
 ]
 export const METEOR_OFF = 'off'
-export const METEOR_DEFAULT_SEASON = 'S5'
+export const METEOR_DEFAULT_SEASON = 'S6'
 
 const allKinds = () => METEOR_LAYERS.map((l) => l.k)
 

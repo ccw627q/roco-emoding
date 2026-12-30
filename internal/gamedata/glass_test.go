@@ -46,9 +46,13 @@ func TestGlassStyleOf(t *testing.T) {
 		st.Name != "圣龙宝藏" || st.Season != 5 {
 		t.Fatalf("season S5 = %+v particle=%q ok=%v", st, particle, ok)
 	}
+	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 6, 0); !ok || particle != "" ||
+		st.Name != "共绘祈愿" || st.Season != 6 {
+		t.Fatalf("season S6 = %+v particle=%q ok=%v", st, particle, ok)
+	}
 	// 隐藏表没有的 type=2 value 才是新格式爱心 + 色卡。
-	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 6, 0); !ok || particle != "爱心" ||
-		st.Name != "亮X亮 - 绿青" {
+	if st, particle, ok := db.GlassStyleForBase(GlassHidden, 10, 0); !ok || particle != "爱心" ||
+		st.Name != "亮X亮 - 青紫" {
 		t.Fatalf("direct heart = %+v particle=%q ok=%v", st, particle, ok)
 	}
 	// 新格式其他粒子:3=方块,4=镂空五角星。
