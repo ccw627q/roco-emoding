@@ -69,51 +69,58 @@
 }
 
 .meteor-card-top {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; gap: 10px;
   padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid rgba(255, 255, 255, .07);
 }
 html[data-bg-light="1"] .meteor-card-top { border-bottom-color: rgba(0, 0, 0, .08); }
-.meteor-card-pet { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.meteor-card-avatar-wrap {
+  position: relative; flex: none; width: 42px; height: 42px;
+}
 .meteor-card-avatar {
-  flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover;
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
   background: var(--bg-2); border: 1.5px solid rgba(255, 255, 255, .14);
+  box-sizing: border-box;
 }
 .meteor-card-avatar-empty {
   display: inline-flex; align-items: center; justify-content: center;
-  color: var(--fg-dim); font-size: 14px; opacity: .6;
+  color: var(--fg-dim); font-size: 16px; opacity: .6;
 }
-.meteor-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.meteor-card-pet-name {
-  color: var(--fg); font-size: 15px; font-weight: 700;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+/* 等级取消胶囊,无边框描边小字贴在头像右下角,不挤占精灵名宽度 */
 .meteor-card-lv {
-  flex: none; font-size: 11px; font-weight: 600; color: var(--fg-dim);
-  padding: 1px 6px; border-radius: 999px;
-  background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .08);
-  font-variant-numeric: tabular-nums;
+  position: absolute; right: -4px; bottom: -2px;
+  font-size: 10px; font-weight: 800; line-height: 1; color: #f0f6fc;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
-.meteor-card-badges {
-  flex: none; display: inline-flex; align-items: center; gap: 6px;
+.meteor-card-info {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px;
 }
-.meteor-card-spec {
-  flex: none; display: inline-flex; align-items: center;
-  font-size: 11px; font-weight: 600; color: var(--fg-dim);
-  padding: 2px 8px; border-radius: 999px;
-  background: var(--bg-2); border: 1px solid var(--line);
-  white-space: nowrap;
+.meteor-card-head-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
 }
-.meteor-card-spec.on {
-  font-weight: 700; color: #38bdf8;
-  background: rgba(56, 189, 248, .12);
-  border-color: rgba(56, 189, 248, .45);
+.meteor-card-pet-name {
+  color: var(--fg); font-size: 15px; font-weight: 700; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
-html[data-bg-light="1"] .meteor-card-spec.on {
-  color: #0369a1;
-  background: rgba(2, 132, 199, .10);
-  border-color: rgba(2, 132, 199, .35);
+/* 经典 Boss 血条行:横置血条 + 右侧血量数字 */
+.meteor-boss-hp {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.meteor-boss-hp-track {
+  flex: 1; min-width: 0; height: 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, .10); overflow: hidden;
+}
+html[data-bg-light="1"] .meteor-boss-hp-track { background: rgba(0, 0, 0, .10); }
+.meteor-boss-hp-track > i {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #2ea043, #56d364);
+  transition: width .2s ease;
+}
+.meteor-boss-hp-text {
+  flex: none; font-size: 11px; font-weight: 700; color: var(--fg-dim);
+  font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap;
 }
 .meteor-card-badge {
   flex: none; display: inline-flex; align-items: center; gap: 5px;
@@ -185,8 +192,17 @@ html[data-bg-light="1"] .meteor-feat { border-color: rgba(0, 0, 0, .08); }
   border-color: rgba(227, 179, 65, .45);
   background: linear-gradient(135deg, rgba(227, 179, 65, .10), transparent 70%), var(--bg-2);
 }
+.meteor-feat.hot-spec {
+  border-color: rgba(56, 189, 248, .48);
+  background: linear-gradient(135deg, rgba(56, 189, 248, .12), transparent 70%), var(--bg-2);
+}
+.meteor-feat b.meteor-spec-val { color: #38bdf8; }
+html[data-bg-light="1"] .meteor-feat b.meteor-spec-val { color: #0369a1; }
 .meteor-feat > span {
   color: var(--fg-dim); font-size: 11px; line-height: 1.1; letter-spacing: .2px;
+}
+.meteor-feat-head {
+  display: inline-flex; align-items: center; gap: 5px;
 }
 .meteor-feat b {
   color: var(--fg); font-size: 13.5px; font-weight: 700; line-height: 1.25;
@@ -285,19 +301,27 @@ html[data-bg-light="1"] .meteor-nat.down { background: rgba(248, 81, 73, .16); }
   pointer-events: none;
 }
 .meteor-card-pip { padding: 9px 10px; border-radius: 10px; }
-.meteor-card-pip .meteor-card-top { padding-bottom: 7px; margin-bottom: 7px; }
-.meteor-card-pip .meteor-card-avatar { width: 28px; height: 28px; }
+.meteor-card-pip .meteor-card-top { gap: 8px; padding-bottom: 7px; margin-bottom: 7px; }
+.meteor-card-pip .meteor-card-avatar-wrap { width: 34px; height: 34px; }
+.meteor-card-pip .meteor-card-lv { font-size: 9.5px; right: -3px; bottom: -2px; }
+.meteor-card-pip .meteor-card-info { gap: 4px; }
 .meteor-card-pip .meteor-card-pet-name { font-size: 13.5px; }
+.meteor-card-pip .meteor-card-badge { padding: 1px 7px; font-size: 10.5px; }
+.meteor-card-pip .meteor-boss-hp { gap: 6px; }
+.meteor-card-pip .meteor-boss-hp-track { height: 5px; }
+.meteor-card-pip .meteor-boss-hp-text { font-size: 10.5px; }
 .meteor-card-pip .meteor-candidate { font-size: 11px; }
 .meteor-card-pip .meteor-candidate img, .meteor-card-pip .meteor-candidate-fallback { width: 20px; height: 20px; }
 .meteor-card-pip .meteor-prob { font-size: 24px; }
 .meteor-card-pip .meteor-feat-grid { gap: 4px 5px; }
 .meteor-card-pip .meteor-feat { padding: 5px 7px; border-radius: 7px; gap: 2px; }
 .meteor-card-pip .meteor-feat > span { font-size: 10px; }
-.meteor-card-pip .meteor-feat b { font-size: 12px; gap: 4px; }
-.meteor-card-pip .meteor-feat-hp { padding-bottom: 7px; }
-.meteor-card-pip .meteor-nat { height: 18px; padding: 0 4px 0 3px; }
-.meteor-card-pip .meteor-nat-ic { width: 12px; height: 12px; }
+.meteor-card-pip .meteor-feat-head { gap: 4px; }
+.meteor-card-pip .meteor-feat b { font-size: 12px; gap: 3px; }
+.meteor-card-pip .meteor-feat-pct { font-size: 10.5px; }
+.meteor-card-pip .meteor-nat { height: 17px; padding: 0 3px 0 2.5px; gap: 0.5px; }
+.meteor-card-pip .meteor-nat-ic { width: 11px; height: 11px; }
+.meteor-card-pip .meteor-nat-arrow { font-size: 10px; }
 .meteor-card-pip .meteor-card-prob { margin-bottom: 6px; }
 .meteor-card-pip .meteor-card-status { margin-top: 8px; font-size: 12px; }
 

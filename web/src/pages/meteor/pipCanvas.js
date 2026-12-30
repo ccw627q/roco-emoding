@@ -160,8 +160,8 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
         : 'rgba(255, 255, 255, 0.12)'
   ctx.stroke()
 
-  // —— 顶栏:头像 + 精灵名 + 等级 + 右侧动态胶囊 ——
-  const avX = cx + 22, avY = cy + 16, avSize = 54
+  // —— 顶栏(经典 Boss HUD):左侧头像+右下角无框等级,右侧上排「精灵名+状态胶囊」、下排「横置血条+血量」 ——
+  const avX = cx + 22, avY = cy + 14, avSize = 62
   ctx.save()
   ctx.beginPath()
   ctx.arc(avX + avSize / 2, avY + avSize / 2, avSize / 2, 0, Math.PI * 2)
@@ -173,7 +173,7 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     ctx.clip()
     ctx.drawImage(avImg, avX, avY, avSize, avSize)
   } else {
-    ctx.font = `600 24px ${FONT_SANS}`
+    ctx.font = `600 26px ${FONT_SANS}`
     ctx.fillStyle = 'rgba(139, 148, 158, 0.65)'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -187,16 +187,36 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   ctx.lineWidth = 2
   ctx.stroke()
 
+  // 头像右下角无边框描边小字 Lv.xx
+  if (data?.lv > 0) {
+    const lvText = `Lv.${data.lv}`
+    ctx.save()
+    ctx.font = `800 15px ${FONT_SANS}`
+    ctx.textAlign = 'right'
+    ctx.textBaseline = 'bottom'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 4.5
+    ctx.strokeStyle = 'rgba(13, 17, 23, 0.94)'
+    ctx.strokeText(lvText, avX + avSize + 4, avY + avSize + 2)
+    ctx.fillStyle = '#f0f6fc'
+    ctx.fillText(lvText, avX + avSize + 4, avY + avSize + 2)
+    ctx.restore()
+  }
+
+  const infoX = avX + avSize + 18
+  const infoRight = cx + cw - 22
+  const row1Y = avY + 18
+
   // 右侧动态状态胶囊(待机 / 野生 / 动态战斗名)
-  ctx.font = `600 18px ${FONT_SANS}`
+  ctx.font = `600 17px ${FONT_SANS}`
   const badgeTextW = ctx.measureText(badgeLabel).width
-  const badgePadX = 14
-  const dotSpace = active ? 16 : 0
+  const badgePadX = 13
+  const dotSpace = active ? 15 : 0
   const badgeW = badgeTextW + badgePadX * 2 + dotSpace
-  const badgeH = 34
-  const badgeX = cx + cw - 22 - badgeW
-  const badgeY = avY + (avSize - badgeH) / 2
-  roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 17)
+  const badgeH = 30
+  const badgeX = infoRight - badgeW
+  const badgeY = row1Y - badgeH / 2
+  roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 15)
   ctx.fillStyle = active ? 'rgba(63, 185, 80, 0.14)' : '#212833'
   ctx.fill()
   ctx.strokeStyle = active ? 'rgba(63, 185, 80, 0.48)' : 'rgba(255, 255, 255, 0.12)'
@@ -204,76 +224,74 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   ctx.stroke()
   if (active) {
     ctx.beginPath()
-    ctx.arc(badgeX + badgePadX + 4, badgeY + badgeH / 2, 5, 0, Math.PI * 2)
+    ctx.arc(badgeX + badgePadX + 4, row1Y, 4.5, 0, Math.PI * 2)
     ctx.fillStyle = '#3fb950'
     ctx.fill()
   }
   ctx.fillStyle = active ? '#3fb950' : '#8b949e'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(badgeLabel, badgeX + badgePadX + dotSpace, badgeY + badgeH / 2 + 0.5)
+  ctx.fillText(badgeLabel, badgeX + badgePadX + dotSpace, row1Y + 0.5)
 
-  // 特长胶囊(常驻在状态胶囊左侧:未下发特长时保持灰色「特长」不动,下发有效特长时亮起并显示具体名称)
-  const specLabel = speciality || '特长'
+  // 未实锤时的异色概率胶囊(紧挨状态胶囊左侧)
   let rightLimit = badgeX - 10
-  ctx.font = `${speciality ? '700' : '600'} 17px ${FONT_SANS}`
-  const sw = ctx.measureText(specLabel).width + 22
-  const sx = rightLimit - sw
-  roundRectPath(ctx, sx, badgeY, sw, badgeH, 17)
-  ctx.fillStyle = speciality ? 'rgba(56, 189, 248, 0.14)' : '#212833'
-  ctx.fill()
-  ctx.strokeStyle = speciality ? 'rgba(56, 189, 248, 0.48)' : 'rgba(255, 255, 255, 0.12)'
-  ctx.lineWidth = 1.2
-  ctx.stroke()
-  ctx.fillStyle = speciality ? '#38bdf8' : '#8b949e'
-  ctx.fillText(specLabel, sx + 11, badgeY + badgeH / 2 + 0.5)
-  rightLimit = sx - 8
-  // 未实锤时的异色概率胶囊(紧挨特长/状态胶囊左侧,避免撑高画布)
   if (meteor && !shinyExact && !data?.base && prob != null) {
     const pText = `异色 ${(Math.min(Math.max(prob, 0), 1) * 100).toFixed(1)}%`
-    ctx.font = `700 17px ${FONT_SANS}`
-    const pw = ctx.measureText(pText).width + 22
+    ctx.font = `700 16px ${FONT_SANS}`
+    const pw = ctx.measureText(pText).width + 20
     const px = rightLimit - pw
-    roundRectPath(ctx, px, badgeY, pw, badgeH, 17)
+    roundRectPath(ctx, px, badgeY, pw, badgeH, 15)
     ctx.fillStyle = 'rgba(236, 72, 153, 0.16)'
     ctx.fill()
     ctx.strokeStyle = 'rgba(236, 72, 153, 0.45)'
     ctx.lineWidth = 1.2
     ctx.stroke()
     ctx.fillStyle = '#f472b6'
-    ctx.fillText(pText, px + 11, badgeY + badgeH / 2 + 0.5)
+    ctx.fillText(pText, px + 10, row1Y + 0.5)
     rightLimit = px - 10
   }
 
-  // 精灵名 + Lv 胶囊
-  const nameX = avX + avSize + 14
-  const lvText = data?.lv > 0 ? `Lv.${data.lv}` : ''
-  ctx.font = `600 17px ${FONT_SANS}`
-  const lvW = lvText ? ctx.measureText(lvText).width + 18 : 0
-  const nameMaxW = Math.max(80, rightLimit - nameX - (lvW ? lvW + 10 : 0))
-  ctx.font = `700 26px ${FONT_SANS}`
+  // 上排左侧:精灵名(无 Lv 胶囊遮挡,整段可用)
+  const nameMaxW = Math.max(90, rightLimit - infoX)
+  ctx.font = `700 25px ${FONT_SANS}`
   const fittedName = fitText(ctx, displayName, nameMaxW)
   ctx.fillStyle = '#f0f6fc'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(fittedName, nameX, avY + avSize / 2 + 1)
-  if (lvText) {
-    const actualNameW = ctx.measureText(fittedName).width
-    const lx = nameX + actualNameW + 10
-    const ly = avY + (avSize - 28) / 2
-    roundRectPath(ctx, lx, ly, lvW, 28, 14)
-    ctx.fillStyle = '#212833'
+  ctx.fillText(fittedName, infoX, row1Y + 1)
+
+  // 下排:横置 Boss 血条 + 右侧血量文字
+  const row2Y = avY + avSize - 11
+  const hpTxt = max ? `${hp ?? '?'} / ${max}` : '—'
+  ctx.font = `700 17px ${FONT_SANS}`
+  const hpTxtW = ctx.measureText(hpTxt).width
+  ctx.fillStyle = max ? '#c9d1d9' : '#8b949e'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(hpTxt, infoRight, row2Y + 0.5)
+
+  const barH = 10
+  const barY = row2Y - barH / 2
+  const barW = Math.max(60, infoRight - hpTxtW - 14 - infoX)
+  roundRectPath(ctx, infoX, barY, barW, barH, barH / 2)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.10)'
+  ctx.fill()
+  if (max > 0 && hpPct > 0) {
+    const fillW = Math.max(barH, barW * (hpPct / 100))
+    ctx.save()
+    roundRectPath(ctx, infoX, barY, barW, barH, barH / 2)
+    ctx.clip()
+    const hpGrad = ctx.createLinearGradient(infoX, 0, infoX + barW, 0)
+    hpGrad.addColorStop(0, '#2ea043')
+    hpGrad.addColorStop(1, '#56d364')
+    ctx.fillStyle = hpGrad
+    roundRectPath(ctx, infoX, barY, fillW, barH, barH / 2)
     ctx.fill()
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'
-    ctx.lineWidth = 1.2
-    ctx.stroke()
-    ctx.font = `600 16px ${FONT_SANS}`
-    ctx.fillStyle = '#8b949e'
-    ctx.fillText(lvText, lx + 9, ly + 14.5)
+    ctx.restore()
   }
 
   // 顶栏分割线
-  const divY = avY + avSize + 14
+  const divY = avY + avSize + 12
   ctx.beginPath()
   ctx.moveTo(cx + 20, divY)
   ctx.lineTo(cx + cw - 20, divY)
@@ -283,13 +301,13 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
 
   // —— 2 列 × 3 行特征卡片网格 ——
   const gx = cx + 20
-  const gy = divY + 14
+  const gy = divY + 12
   const gapX = 12
   const gapY = 10
   const cellW = (cw - 40 - gapX) / 2
   const cellH = (cy + ch - 18 - gy - gapY * 2) / 3
 
-  const drawCell = (col, row, label, hotMode, drawVal) => {
+  const drawCell = (col, row, label, hotMode, drawVal, drawHeadExtra) => {
     const x = gx + col * (cellW + gapX)
     const y = gy + row * (cellH + gapY)
     roundRectPath(ctx, x, y, cellW, cellH, 13)
@@ -303,6 +321,11 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
       g.addColorStop(0, 'rgba(227, 179, 65, 0.16)')
       g.addColorStop(0.75, '#1c222b')
       ctx.fillStyle = g
+    } else if (hotMode === 'spec') {
+      const g = ctx.createLinearGradient(x, y, x + cellW, y + cellH)
+      g.addColorStop(0, 'rgba(56, 189, 248, 0.16)')
+      g.addColorStop(0.75, '#1c222b')
+      ctx.fillStyle = g
     } else {
       ctx.fillStyle = '#1c222b'
     }
@@ -312,14 +335,20 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
       ? 'rgba(248, 81, 154, 0.55)'
       : hotMode === 'medal'
         ? 'rgba(227, 179, 65, 0.55)'
-        : 'rgba(255, 255, 255, 0.07)'
+        : hotMode === 'spec'
+          ? 'rgba(56, 189, 248, 0.55)'
+          : 'rgba(255, 255, 255, 0.07)'
     ctx.stroke()
 
     ctx.font = `500 17px ${FONT_SANS}`
     ctx.fillStyle = '#8b949e'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText(label, x + 16, y + 11)
+    ctx.fillText(label, x + 16, y + 10)
+    if (drawHeadExtra) {
+      const lx = x + 16 + ctx.measureText(label).width + 8
+      drawHeadExtra(lx, y + 8)
+    }
 
     drawVal(x, y, cellW, cellH)
   }
@@ -364,27 +393,14 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     }
   })
 
-  // (0,1) 血量 + 血条
-  drawCell(0, 1, '血量', '', (x, y, cwCell, chCell) => {
-    const vy = y + chCell - 25
-    const txt = max ? `${hp ?? '?'} / ${max}` : '—'
+  // (0,1) 特长
+  drawCell(0, 1, '特长', speciality ? 'spec' : '', (x, y, cwCell, chCell) => {
+    const vy = y + chCell - 24
     ctx.font = `700 23px ${FONT_SANS}`
-    ctx.fillStyle = '#e6edf3'
+    ctx.fillStyle = speciality ? '#38bdf8' : '#e6edf3'
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    ctx.fillText(txt, x + 16, vy)
-    if (max > 0) {
-      ctx.save()
-      roundRectPath(ctx, x, y, cwCell, chCell, 13)
-      ctx.clip()
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
-      ctx.fillRect(x, y + chCell - 5, cwCell, 5)
-      const hpGrad = ctx.createLinearGradient(x, 0, x + cwCell, 0)
-      hpGrad.addColorStop(0, '#3fb950')
-      hpGrad.addColorStop(1, '#56d364')
-      ctx.fillStyle = hpGrad
-      ctx.fillRect(x, y + chCell - 5, cwCell * (hpPct / 100), 5)
-      ctx.restore()
-    }
+    ctx.fillText(fitText(ctx, speciality || '—', cwCell - 32), x + 16, vy)
   })
 
   // (1,1) 身高 + 百分比
@@ -393,6 +409,7 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     const txt = h > 0 ? `${(h / 100).toFixed(2)} m` : '—'
     ctx.font = `700 23px ${FONT_SANS}`
     ctx.fillStyle = '#e6edf3'
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillText(txt, x + 16, vy)
     if (hPct != null) {
@@ -403,63 +420,63 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     }
   })
 
-  // (0,2) 体重 + 奖牌 + 百分比
+  // (0,2) 体重(奖牌放在标题右侧,下方仅留数值+百分比)
   drawCell(0, 2, '体重', wTag ? 'medal' : '', (x, y, _cwCell, chCell) => {
     const vy = y + chCell - 24
     const wCls = pctHot(wPct)
     const txt = w > 0 ? `${(w / 1000).toFixed(3)} kg` : '—'
     ctx.font = `700 22px ${FONT_SANS}`
     ctx.fillStyle = hotColor(wCls)
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillText(txt, x + 16, vy)
-    let px = x + 16 + ctx.measureText(txt).width + 8
-    if (wTag) {
-      const mImg = getCachedImg(wTagIcon, onAsset)
-      if (mImg) {
-        ctx.drawImage(mImg, px, vy - 12, 24, 24)
-        px += 30
-      } else {
-        ctx.font = `700 17px ${FONT_SANS}`
-        ctx.fillStyle = hotColor(wCls)
-        ctx.fillText(wTag, px, vy)
-        px += ctx.measureText(wTag).width + 8
-      }
-    }
     if (wPct != null) {
+      const px = x + 16 + ctx.measureText(txt).width + 8
       ctx.font = `600 18px ${FONT_SANS}`
       ctx.fillStyle = '#58a6ff'
       ctx.fillText(`${wPct.toFixed(1)}%`, px, vy + 0.5)
     }
-  })
+  }, wTag ? (lx, ly) => {
+    const mImg = getCachedImg(wTagIcon, onAsset)
+    if (mImg) {
+      ctx.drawImage(mImg, lx, ly, 22, 22)
+    } else {
+      ctx.font = `700 15px ${FONT_SANS}`
+      ctx.fillStyle = hotColor(pctHot(wPct))
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      ctx.fillText(wTag, lx, ly + 2)
+    }
+  } : null)
 
-  // (1,2) 声音 + 奖牌 + 百分比
+  // (1,2) 声音(奖牌放在标题右侧,下方仅留数值+百分比)
   drawCell(1, 2, '声音', vTag ? 'medal' : '', (x, y, _cwCell, chCell) => {
     const vy = y + chCell - 24
     const vCls = vKnown ? voiceHot(v) : ''
     const txt = vKnown ? `${v}` : '—'
     ctx.font = `700 23px ${FONT_SANS}`
     ctx.fillStyle = hotColor(vCls)
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillText(txt, x + 16, vy)
-    let px = x + 16 + ctx.measureText(txt).width + 8
-    if (vTag) {
-      const mImg = getCachedImg(vTagIcon, onAsset)
-      if (mImg) {
-        ctx.drawImage(mImg, px, vy - 12, 24, 24)
-        px += 30
-      } else {
-        ctx.font = `700 17px ${FONT_SANS}`
-        ctx.fillStyle = vTag === '婉转声' ? '#e3b341' : '#58a6ff'
-        ctx.fillText(vTag, px, vy)
-        px += ctx.measureText(vTag).width + 8
-      }
-    }
     if (vKnown && vPct != null) {
+      const px = x + 16 + ctx.measureText(txt).width + 8
       ctx.font = `600 18px ${FONT_SANS}`
       ctx.fillStyle = '#58a6ff'
       ctx.fillText(`${vPct.toFixed(1)}%`, px, vy + 0.5)
     }
-  })
+  }, vTag ? (lx, ly) => {
+    const mImg = getCachedImg(vTagIcon, onAsset)
+    if (mImg) {
+      ctx.drawImage(mImg, lx, ly, 22, 22)
+    } else {
+      ctx.font = `700 15px ${FONT_SANS}`
+      ctx.fillStyle = vTag === '婉转声' ? '#e3b341' : '#58a6ff'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      ctx.fillText(vTag, lx, ly + 2)
+    }
+  } : null)
 
   ctx.restore()
 }
