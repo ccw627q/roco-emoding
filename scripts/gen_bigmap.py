@@ -18,7 +18,9 @@ webp 转码是确定性的,故与 gen_images.py 一致**默认跳过已存在的
     uv run python scripts/gen_bigmap.py [PNG源目录] [--force]
 """
 import json
+import math
 import os
+import re
 import sys
 
 # Windows 控制台默认 GBK,不能编码 print 里的上标 ² 等字符;统一强制 UTF-8 输出
@@ -34,31 +36,37 @@ SRC = _pos[0] if _pos else os.path.join(
     PARSED, "NRC", "Content", "NewRoco", "Modules", "System", "BigMap", "Raw", "Texture", "Maps")
 NAMES = "internal/gamedata/data/names.json"
 OUT = "internal/gamedata/data/img/bigmap"
-# 分层地图(洞穴/地下层)切片源与输出:每层一张 1024² 单图(非 4x4 瓦片),直接转码不拼接。
+# 分层地图(洞穴/地下层)切片源与输出:每层一张 1024² 单图(非 NxN 瓦片),直接转码不拼接。
 LAYER_SRC = os.path.join(os.path.dirname(SRC), "LayerMap")
 LAYER_OUT = os.path.join(OUT, "layer")
-QUALITY = 82       # 插画风底图,q82 肉眼无损且 4096² 只要约 1MB(PNG 源 23MB)
-SIDE = 4           # 4x4 瓦片
-WORLD_PX = 4096    # 大世界底图边长(= 4x1024,原始分辨率)
+QUALITY = 82       # 插画风底图,q82 肉眼无损且 4096²/5120² 只要约 1~1.6MB(PNG 源 23~38MB)
 HOME_PX = 2048     # 家园场景底图边长(场景小,降采样)
+_TILE_RE = re.compile(r"^(\d+)\.png$")
 
 
 def stitch(tile_dir):
-    """把 tile_dir 下 01..16.png 按行主序拼成整图;瓦片不全则返回 None。"""
-    tiles = [os.path.join(tile_dir, f"{i:02d}.png") for i in range(1, SIDE * SIDE + 1)]
-    if not all(os.path.exists(t) for t in tiles):
+    """把 tile_dir 下 01..N².png 按行主序拼成整图(自动识别 4x4/5x5/...);瓦片不全则返回 None。"""
+    if not os.path.isdir(tile_dir):
         return None
+    nums = sorted(int(m.group(1)) for f in os.listdir(tile_dir) if (m := _TILE_RE.match(f)))
+    if not nums:
+        return None
+    n = len(nums)
+    side = math.isqrt(n)
+    if side * side != n or nums != list(range(1, n + 1)):
+        return None
+    tiles = [os.path.join(tile_dir, f"{i:02d}.png") for i in range(1, n + 1)]
     with Image.open(tiles[0]) as first:
         tw, th = first.size
-    canvas = Image.new("RGB", (tw * SIDE, th * SIDE))
+    canvas = Image.new("RGB", (tw * side, th * side))
     for i, t in enumerate(tiles):
         with Image.open(t) as im:
-            canvas.paste(im.convert("RGB"), ((i % SIDE) * tw, (i // SIDE) * th))
+            canvas.paste(im.convert("RGB"), ((i % side) * tw, (i // side) * th))
     return canvas
 
 
 def emit(name, tile_dir, px, stat):
-    """拼 tile_dir 并按边长 px 输出 bigmap/<name>.webp。"""
+    """拼 tile_dir 并按边长 px(None=保留瓦片拼合原生边长)输出 bigmap/<name>.webp。"""
     dst = os.path.join(OUT, name + ".webp")
     if os.path.exists(dst) and not FORCE:
         stat["kept"] += 1
@@ -68,12 +76,12 @@ def emit(name, tile_dir, px, stat):
         stat["miss"] += 1
         print(f"  ! 瓦片缺失,跳过: {tile_dir}")
         return
-    if canvas.width != px:
+    if px and canvas.width != px:
         canvas = canvas.resize((px, px), Image.LANCZOS)
     os.makedirs(OUT, exist_ok=True)
     canvas.save(dst, "WEBP", quality=QUALITY, method=6)
     stat["done"] += 1
-    print(f"  {name}.webp  {px}²  {os.path.getsize(dst) / 1024:.0f} KB")
+    print(f"  {name}.webp  {canvas.width}²  {os.path.getsize(dst) / 1024:.0f} KB")
 
 
 def emit_layer(img_name, stat):
@@ -106,7 +114,7 @@ def main():
 
     stat = {"done": 0, "kept": 0, "miss": 0}
     for res, e in sorted(maps.items()):
-        px = WORLD_PX if e.get("world") else HOME_PX
+        px = None if e.get("world") else HOME_PX
         rooms = e.get("rooms")
         if rooms:  # 家园室内:每个房屋等级一张底图
             for lvl in range(1, rooms + 1):

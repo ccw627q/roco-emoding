@@ -481,19 +481,29 @@ scene_world = {int(v["id"]): scene_load.get(int(v["scene_id"]), 0) == 1
 
 maps = {}
 for v in rows("WORLD_MAP_BLOCK_CONF.json").values():
-    res, center, side = v.get("scene_res_id"), v.get("map_center_position_xyz"), v.get("side_length")
-    if not (res and center and side):  # id=999 是无场景的兜底行(只有雷达半径)
+    res = v.get("scene_res_id")
+    if not res:  # id=999 是无场景的兜底行(只有雷达半径)
         continue
-    # 投影(复刻客户端 BigMapUtils.ScenePosToImagePosF):底图左上角 = 中心 - 边长/2,
-    # 世界坐标(厘米)→底图归一化坐标 u=(x-ox)/side, v=(y-oy)/side,与底图输出分辨率无关。
-    cx, cy = (float(t) for t in center.split(";")[:2])
-    side = int(side)
+    # 1.120 起卡洛西亚大陆(10003)扩为 5x5:旧字段 map_center_position_xyz/side_length 仍停留在
+    # 4x4(408000),客户端实际读新字段 map_position_xyz(左下角 leftBottomPos) + side_width/side_height
+    # (510000,见 BigMapModuleData.SetMapConstData)。其余 4x4 地图两套字段算出的 ox/oy/side 完全一致。
+    pos_xyz, sw, sh = v.get("map_position_xyz"), v.get("side_width"), v.get("side_height")
+    if pos_xyz and sw and sh:
+        lx, by = (float(t) for t in pos_xyz.strip().split(";")[:2])
+        ox, oy, side = int(lx), int(by - int(sh)), int(sw)
+    else:
+        center, side = v.get("map_center_position_xyz"), v.get("side_length")
+        if not (center and side):
+            continue
+        cx, cy = (float(t) for t in center.strip().split(";")[:2])
+        side = int(side)
+        ox, oy = int(cx - side / 2), int(cy - side / 2)
     maps[str(int(res))] = {
         "n": v.get("list_name", ""),
-        "ox": int(cx - side / 2),
-        "oy": int(cy - side / 2),
+        "ox": ox,
+        "oy": oy,
         "side": side,
-        # 大世界(底图出 4096²,可涂地);家园场景小,出 2048²。is_world_map 缺失时按场景类型兜底。
+        # 大世界保留瓦片原生边长(4x4=4096²,5x5=5120²);家园场景小,出 2048²。is_world_map 缺失时按场景类型兜底。
         "world": bool(v["is_world_map"]) if "is_world_map" in v else scene_world.get(int(res), False),
         **({"rooms": HOME_ROOM_LEVELS} if int(res) == HOME_INDOOR_RES else {}),
     }

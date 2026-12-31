@@ -13,14 +13,15 @@ import (
 	"github.com/ccw627q/roco-emoding/internal/store"
 )
 
-// 卡洛西亚大陆:ox=306000 oy=408000 side=408000(见 names.json 的 maps)。取地块正中的一点当玩家位置。
+// 卡洛西亚大陆(1.120 5x5):ox=306000 oy=306000 side=510000(见 names.json 的 maps)。取地块正中的一点当玩家位置。
 const (
-	testRes = 10003
-	testAcc = "UID:1"
-	testOX  = 306000
-	testOY  = 408000
-	testX   = testOX + 408000/2
-	testY   = testOY + 408000/2
+	testRes  = 10003
+	testAcc  = "UID:1"
+	testOX   = 306000
+	testOY   = 306000
+	testSide = 510000
+	testX    = testOX + testSide/2
+	testY    = testOY + testSide/2
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -135,8 +136,8 @@ func TestPaintCorridor(t *testing.T) {
 	}
 	// 面积量级:60m 长 × 24m 宽 + 两个半圆帽 ≈ 1890 m²,再加贴身的 15m 圆,一格 64 m² ⇒ 约 30 格
 	n, dim := painted(t, s, 0)
-	if dim != 510 {
-		t.Errorf("格子数应为 510(边长 408000 / 800),实为 %d", dim)
+	if dim != 638 {
+		t.Errorf("格子数应为 638(ceil(510000 / 800)),实为 %d", dim)
 	}
 	if n < 20 || n > 50 {
 		t.Errorf("一条 60m 的走廊应涂约 30 格,实为 %d", n)
@@ -217,7 +218,7 @@ func TestPaintPersistReset(t *testing.T) {
 	s.FlushPaint()
 
 	g, ok := s.store.LoadPaint(testAcc, testRes, 0)
-	if !ok || g.W != 510 {
+	if !ok || g.W != 638 {
 		t.Fatalf("落盘后应能读回位图: ok=%v w=%d", ok, g.W)
 	}
 	saved := 0
