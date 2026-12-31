@@ -98,11 +98,12 @@ type meteorState struct {
 	starName    string
 	starNature  int32 // 陨星/内精灵性格 nature id(如龙棋士)
 	starPetID   int32 // 陨星/内精灵的战场 pet_id(我方上阵宠 1-6,敌方 401+)
-	enemyName   string
-	enemyBase   int32
-	enemyMut    int32
-	enemyBlood  int32
-	enemyLv     int32
+	enemyName     string
+	enemyBase     int32
+	enemyMut      int32
+	enemyBlood    int32
+	enemyMixblood bool // 破盾包(0x1324)的 is_mixblood 标志;具体元素血脉(2..18)未下发前先标"混乱"
+	enemyLv       int32
 	enemyH      int32
 	enemyW      int32
 	enemyVoice  int32
@@ -160,6 +161,7 @@ func (p *Pipeline) meteorEnter(st *meteorState, m capture.Message, acc string) {
 	st.broken = false
 	st.enemyName, st.enemyBase, st.enemyMut = "", 0, 0
 	st.enemyBlood = 0
+	st.enemyMixblood = false
 	st.enemyLv, st.enemyH, st.enemyW, st.enemyVoice = 0, 0, 0, 0
 	st.preBreakTop1 = ""
 	st.enemyNature = 0
@@ -275,17 +277,34 @@ func fillBattleUnits(st *meteorState, pd protoreflect.Message) {
 			continue
 		}
 		// 内精灵/野怪:内精灵 name 常为空,不能拿 name=="" 当“尚未找到”,
-		// 否则后续 base=0 的空单位会把已取到的 base 覆盖掉。优先带 mutation/blood 的单位。
-		if st.enemyBase == 0 || u.Mut != 0 || u.Blood != 0 {
-			st.enemyName = u.Name
+		// 否则后续 base=0 的空单位会把已取到的 base 覆盖掉。优先带 mutation/blood 的单位,
+		// 且绝不用后续回合包里的 0 冲掉 0x1324 破盾包已揭示的异色/奇异/污染血脉。
+		if st.enemyBase == 0 || u.Base == st.enemyBase || u.Mut != 0 || u.Blood != 0 {
+			if u.Name != "" {
+				st.enemyName = u.Name
+			}
 			st.enemyBase = u.Base
-			st.enemyMut = u.Mut
-			st.enemyBlood = u.Blood
-			st.enemyLv = u.Lv
-			st.enemyH = u.Height
-			st.enemyW = u.Weight
-			st.enemyVoice = u.Voice
-			st.enemyNature = u.Nature
+			if u.Mut != 0 && st.enemyMut != 1 {
+				st.enemyMut = u.Mut
+			}
+			if u.Blood != 0 {
+				st.enemyBlood = u.Blood
+			}
+			if u.Lv > 0 {
+				st.enemyLv = u.Lv
+			}
+			if u.Height > 0 {
+				st.enemyH = u.Height
+			}
+			if u.Weight > 0 {
+				st.enemyW = u.Weight
+			}
+			if u.Voice != 0 {
+				st.enemyVoice = u.Voice
+			}
+			if u.Nature > 0 {
+				st.enemyNature = u.Nature
+			}
 			if u.Speciality > 1 {
 				st.enemySpec = u.Speciality
 			}
@@ -311,7 +330,9 @@ func detectWildBattleIn(pd protoreflect.Message) bool {
 	return false
 }
 
-// meteorPerform 0x1324:attr_type=95 即敌方血量同步,累计承伤估算最大血。
+// meteorPerform 0x1324:attr_type=95 即敌方血量同步,累计承伤估算最大血;
+// 同时解析 S4/S5/S6 破盾表演消息(child_dream_shield_break / dice_shield_break / star_shield_break),
+// 补齐被内嵌 pet_info 省略的 is_shiny / is_fantastic(奇异24) / is_nightmare(污染23) / is_mixblood(混乱)。
 func (p *Pipeline) meteorPerform(st *meteorState, m capture.Message, acc string) {
 	if !st.inBattle {
 		return
@@ -319,6 +340,28 @@ func (p *Pipeline) meteorPerform(st *meteorState, m capture.Message, acc string)
 	pd := p.parseBattle(m.Opcode, m.AppBody)
 	if pd == nil {
 		return
+	}
+	changed := false
+	if sb, ok := collectShieldBreak(pd); ok {
+		st.broken = true
+		if sb.BaseConfID > 0 {
+			st.enemyBase = sb.BaseConfID
+		}
+		if sb.IsShiny {
+			st.enemyMut = 1
+		}
+		if sb.IsFantastic {
+			st.enemyBlood = 24 // 奇异
+		} else if sb.IsNightmare {
+			st.enemyBlood = 23 // 污染
+		}
+		if sb.IsMixblood {
+			st.enemyMixblood = true
+		}
+		if sb.PetInfo != nil {
+			fillBattleUnits(st, sb.PetInfo)
+		}
+		changed = true
 	}
 	for _, hpcs := range collectHpSync(pd) {
 		if !st.isStarHp(hpcs.PetID) {
@@ -347,7 +390,7 @@ func (p *Pipeline) meteorPerform(st *meteorState, m capture.Message, acc string)
 			}
 		}
 	}
-	if st.taken > 0 {
+	if changed || st.taken > 0 {
 		p.pushMeteor(st, m.Time, acc, "battle")
 	}
 }
@@ -690,6 +733,74 @@ func collectBattleUnits(m protoreflect.Message) []meteorUnit {
 		return true
 	}, "battle_common_pet_info")
 	return out
+}
+
+type shieldBreak struct {
+	PetID       int32
+	BaseConfID  int32
+	IsShiny     bool
+	IsFantastic bool
+	IsNightmare bool
+	IsMixblood  bool
+	PetInfo     protoreflect.Message
+}
+
+// collectShieldBreak 从 0x1324 PERFORM 中提取赛季奇遇破盾结构(S6 child_dream_shield_break /
+// S5 dice_shield_break / S4 star_shield_break)。S6 破盾内嵌的 pet_info.pet_data 省略了
+// blood_id(47),而是把外观/血脉标志放在破盾结构本身的字段 4..7(is_shiny/is_fantastic/
+// is_nightmare/is_mixblood)。只读取破盾结构的直属标量,避免误读内嵌 pet_info 同名字段。
+func collectShieldBreak(m protoreflect.Message) (shieldBreak, bool) {
+	var got shieldBreak
+	var found bool
+	for _, fieldName := range []string{
+		"child_dream_shield_break",
+		"dice_shield_break",
+		"star_shield_break",
+	} {
+		walkMessage(m, 0, true, func(_ protoreflect.Name, msg protoreflect.Message) bool {
+			if found {
+				return false
+			}
+			fields := msg.Descriptor().Fields()
+			for i := 0; i < fields.Len(); i++ {
+				fd := fields.Get(i)
+				if !msg.Has(fd) {
+					continue
+				}
+				v := msg.Get(fd)
+				if fd.Kind() == protoreflect.MessageKind {
+					if string(fd.Name()) == "pet_info" && !fd.IsList() {
+						got.PetInfo = v.Message()
+					}
+					continue
+				}
+				if fd.IsList() {
+					continue
+				}
+				l := leafFor(fd, v)
+				switch l.name {
+				case "pet_id":
+					got.PetID = l.ival
+				case "base_conf_id":
+					got.BaseConfID = l.ival
+				case "is_shiny":
+					got.IsShiny = l.ival != 0
+				case "is_fantastic":
+					got.IsFantastic = l.ival != 0
+				case "is_nightmare":
+					got.IsNightmare = l.ival != 0
+				case "is_mixblood":
+					got.IsMixblood = l.ival != 0
+				}
+			}
+			found = true
+			return false
+		}, fieldName)
+		if found {
+			return got, true
+		}
+	}
+	return shieldBreak{}, false
 }
 
 type hpSync struct {
@@ -1405,11 +1516,16 @@ func rankShellCandidatesByInner(cands []gamedata.PetBaseCandidate, db *gamedata.
 
 // displayedMeteorType 是卡片「类型」栏文案:破壳前 HP 倍率已判为异色时直接显示异色,
 // 不再用外壳血脉显示成“混乱·X”;破壳后 mutation_type=1 本来就返回异色。
+// 若破盾包(0x1324)标记了 is_mixblood 且具体元素血脉(2..18)尚未补齐,先显示"混乱"。
 func displayedMeteorType(st *meteorState, shinyState string) string {
 	if st.isMeteor && st.enemyBase == 0 && shinyState == "shiny" {
 		return "异色"
 	}
-	return meteorType(st.enemyMut, st.enemyBlood)
+	t := meteorType(st.enemyMut, st.enemyBlood)
+	if t == "普通" && st.enemyMixblood {
+		return "混乱"
+	}
+	return t
 }
 
 // shellShinyInference 把「外壳HP / 同种正常外壳HP」倍率映射成档。

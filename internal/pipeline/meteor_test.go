@@ -459,3 +459,114 @@ func setInt32List(m protoreflect.Message, name string, vals []int32) {
 		}
 	}
 }
+
+func setBool(m protoreflect.Message, name string, v bool) {
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(name))
+	if fd != nil && fd.Kind() == protoreflect.BoolKind {
+		m.Set(fd, protoreflect.ValueOfBool(v))
+	}
+}
+
+// TestCollectShieldBreakAndNoZeroOverwrite 验证 S6 破盾协议(0x1324 child_dream_shield_break)
+// 的 is_shiny / is_fantastic / is_nightmare / is_mixblood 四个标志,以及后续回合包(0x131a)
+// 下发 blood_id=0 / mutation_type=0 时不会冲掉破盾已揭示的血脉。
+func TestCollectShieldBreakAndNoZeroOverwrite(t *testing.T) {
+	pbd, err := pbdesc.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	perfMd, err := pbd.Find(".Next.BattlePerformInfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	petMd, err := pbd.Find(".Next.BattlePetInfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sbFd := perfMd.Fields().ByName("child_dream_shield_break")
+	if sbFd == nil {
+		t.Fatal("BattlePerformInfo.child_dream_shield_break field missing")
+	}
+
+	makePerf := func(base int64, shiny, fantastic, nightmare, mixblood bool) protoreflect.Message {
+		perf := dynamicpb.NewMessage(perfMd)
+		sb := perf.Mutable(sbFd).Message()
+		setScalar(sb, "pet_id", 401)
+		setScalar(sb, "base_conf_id", base)
+		setBool(sb, "is_shiny", shiny)
+		setBool(sb, "is_fantastic", fantastic)
+		setBool(sb, "is_nightmare", nightmare)
+		setBool(sb, "is_mixblood", mixblood)
+		return perf
+	}
+	makeRoundUnit := func(base, mut, blood int64) protoreflect.Message {
+		m := dynamicpb.NewMessage(petMd)
+		common := m.Mutable(petMd.Fields().ByName("battle_common_pet_info")).Message()
+		setScalar(common, "base_conf_id", base)
+		setScalar(common, "mutation_type", mut)
+		setScalar(common, "blood_id", blood)
+		setScalar(common, "level", 43)
+		return m
+	}
+
+	// 1. 彩虹云破盾奇异(is_fantastic=true),紧随其后的回合包 mut=0/blood=0 不得覆盖为普通
+	st := &meteorState{inBattle: true, isMeteor: true}
+	sb, ok := collectShieldBreak(makePerf(3175, false, true, false, false))
+	if !ok || !sb.IsFantastic || sb.BaseConfID != 3175 {
+		t.Fatalf("collectShieldBreak(fantastic) = %+v, ok=%v", sb, ok)
+	}
+	st.enemyBase = sb.BaseConfID
+	if sb.IsFantastic {
+		st.enemyBlood = 24
+	}
+	if got := displayedMeteorType(st, ""); got != "奇异" {
+		t.Fatalf("after break type = %q, want 奇异", got)
+	}
+	fillBattleUnits(st, makeRoundUnit(3175, 0, 0))
+	if st.enemyBlood != 24 || displayedMeteorType(st, "") != "奇异" {
+		t.Fatalf("after round 0-fill: blood=%d type=%q, want 24 / 奇异", st.enemyBlood, displayedMeteorType(st, ""))
+	}
+
+	// 2. 莓果云破盾污染(is_nightmare=true) -> blood=23, 回合包 mut=32/blood=0 保留 blood=23
+	st2 := &meteorState{inBattle: true, isMeteor: true}
+	sb2, ok := collectShieldBreak(makePerf(3175, false, false, true, false))
+	if !ok || !sb2.IsNightmare {
+		t.Fatalf("collectShieldBreak(nightmare) = %+v, ok=%v", sb2, ok)
+	}
+	st2.enemyBase = sb2.BaseConfID
+	st2.enemyBlood = 23
+	fillBattleUnits(st2, makeRoundUnit(3175, 32, 0))
+	if st2.enemyBlood != 23 || displayedMeteorType(st2, "") != "污染" {
+		t.Fatalf("nightmare after round: blood=%d type=%q, want 23 / 污染", st2.enemyBlood, displayedMeteorType(st2, ""))
+	}
+
+	// 3. 混血破盾(is_mixblood=true) 先标"混乱",回合包带出元素血脉(如 3=火)后细化为"混乱·火"
+	st3 := &meteorState{inBattle: true, isMeteor: true}
+	sb3, ok := collectShieldBreak(makePerf(3175, false, false, false, true))
+	if !ok || !sb3.IsMixblood {
+		t.Fatalf("collectShieldBreak(mixblood) = %+v, ok=%v", sb3, ok)
+	}
+	st3.enemyBase = sb3.BaseConfID
+	st3.enemyMixblood = sb3.IsMixblood
+	if got := displayedMeteorType(st3, ""); got != "混乱" {
+		t.Fatalf("mixblood before elem = %q, want 混乱", got)
+	}
+	fillBattleUnits(st3, makeRoundUnit(3175, 0, 3))
+	if got := displayedMeteorType(st3, ""); got != "混乱·火" {
+		t.Fatalf("mixblood after elem=3 = %q, want 混乱·火", got)
+	}
+
+	// 4. 异色 + 奇异同现:异色最高优先且保留奇异血脉,后续 mut=32/blood=0 均不冲掉
+	st4 := &meteorState{inBattle: true, isMeteor: true}
+	sb4, ok := collectShieldBreak(makePerf(3175, true, true, false, false))
+	if !ok || !sb4.IsShiny || !sb4.IsFantastic {
+		t.Fatalf("collectShieldBreak(shiny+fantastic) = %+v, ok=%v", sb4, ok)
+	}
+	st4.enemyBase = sb4.BaseConfID
+	st4.enemyMut = 1
+	st4.enemyBlood = 24
+	fillBattleUnits(st4, makeRoundUnit(3175, 32, 0))
+	if st4.enemyMut != 1 || st4.enemyBlood != 24 || displayedMeteorType(st4, "") != "异色" {
+		t.Fatalf("shiny+fantastic after round: mut=%d blood=%d type=%q", st4.enemyMut, st4.enemyBlood, displayedMeteorType(st4, ""))
+	}
+}
