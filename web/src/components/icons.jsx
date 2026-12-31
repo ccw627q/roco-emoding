@@ -1,8 +1,9 @@
 import React from 'react'
 import { IconsContext } from '../context'
 
-// imgURL 把后端下发的图片相对路径拼成静态资源 URL。
-export const imgURL = (path) => '/img/' + path
+// imgURL 把后端下发的图片相对路径拼成静态资源 URL（带构建版本参数防强缓存陈旧）。
+const IMG_Q = typeof __IMG_VER__ !== 'undefined' && __IMG_VER__ ? `?v=${__IMG_VER__}` : ''
+export const imgURL = (path) => `/img/${path}${IMG_Q}`
 
 // useImgFallback 图片加载失败的通用回退:返回 [是否失败, onError];src 变化时重置。
 export function useImgFallback(src) {

@@ -10,6 +10,10 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
+  // 每次构建注入唯一版本串给 /img/?v=，防止升级发版后浏览器沿用旧图强缓存（尤其大地图底图）。
+  define: {
+    __IMG_VER__: JSON.stringify(Date.now().toString(36)),
+  },
   build: {
     outDir: '../internal/server/web',
     emptyOutDir: true,

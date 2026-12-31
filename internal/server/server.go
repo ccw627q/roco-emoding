@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ccw627q/roco-emoding/internal/build"
 	"github.com/ccw627q/roco-emoding/internal/gamedata"
@@ -150,16 +151,23 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/version", s.handleVersion)
 	s.mux.HandleFunc("GET /api/link", s.handleLink)
 	s.mux.HandleFunc("GET /api/stream", s.handleStream)
-	// 宠物图片(embed 的 webp,路径如 /img/HeadIcon/3001.webp);长缓存,内容随版本变更。
+	// 宠物图片/大地图底图(embed 的 webp):使用进程启动 ETag + no-cache，同一次运行内命中 304 零流量，
+	// 更新版本重启后浏览器立即刷新到新图，不再受 24h 强缓存影响。
 	imgFS := http.FileServerFS(gamedata.ImageFS())
-	s.mux.Handle("GET /img/", http.StripPrefix("/img/", cacheControl(imgFS, "public, max-age=86400")))
+	s.mux.Handle("GET /img/", http.StripPrefix("/img/", etagNoCache(imgFS)))
 	s.mux.HandleFunc("/", s.handleStatic)
 }
 
-// cacheControl 给静态资源加 Cache-Control 头。
-func cacheControl(h http.Handler, v string) http.Handler {
+// etagNoCache 给嵌入静态资源加进程级 ETag 与 no-cache 头。
+func etagNoCache(h http.Handler) http.Handler {
+	tag := fmt.Sprintf(`"%x"`, time.Now().UnixNano())
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", v)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("ETag", tag)
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 		h.ServeHTTP(w, r)
 	})
 }
