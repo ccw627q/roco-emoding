@@ -62,7 +62,6 @@ function MeteorCard({ data, compact, medalIcons }) {
   const active = !!data?.in
   const meteor = data?.meteor !== false
   const mut = { label: data?.typeName || '未知', color: typeColor(data?.typeName) }
-  const typeIcon = mut.label === '异色' ? (icons.shiny || data?.bloodIcon) : data?.bloodIcon
   const prob = data?.prob
   const probStr = fmtProb(prob)
   const shinyRatio = data?.shinyRatio || 0
@@ -107,6 +106,24 @@ function MeteorCard({ data, compact, medalIcons }) {
   const speciality = data?.speciality && data.speciality !== '无' ? data.speciality : ''
   const badgeLabel = !data ? '待机' : (!meteor ? '野生' : (data.star || '奇遇'))
   const isShiny = mut.label === '异色' || shinyState === 'shiny'
+  const hasSpecialBlood = (data?.blood || 0) > 1 && !!data?.bloodIcon
+  const typeIcons = []
+  for (const pt of (data?.petTypes || [])) {
+    if (pt?.icon) typeIcons.push({ src: pt.icon, alt: pt.name || '' })
+  }
+  if (hasSpecialBlood) {
+    typeIcons.push({ src: data.bloodIcon, alt: data.bloodName || '' })
+  }
+  if (isShiny && icons.shiny) {
+    typeIcons.push({ src: icons.shiny, alt: '异色' })
+  }
+  const pendingMix = mut.label === '混乱' && !hasSpecialBlood
+  const typeTitleParts = []
+  if (data?.petTypes?.length) typeTitleParts.push(data.petTypes.map((x) => x.name).filter(Boolean).join('/'))
+  if (mut.label && mut.label !== '未知') typeTitleParts.push(mut.label)
+  if (data?.blood > 1 && data?.bloodName && !mut.label.includes(data.bloodName)) typeTitleParts.push(`血脉 ${data.bloodName}`)
+  if (shinyExact) typeTitleParts.push(`护盾 ${shinyRatio.toFixed(2)}× · ${shinyNote}`)
+  const typeTitle = typeTitleParts.join(' · ') || undefined
   const hasMedal = !!(wTag || vTag)
   const hpPct = max > 0 && hp != null ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0
 
@@ -178,14 +195,18 @@ function MeteorCard({ data, compact, medalIcons }) {
             <b
               className="meteor-type"
               style={{ color: mut.color }}
-              title={shinyExact
-                ? `护盾 ${data?.shellShield || 0} / 内精灵生命上限 ${data?.shellInner || 0} = ${shinyRatio.toFixed(2)}× · ${shinyNote}`
-                : mut.label === '异色' ? '异色' : data?.bloodName ? `血脉 ${data.bloodName}` : undefined}
+              title={typeTitle}
             >
-              <InlineIcon src={typeIcon} className="meteor-blood-ic" alt={mut.label === '异色' ? '异色' : data?.bloodName || ''} />
-              {mut.label}
-              {data?.bloodName && !mut.label.includes(data.bloodName) &&
-                <em className="meteor-blood-name">{data.bloodName}</em>}
+              {typeIcons.length > 0 ? (
+                <>
+                  {typeIcons.map((ic, idx) => (
+                    <InlineIcon key={idx} src={ic.src} className="meteor-type-ic" alt={ic.alt} />
+                  ))}
+                  {pendingMix && <em className="meteor-mix-pending">混乱</em>}
+                </>
+              ) : (
+                data ? mut.label : '—'
+              )}
             </b>
           </div>
           <div className={'meteor-feat' + (speciality ? ' hot-spec' : '')}>

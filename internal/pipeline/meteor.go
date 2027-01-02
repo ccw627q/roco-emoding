@@ -1248,8 +1248,10 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 	} else if sizeBase == 0 && len(candidates) == 1 {
 		sizeBase = candidates[0].ID
 	}
+	var rawTypes []int32
 	if sizeBase > 0 {
 		if info, ok := p.db.PetBase(sizeBase); ok {
+			rawTypes = info.UnitTypes
 			if st.enemyH > 0 {
 				if pct := pet.SizePercentile(float64(st.enemyH)/100,
 					float64(info.HeightLow)/100, float64(info.HeightHigh)/100); pct != nil {
@@ -1262,6 +1264,22 @@ func (p *Pipeline) pushMeteor(st *meteorState, t time.Time, acc string, state st
 					payload["weightPct"] = *pct
 				}
 			}
+		}
+	}
+	if len(rawTypes) == 0 && len(st.enemyTypes) > 0 {
+		rawTypes = st.enemyTypes
+	}
+	if len(rawTypes) > 0 {
+		pts := make([]map[string]string, 0, len(rawTypes))
+		for _, tid := range rawTypes {
+			ic := p.db.SkillDamTypeIcon(tid)
+			nm := p.db.SkillDamType(tid)
+			if ic != "" || nm != "" {
+				pts = append(pts, map[string]string{"name": nm, "icon": ic})
+			}
+		}
+		if len(pts) > 0 {
+			payload["petTypes"] = pts
 		}
 	}
 	p.srv.SetLastMeteorLive(acc, payload)

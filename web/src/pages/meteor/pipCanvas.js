@@ -109,7 +109,6 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
   const meteor = data?.meteor !== false
   const mutLabel = data?.typeName || '未知'
   const mutColor = typeColor(data?.typeName)
-  const typeIconPath = mutLabel === '异色' ? (icons.shiny || data?.bloodIcon) : data?.bloodIcon
   const shinyState = data?.shinyState || ''
   const shinyExact = !!data?.shinyExact
   const prob = data?.prob
@@ -372,24 +371,39 @@ export function drawMeteorPipCard(ctx, data, { icons = {}, medalIcons = {}, onAs
     }
   })
 
-  // (1,0) 类型
-  drawCell(1, 0, '类型', isShiny ? 'shiny' : '', (x, y, cwCell, chCell) => {
+  // (1,0) 类型(纯图标排列:原生属性圆标 + 血脉六瓣标 + 异色星标)
+  drawCell(1, 0, '类型', isShiny ? 'shiny' : '', (x, y, _cwCell, chCell) => {
     const vy = y + chCell - 24
-    let px = x + 16
-    const ic = getCachedImg(typeIconPath, onAsset)
-    if (ic) {
-      ctx.drawImage(ic, px, vy - 13, 26, 26)
-      px += 33
+    const hasSpecialBlood = (data?.blood || 0) > 1 && !!data?.bloodIcon
+    const iconPaths = []
+    for (const pt of (data?.petTypes || [])) {
+      if (pt?.icon) iconPaths.push(pt.icon)
     }
-    ctx.font = `700 23px ${FONT_SANS}`
-    ctx.fillStyle = mutColor
-    ctx.textBaseline = 'middle'
-    ctx.fillText(mutLabel, px, vy)
-    px += ctx.measureText(mutLabel).width + 8
-    if (data?.bloodName && !mutLabel.includes(data.bloodName)) {
-      ctx.font = `500 18px ${FONT_SANS}`
-      ctx.fillStyle = 'rgba(230, 237, 243, 0.78)'
-      ctx.fillText(fitText(ctx, data.bloodName, x + cwCell - px - 12), px, vy + 1)
+    if (hasSpecialBlood) iconPaths.push(data.bloodIcon)
+    if (isShiny && icons.shiny) iconPaths.push(icons.shiny)
+    const pendingMix = mutLabel === '混乱' && !hasSpecialBlood
+
+    let px = x + 16
+    if (iconPaths.length > 0) {
+      const sz = 28
+      for (const p of iconPaths) {
+        const ic = getCachedImg(p, onAsset)
+        if (ic) ctx.drawImage(ic, px, vy - sz / 2, sz, sz)
+        px += sz + 6
+      }
+      if (pendingMix) {
+        ctx.font = `700 20px ${FONT_SANS}`
+        ctx.fillStyle = '#f0883e'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('混乱', px, vy)
+      }
+    } else {
+      ctx.font = `700 23px ${FONT_SANS}`
+      ctx.fillStyle = data ? mutColor : '#8b949e'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(data ? mutLabel : '—', px, vy)
     }
   })
 

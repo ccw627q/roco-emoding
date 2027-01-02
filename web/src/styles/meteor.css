@@ -227,10 +227,14 @@ html[data-bg-light="1"] .meteor-feat b.meteor-spec-val { color: #0369a1; }
 .meteor-feat-tag { font-style: normal; font-size: 11px; font-weight: 700; }
 .meteor-medal-ic { width: 16px; height: 16px; object-fit: contain; flex: none; }
 .meteor-card-pip .meteor-medal-ic { width: 14px; height: 14px; }
+.meteor-card-pip .meteor-type-ic { width: 16px; height: 16px; }
+.meteor-card-pip .meteor-mix-pending { font-size: 11px; }
 /* 性格增减维度:游戏内六维小图 + 绿↑/红↓内嵌胶囊 */
 .meteor-feat b.meteor-nature { align-items: center; gap: 5px; }
-.meteor-feat b.meteor-type { align-items: center; gap: 5px; }
+.meteor-feat b.meteor-type { align-items: center; gap: 4px; }
 .meteor-blood-ic { width: 16px; height: 16px; object-fit: contain; flex: none; }
+.meteor-type-ic { width: 19px; height: 19px; object-fit: contain; flex: none; }
+.meteor-mix-pending { font-style: normal; font-size: 12px; font-weight: 700; color: #f0883e; }
 .meteor-blood-name { font-style: normal; font-size: 11px; font-weight: 500; opacity: .85; }
 .meteor-nat {
   display: inline-flex; align-items: center; gap: 1px;
